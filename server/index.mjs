@@ -1,0 +1,163 @@
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { z } from 'zod';
+import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
+import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
+import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord } from './business.mjs';
+import { moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri } from './calculations.mjs';
+import { makePreview,csv } from './imports.mjs';
+import {prepareReport,reportDocument} from './reports.mjs';
+import {initPrivacy,handlePrivacy,listPrivacy} from './privacy.mjs';
+import {seedEnglishTemplates} from './starter-templates.mjs';
+
+const ROOT=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.woff':'font/woff','.json':'application/json'};
+const writeMethods=new Set(['POST','PUT','PATCH','DELETE']);
+const email=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
+const string=z.string().trim().min(1).max(200);
+const setupSchema=z.object({companyNameAr:string,companyNameEn:string,adminName:string,email,password:z.string().min(12).max(200),branchNameAr:string,branchNameEn:string.optional(),language:z.enum(['ar','en']).default('ar'),setupToken:z.string().optional()});
+const admin=(user)=>{if(user?.role!=='administrator')fail('Administrator access required / يتطلب صلاحية مدير النظام',403);};
+const cookie=(token,expired=false)=>`amhr_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${expired?0:28800}${process.env.SECURE_COOKIES==='true'?'; Secure':''}`;
+
+export function createApplication(options={}){
+  const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);seedEnglishTemplates(db,{createRecord,listRecords});mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
+  const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0;
+  async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
+  const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
+  async function route(req,res){
+    const url=new URL(req.url,'http://'+(req.headers.host||'localhost')),pathname=decodeURIComponent(url.pathname),method=req.method;
+    const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"};
+    if(process.env.SECURE_COOKIES==='true')headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
+    function respond(data,status=200,extra={},raw=false){res.writeHead(status,{...headers,'Content-Type':raw?'application/octet-stream':'application/json; charset=utf-8',...extra});res.end(raw?data:JSON.stringify(data));}
+    try{
+      if(!pathname.startsWith('/api/')){
+        if(!['GET','HEAD'].includes(method))return respond({error:'Method not allowed'},405);
+        const root=path.join(ROOT,'web','dist'),relative=pathname==='/'?'index.html':pathname.slice(1),candidate=path.resolve(root,relative);
+        if(!candidate.startsWith(root+path.sep)&&candidate!==root)fail('Invalid path',400);
+        const file=existsSync(candidate)?candidate:path.join(root,'index.html');
+        if(!existsSync(file))return respond({error:'Run npm run build, then open this address.'},503);
+        const content=readFileSync(file);return respond(method==='HEAD'?'':content,200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream','Cache-Control':pathname.includes('/assets/')?'public,max-age=31536000,immutable':'no-cache'},true);
+      }
+      if(pathname==='/api/health')return respond({ok:true,version:'0.1.0',database:!!db.prepare('SELECT 1').get(),bootedAt,jobsDisabled:process.env.JOBS_DISABLED==='true'});
+      let body={};
+      if(writeMethods.has(method)){
+        const origin=req.headers.origin;if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN].filter(Boolean).includes(origin))fail('Origin not allowed',403);
+        if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail('JSON request required',415);
+        let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>8*1024*1024)fail('Request exceeds 8 MB',413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
+        if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');
+      }
+      let user=readSession(db,req.headers.cookie);const audit=e=>auditEvent(db,user,e);
+      if(pathname==='/api/status')return respond({setupRequired:!db.prepare('SELECT id FROM users LIMIT 1').get(),company:getSetting(db,'company')?{nameAr:getSetting(db,'company').nameAr,nameEn:getSetting(db,'company').nameEn}:null,user});
+      if(pathname==='/api/setup'&&method==='POST'){
+        throttle(db,'setup:'+req.socket.remoteAddress,5);if(db.prepare('SELECT id FROM users LIMIT 1').get())fail('Setup is already complete',409);
+        const input=setupSchema.parse(body);if((process.env.HOST&&process.env.HOST!=='127.0.0.1')&&(!process.env.SETUP_TOKEN||input.setupToken!==process.env.SETUP_TOKEN))fail('Owner enrollment token required',403);
+        const id=randomUUID(),hash=passwordHash(input.password);db.exec('BEGIN IMMEDIATE');try{
+          db.prepare('INSERT INTO users(id,email,name,password_hash,role,permissions,branches,modules,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id,input.email,input.adminName,hash,'administrator',JSON.stringify(allPermissions),'[]','[]',new Date().toISOString());
+          setSetting(db,'company',{nameAr:input.companyNameAr,nameEn:input.companyNameEn,language:input.language,timeZone:'Asia/Riyadh',currency:'SAR',demo:false,legalReviewStatus:'pending',notificationEmailEnabled:false});
+          user=safeUser(db.prepare('SELECT * FROM users WHERE id=?').get(id));
+          createRecord(db,'branches',{nameAr:input.branchNameAr,nameEn:input.branchNameEn||input.branchNameAr,name:input.branchNameAr},{audit});
+          audit({action:'owner.enrolled',entity:'users',recordId:id});db.exec('COMMIT');
+        }catch(error){db.exec('ROLLBACK');throw error;}
+        return respond({user},201,{'Set-Cookie':cookie(createSession(db,id))});
+      }
+      if(pathname==='/api/login'&&method==='POST'){
+        throttle(db,'login:'+req.socket.remoteAddress,12);const input=z.object({email,password:z.string().max(200),totp:z.string().optional()}).parse(body);throttle(db,'login-email:'+input.email,8);
+        const row=db.prepare('SELECT * FROM users WHERE email=?').get(input.email);if(!row||!row.active||!checkPassword(input.password,row.password_hash))fail('Email or password is incorrect / البريد أو كلمة المرور غير صحيحة',401);
+        if(row.mfa_secret&&!verifyTotp(decrypt(Buffer.from(row.mfa_secret,'base64')).toString(),input.totp))return respond({error:'Enter your authenticator code / أدخل رمز المصادقة',mfaRequired:true},401);
+        user=safeUser(row);audit({action:'session.login',entity:'users',recordId:user.id});return respond({user},200,{'Set-Cookie':cookie(createSession(db,user.id))});
+      }
+      if(pathname==='/api/reset'&&method==='POST'){
+        throttle(db,'reset:'+req.socket.remoteAddress,8);const token=String(body.token||'');const row=db.prepare('SELECT * FROM reset_tokens WHERE token_hash=? AND used=0 AND expires_at>?').get(tokenHash(token),Date.now());if(!row)fail('Reset token is invalid or expired / رمز الاستعادة غير صالح أو منتهي',400);const hash=passwordHash(body.password);db.exec('BEGIN IMMEDIATE');try{db.prepare('UPDATE users SET password_hash=?,version=version+1 WHERE id=?').run(hash,row.user_id);db.prepare('UPDATE reset_tokens SET used=1 WHERE token_hash=?').run(tokenHash(token));db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id);audit({action:'password.reset',entity:'users',recordId:row.user_id});db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return respond({ok:true});
+      }
+      if(!user)fail('Please sign in / يرجى تسجيل الدخول',401);
+      if(pathname==='/api/calendar/convert'&&method==='GET'){try{const result=calendarDate(url.searchParams.get('value'),url.searchParams.get('calendar')||'gregorian');return respond({...result,hijriDate:gregorianToHijri(result.gregorianDate)});}catch(error){fail(error.message,400);}}
+      if(pathname==='/api/me'&&method==='GET')return respond({user});
+      if(pathname==='/api/logout'&&method==='POST'){const match=(req.headers.cookie||'').match(/(?:^|;\s*)amhr_session=([^;]+)/);if(match)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash(match[1]));return respond({ok:true},200,{'Set-Cookie':cookie('',true)});}
+      if(pathname==='/api/preferences'&&method==='PUT'){const language=z.enum(['ar','en']).parse(body.language);db.prepare('UPDATE users SET language=? WHERE id=?').run(language,user.id);return respond({language});}
+      if(pathname==='/api/mfa/enroll'&&method==='POST'){admin(user);const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.password,row.password_hash))fail('Confirm your password',403);const secret=newMfaSecret();db.prepare('UPDATE users SET mfa_pending=? WHERE id=?').run(encrypt(Buffer.from(secret)).toString('base64'),user.id);return respond({secret,uri:`otpauth://totp/Abu%20Mahal%20HR:${encodeURIComponent(user.email)}?secret=${secret}&issuer=Abu%20Mahal%20HR`});}
+      if(pathname==='/api/mfa/confirm'&&method==='POST'){admin(user);const row=db.prepare('SELECT mfa_pending FROM users WHERE id=?').get(user.id);if(!row.mfa_pending||!verifyTotp(decrypt(Buffer.from(row.mfa_pending,'base64')).toString(),body.code))fail('Invalid authenticator code');db.prepare('UPDATE users SET mfa_secret=mfa_pending,mfa_pending=NULL WHERE id=?').run(user.id);audit({action:'mfa.enabled',entity:'users',recordId:user.id});return respond({ok:true});}
+      if(pathname==='/api/password'&&method==='PUT'){const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.currentPassword,row.password_hash))fail('Current password is incorrect',403);db.prepare('UPDATE users SET password_hash=?,version=version+1 WHERE id=?').run(passwordHash(body.password),user.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);audit({action:'password.changed',entity:'users',recordId:user.id});return respond({ok:true},200,{'Set-Cookie':cookie(createSession(db,user.id))});}
+      if(writeMethods.has(method)&&!(method==='POST'&&/^\/api\/templates\/[^/]+\/preview$/.test(pathname)))admin(user);
+      if(pathname==='/api/users'&&method==='GET'){admin(user);return respond(db.prepare('SELECT * FROM users ORDER BY created_at').all().map(safeUser));}
+      if(pathname==='/api/users'&&method==='POST'){
+        admin(user);const input=z.object({email,name:string,role:z.enum(['administrator','viewer']),password:z.string().min(12).max(200),permissions:z.record(z.string(),z.boolean()).optional(),branches:z.array(z.string()).default([]),modules:z.array(z.string()).default([])}).parse(body);const id=randomUUID();db.prepare('INSERT INTO users(id,email,name,password_hash,role,permissions,branches,modules,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id,input.email,input.name,passwordHash(input.password),input.role,JSON.stringify({...defaultPermissions,...input.permissions}),JSON.stringify(input.branches),JSON.stringify(input.modules),new Date().toISOString());audit({action:'user.created',entity:'users',recordId:id,after:{email:input.email,role:input.role}});return respond(safeUser(db.prepare('SELECT * FROM users WHERE id=?').get(id)),201);
+      }
+      if(/^\/api\/users\/[^/]+$/.test(pathname)&&method==='PUT'){
+        admin(user);const id=pathname.split('/')[3],old=db.prepare('SELECT * FROM users WHERE id=?').get(id);if(!old)fail('User not found',404);if(body.version!==old.version)fail('This user changed; refresh first',409);
+        const next={...safeUser(old),...body};if(!['administrator','viewer'].includes(next.role))fail('Invalid role');if(old.role==='administrator'&&old.active&&(next.role!=='administrator'||!next.active)&&db.prepare("SELECT count(*) n FROM users WHERE role='administrator' AND active=1").get().n<=1)fail('The last administrator cannot be disabled / لا يمكن تعطيل آخر مدير نظام',409);
+        const nextEmail=email.parse(next.email),nextPassword=body.password?passwordHash(body.password):old.password_hash;
+        db.prepare('UPDATE users SET email=?,name=?,password_hash=?,role=?,active=?,permissions=?,branches=?,modules=?,version=version+1 WHERE id=?').run(nextEmail,string.parse(next.name),nextPassword,next.role,next.active?1:0,JSON.stringify(next.permissions),JSON.stringify(next.branches),JSON.stringify(next.modules),id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);audit({action:'user.updated',entity:'users',recordId:id,before:safeUser(old),after:next});return respond(safeUser(db.prepare('SELECT * FROM users WHERE id=?').get(id)));
+      }
+      if(/^\/api\/users\/[^/]+\/reset-token$/.test(pathname)&&method==='POST'){admin(user);const id=pathname.split('/')[3];if(!db.prepare('SELECT id FROM users WHERE id=?').get(id))fail('User not found',404);const token=randomBytes(32).toString('base64url');db.prepare('INSERT INTO reset_tokens VALUES(?,?,?,0)').run(tokenHash(token),id,Date.now()+30*60*1000);audit({action:'password.reset-issued',entity:'users',recordId:id});return respond({token,expiresInMinutes:30});}
+      if(pathname==='/api/settings'){
+        if(method==='GET'){admin(user);return respond({company:getSetting(db,'company'),backupStatus:getSetting(db,'backupStatus'),productionReady:false});}
+        if(method==='PUT'){admin(user);const old=getSetting(db,'company'),changes=body.company||body;const allowed=['nameAr','nameEn','addressAr','addressEn','commercialRegistration','phone','email','signatory','signatoryTitle','language','shortageLabelAr','shortageLabelEn','retentionDays'];const next={...old,...Object.fromEntries(Object.entries(changes).filter(([k])=>allowed.includes(k)))};setSetting(db,'company',next);audit({action:'settings.updated',entity:'company',before:old,after:next});return respond({company:next});}
+      }
+      if(pathname==='/api/audit'&&method==='GET'){admin(user);return respond(db.prepare('SELECT audit_events.*,users.name actor_name FROM audit_events LEFT JOIN users ON users.id=audit_events.actor_id ORDER BY audit_events.rowid DESC LIMIT 1000').all().map(r=>({...r,actorId:r.actor_id,actorName:r.actor_name||r.actor_id||'system',recordId:r.record_id,timestamp:r.at,changes:JSON.parse(r.changes)})));}
+      if(pathname==='/api/imports/template.csv'&&method==='GET'){admin(user);return respond(csv([['رقم الموظف','الاسم العربي','English Name','Phone','Join Date','Branch','Nationality'],['DEMO-0001','موظف تجريبي','Fictional employee','0500000001','2026-01-15','','غير محدد']]),200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="employee-import-template.csv"'},true);}
+      if(pathname==='/api/imports/mappings'){
+        admin(user);if(method==='GET')return respond(getSetting(db,'importMappings',[]));
+        if(method==='POST'){const mapping=z.object({name:string,mapping:z.record(z.string(),z.string()),calendar:z.enum(['gregorian','hijri'])}).parse(body);const mappings=getSetting(db,'importMappings',[]),saved={...mapping,id:randomUUID(),createdBy:user.id};mappings.push(saved);setSetting(db,'importMappings',mappings);audit({action:'import.mapping-saved',entity:'imports',recordId:saved.id});return respond(saved,201);}
+      }
+      if(pathname==='/api/imports/preview'&&method==='POST'){
+        const preview=await makePreview(db,user,body,{listRecords,moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri});audit({action:'import.preview',entity:'imports',recordId:preview.id,details:preview.summary});return respond(preview);
+      }
+      if(/^\/api\/imports\/[^/]+\/commit$/.test(pathname)&&method==='POST'){
+        const batch=db.prepare('SELECT * FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch)fail('Import not found',404);if(batch.status==='committed')return respond(JSON.parse(batch.result));if(db.prepare("SELECT id FROM import_batches WHERE hash=? AND status='committed'").get(batch.hash))fail('This file has already been committed / سبق استيراد هذا الملف',409);
+        const preview=JSON.parse(batch.preview);const selected=body.selectedRows?new Set(body.selectedRows):null;const chosen=preview.rows.filter(row=>!row.errors.length&&(!selected||selected.has(row.rowNumber)));if(!chosen.length)fail('No valid rows selected');
+        const results=[];db.exec('BEGIN IMMEDIATE');try{for(const row of chosen){const result=row.action==='update'?updateRecord(db,'employees',row.existingId,{...row.data,version:row.existingVersion},{audit}):createRecord(db,'employees',row.data,{audit});results.push({rowNumber:row.rowNumber,id:result.id,version:result.version,action:row.action});}const outcome={id:batch.id,committed:results.length,rows:results};db.prepare("UPDATE import_batches SET status='committed',result=? WHERE id=?").run(JSON.stringify(outcome),batch.id);audit({action:'import.committed',entity:'imports',recordId:batch.id,details:{count:results.length}});db.exec('COMMIT');return respond(outcome);}catch(error){db.exec('ROLLBACK');throw error;}
+      }
+      if(/^\/api\/imports\/[^/]+\/errors\.csv$/.test(pathname)&&method==='GET'){admin(user);const batch=db.prepare('SELECT preview FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch)fail('Import not found',404);return respond(csv([['Row','Errors'],...JSON.parse(batch.preview).rows.filter(r=>r.errors.length).map(r=>[r.rowNumber,r.errors.join('; ')])]),200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="import-errors.csv"'},true);}
+      if(/^\/api\/imports\/[^/]+\/rollback$/.test(pathname)&&method==='POST'){
+        admin(user);if(!body.reason)fail('Rollback reason is required');const batch=db.prepare('SELECT * FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch||batch.status!=='committed')fail('Only a committed, unused import can be rolled back',409);const outcome=JSON.parse(batch.result),preview=JSON.parse(batch.preview);db.exec('BEGIN IMMEDIATE');try{
+          for(const row of outcome.rows){const current=listRecords(db,'employees').find(e=>e.id===row.id);if(!current||current.version!==row.version)fail('An imported record changed after this batch; rollback is blocked',409);if(row.action==='create'){for(const table of ['contracts','documents','attendance','leave_records','advances','deductions','issued_documents','finance_ledger','leave_ledger'])if(db.prepare(`SELECT id FROM ${table} WHERE employee_id=? LIMIT 1`).get(row.id))fail('An imported employee has dependent records; rollback is blocked',409);updateRecord(db,'employees',row.id,{version:current.version,status:'archived',reason:body.reason},{audit});}else{const prior=preview.rows.find(p=>p.rowNumber===row.rowNumber)?.existingSnapshot;if(!prior)fail('Original values are not available for this historical batch',409);updateRecord(db,'employees',row.id,{...prior,version:current.version,effectiveDate:new Date().toISOString().slice(0,10),reason:body.reason},{audit});}}
+          db.prepare("UPDATE import_batches SET status='rolled_back' WHERE id=?").run(batch.id);audit({action:'import.rolled-back',entity:'imports',recordId:batch.id,reason:body.reason});db.exec('COMMIT');return respond({id:batch.id,status:'rolled_back'});
+        }catch(error){db.exec('ROLLBACK');throw error;}
+      }
+      if(pathname==='/api/imports'&&method==='GET'){admin(user);return respond(db.prepare('SELECT id,filename,created_at,status,result FROM import_batches ORDER BY created_at DESC').all());}
+      if(pathname==='/api/files'&&method==='POST'){
+        const input=z.object({name:z.string().min(1).max(200),mime:z.enum(['application/pdf','image/png','image/jpeg']),content:z.string(),employeeId:z.string().optional(),classification:z.enum(['general','identity','medical','bank']).default('general')}).parse(body);const content=Buffer.from(input.content,'base64');if(!content.length||content.length>5*1024*1024)fail('Upload limit is 5 MB');const valid=input.mime==='application/pdf'?content.subarray(0,5).toString()==='%PDF-':input.mime==='image/png'?content.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):content[0]===255&&content[1]===216&&content[2]===255;if(!valid)fail('File contents do not match the declared file type');if(input.employeeId&&!listRecords(db,'employees').some(e=>e.id===input.employeeId))fail('Employee not found',404);
+        const id=randomUUID(),filename=path.resolve(process.env.STORAGE_PATH||'storage',id+'.enc');writeFileSync(filename,encrypt(content),{flag:'wx',mode:0o600});db.prepare('INSERT INTO files VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,input.employeeId||null,input.name,input.mime,content.length,input.classification,filename,createHash('sha256').update(content).digest('hex'),user.id,new Date().toISOString());audit({action:'file.uploaded',entity:'files',recordId:id,details:{classification:input.classification,size:content.length}});return respond({id,name:input.name,mime:input.mime,size:content.length},201);
+      }
+      if(/^\/api\/files\/[^/]+$/.test(pathname)&&method==='GET'){
+        const file=db.prepare('SELECT * FROM files WHERE id=?').get(pathname.split('/')[3]);if(!file)fail('File not found',404);if(!user.permissions.attachments||!user.permissions.exports||file.classification!=='general'&&!user.permissions[file.classification])fail('File download not permitted',403);checkRecordScope(db,user,'documents',{employeeId:file.employee_id});audit({action:'file.downloaded',entity:'files',recordId:file.id});return respond(decrypt(readFileSync(file.path)),200,{'Content-Type':file.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`},true);
+      }
+      if(/^\/api\/reports\/[^/]+\.(csv|html|pdf)$/.test(pathname)&&method==='GET'){
+        const format=pathname.split('.').at(-1);if(!user.permissions.reports||(format==='csv'&&!user.permissions.exports)||(format!=='csv'&&!user.permissions.print)||(format==='pdf'&&!user.permissions.exports))fail('Report output permission is required / يتطلب صلاحية إخراج التقرير',403);const collection=pathname.split('/')[3].replace(/\.(csv|html|pdf)$/,'');if(!canModule(user,collection))fail('Report not permitted',403);if(['audit','privacyRequests','processingPurposes'].includes(collection))admin(user);const records=['privacyRequests','processingPurposes'].includes(collection)?listPrivacy(db,collection):collection==='audit'?db.prepare('SELECT * FROM audit_events ORDER BY rowid DESC').all():project(db,user,listRecords(db,collection),collection);const requestedBranch=url.searchParams.get('branchId')||url.searchParams.get('branch'),branch=requestedBranch==='all'?null:requestedBranch;let filtered=branch?records.filter(r=>r.branchId===branch||listRecords(db,'employees').some(e=>e.id===r.employeeId&&e.branchId===branch)):records;
+        const customField=url.searchParams.get('customField'),customValue=url.searchParams.get('customValue');if(customField&&customValue)filtered=filtered.filter(row=>String(row.customValues?.[customField]??'').toLowerCase().includes(customValue.toLowerCase()));const selectedIds=url.searchParams.get('ids');if(selectedIds){const ids=new Set(selectedIds.split(','));filtered=filtered.filter(r=>ids.has(r.id));}const search=url.searchParams.get('search')?.toLowerCase();if(search)filtered=filtered.filter(r=>JSON.stringify(r).toLowerCase().includes(search));const period=url.searchParams.get('period')||url.searchParams.get('month');if(period){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))fail('Invalid report month');filtered=filtered.filter(r=>collection==='employees'?(!r.joinDate||r.joinDate<=period+'-31')&&(!r.endDate||r.endDate>=period+'-01'):collection==='leave'?r.startDate<=period+'-31'&&r.endDate>=period+'-01':String(r.period||r.workDate||r.businessDate||r.requestDate||r.expiryDate||r.at||r.createdAt||'').startsWith(period));}
+        const company=getSetting(db,'company'),report=prepareReport({records:filtered,collection,company,language:url.searchParams.get('lang')||user.language,branch,period,employees:project(db,user,listRecords(db,'employees'),'employees'),branches:project(db,user,listRecords(db,'branches'),'branches'),departments:listRecords(db,'departments'),jobs:listRecords(db,'jobs'),customFields:project(db,user,listRecords(db,'customFields'),'customFields')});audit({action:'report.exported',entity:collection,details:{rows:filtered.length,format}});if(format==='csv')return respond(report.csv,200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${collection}-${new Date().toISOString().slice(0,10)}.csv"`},true);const {renderIssued,createPdf}=await import('./printing.mjs'),html=renderIssued(reportDocument(report,company),company);return respond(format==='pdf'?await createPdf(html):html,200,{'Content-Type':format==='pdf'?'application/pdf':'text/html; charset=utf-8'},true);
+      }
+      if(/^\/api\/issued\/[^/]+\/(html|pdf)$/.test(pathname)&&method==='GET'){
+        if(!user.permissions.print||(pathname.endsWith('/pdf')&&!user.permissions.exports))fail('Document output permission is required',403);const id=pathname.split('/')[3],document=listRecords(db,'issued').find(r=>r.id===id);if(!document)fail('Document not found',404);if(!documentAllowed(db,user,document))fail('Document includes restricted fields',403);checkRecordScope(db,user,'issued',document);const {renderIssued,createPdf}=await import('./printing.mjs');const html=renderIssued(document,getSetting(db,'company'));audit({action:'document.downloaded',entity:'issued',recordId:id});if(pathname.endsWith('/pdf'))return respond(await createPdf(html),200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${id}.pdf"`},true);return respond(html,200,{'Content-Type':'text/html; charset=utf-8'},true);
+      }
+      const privacyResult=handlePrivacy({db,user,method,path:pathname,body,audit});if(privacyResult)return respond(privacyResult.data,privacyResult.status||200);
+      const parts=pathname.split('/'),collection=parts[2];
+      if(!['bootstrap','jobs','demo','calendar'].includes(collection)){
+        if(!canModule(user,collection))fail('Module access denied',403);
+        if(['advances','deductions','payroll'].includes(collection)&&!user.permissions.salary)fail('Salary access denied',403);
+        if(parts[3]){const record=listRecords(db,collection).find(r=>r.id===parts[3]);if(record){checkRecordScope(db,user,collection,record);if(collection==='customFields'&&user.role!=='administrator'){const classification=record.classification==='health'?'medical':record.classification||'general';if(classification!=='general'&&!user.permissions[classification])fail('Field access denied',403);}if(collection==='issued'&&!documentAllowed(db,user,record))fail('Document includes restricted fields',403);if(!medicalRecordAllowed(db,user,collection,record))fail('Document information is restricted / معلومات المستند مقيدة',403);}}
+      }
+      if(pathname==='/api/jobs/health')admin(user);
+      const result=await handleBusiness({db,user,method,path:pathname,body,query:url.searchParams,audit,now:new Date()});
+      if(result){let data=result.data??result;if(pathname==='/api/bootstrap'){
+          data=project(db,user,data);if(user.role!=='administrator'){delete data.stats;delete data.jobHealth;data.stats={};delete data.audit;delete data.users;data.company={nameAr:data.company?.nameAr,nameEn:data.company?.nameEn,demo:data.company?.demo};}
+          if(user.role==='administrator'){data.users=db.prepare('SELECT * FROM users').all().map(safeUser);data.audit=db.prepare('SELECT * FROM audit_events ORDER BY rowid DESC LIMIT 100').all();data.backupStatus=getSetting(db,'backupStatus');data.privacyRequests=listPrivacy(db,'privacyRequests');data.processingPurposes=listPrivacy(db,'processingPurposes');}data.imports=user.role==='administrator'?db.prepare('SELECT id,filename,created_at,status FROM import_batches ORDER BY created_at DESC').all():[];
+        }else if(method==='GET'){data=project(db,user,data,collection);}return respond(data,result.status||200,result.headers||{},!!result.raw);}
+      fail('Endpoint not found / الصفحة غير موجودة',404);
+    }catch(error){
+      const status=error instanceof z.ZodError?400:error.status||(/UNIQUE constraint/.test(error.message)?409:500);
+      const message=error instanceof z.ZodError?error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '):status<500?error.message:'Unable to complete this request / تعذر إكمال الطلب';
+      if(status>=500)console.error('Request failed',method,pathname,error.stack);respond({error:message},status);
+    }
+  }
+  const server=http.createServer(route);server.requestTimeout=30000;server.headersTimeout=10000;
+  server.on('close',()=>{clearInterval(timer);if(!options.db)db.close();});
+  return {server,db,job};
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4310);const {server,job}=createApplication();server.listen(port,host,()=>{console.log(`Abu Mahal HR: http://${host}:${port}`);job();});
+  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>process.exit(0)));
+}
