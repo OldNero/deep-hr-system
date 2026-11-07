@@ -2,7 +2,11 @@
 
 Date: **7 November 2026**, Asia/Riyadh. Runtime: Node **24.20.0**, npm **11.19.0**, Windows. All test records are fictional; persistence and backup evidence is isolated beneath `test-output/`.
 
-## Latest debugging run
+## Latest company-source adaptation run
+
+The workbook/form adaptation passed **124/124 tests**, zero failures/skips/cancellations, exit code 0, duration **13457.2363 ms**. TypeScript, production build and whitespace checks passed. The test run includes the prior workflow regressions plus company input validation, frozen output, installers, import preparation/identity matching, semantic field conflicts, source-only reminder exclusions and date-range report permissions. See [company-source-adaptation.md](company-source-adaptation.md) for the bounded PDF/browser evidence. Full output remains in ignored `test-output/company-adaptation-test-results.txt`.
+
+## Earlier debugging run
 
 The main-workflow debugging pass completed with **95/95 tests passing**, zero failures/skips/cancellations, exit code 0, and duration **11136.4353 ms**. `npm test` now includes `web/test/*.test.mjs` alongside the server tests. TypeScript and the production build also passed. See [debug-results.md](debug-results.md) for the corrected workflows, per-file counts and browser observations. The full output remains in ignored `test-output/debug-test-results.txt`.
 

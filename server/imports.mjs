@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fail } from './security.mjs';
+import { companyEmployeeFields } from './company-employee-profile.mjs';
 
 export const exportCell=value=>{let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function csv(rows){return '\ufeff'+rows.map(row=>row.map(exportCell).join(',')).join('\r\n');}
@@ -10,6 +11,15 @@ const digits=s=>String(s??'').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)
 const standardDates=new Set(['joinDate','endDate','dateOfBirth','iqamaExpiry','passportExpiry','workPermitExpiry','healthCertificateExpiry','effectiveDate']);
 const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','branchId','nationality','basicSalary','allowances','jobTitle','jobTitleId','departmentId','status','address','iban',...standardDates]);
 Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات']});
+// Literal company headers; percentage-labelled salary columns are custom references,
+// never aliases for operational salary components.
+headerMap.iqamaNumber.push('رقم الهوية');
+headerMap.phone.push('رقم الجوال');
+Object.assign(headerMap, {
+  iban: ['iban', 'رقم الآيبان', 'رقم الايبان'],
+  jobTitleId: ['job title', 'المسمى الوظيفي'],
+  iqamaExpiry: [...headerMap.iqamaExpiry, 'تاريخ انتهاء الإقامة'],
+});
 const DAY=86400000;
 const textOf=raw=>raw&&typeof raw==='object'?(raw.text??String(raw.value??'')):String(raw??'');
 const blank=raw=>raw===undefined||raw===null||textOf(raw).trim()==='';
@@ -83,6 +93,7 @@ function validateTypedCustom(value,f){
 
 export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijriToGregorian}){
   if(body.dateFormat&&!['iso','excel_serial'].includes(body.dateFormat))fail('Choose ISO dates or explicit Excel serial dates');
+  const matchBy=body.matchBy??'number';if(!['number','identity'].includes(matchBy))fail('Choose employee-number or identity matching');
   const filename=String(body.filename||'import.csv');if(!/\.(csv|xlsx)$/i.test(filename))fail('Only UTF-8 CSV and XLSX are supported / يدعم CSV و XLSX فقط');
   const buffer=Buffer.from(body.content||'','base64');if(!buffer.length||buffer.length>5*1024*1024)fail('File limit is 5 MB / الحد الأقصى ٥ ميغابايت');
   let source=[],sheets=[],date1904=false;
@@ -91,10 +102,10 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     date1904=!!workbook.properties.date1904;sheets=workbook.worksheets.map(s=>s.name);const worksheet=body.worksheet?workbook.getWorksheet(body.worksheet):workbook.worksheets[0];if(!worksheet)fail('Select a valid worksheet');if(worksheet.rowCount>5001||worksheet.columnCount>100)fail('Import limits: 100 columns and 5,000 rows');
     worksheet.eachRow({includeEmpty:true},row=>{source.push(Array.from({length:worksheet.columnCount},(_,i)=>{const cell=row.getCell(i+1);if(cell.type===ExcelJS.ValueType.Formula||cell.formula||cell.sharedFormula)return {formula:true,text:cell.text};if(cell.value instanceof Date){const serial=cell.value.getTime()/DAY+25569-(date1904?1462:0);return {kind:'date',serial:Math.abs(serial-Math.round(serial))<1e-8?Math.round(serial):serial,text:cell.value.toISOString(),numFmt:cell.numFmt};}if(typeof cell.value==='number')return {kind:'number',value:cell.value,text:cell.text,numFmt:cell.numFmt};if(cell.value&&typeof cell.value==='object'){if(cell.value.error)return {error:true,text:String(cell.value.error)};if(cell.value.richText)return cell.value.richText.map(v=>v.text).join('');if(cell.value.hyperlink)return String(cell.value.text||'');return String(cell.text||'');}return cell.value==null?'':String(cell.value);}));});
   }else{try{source=parseCsv(new TextDecoder('utf-8',{fatal:true}).decode(buffer).replace(/^\ufeff/,''));}catch(error){fail(error.message==='Invalid CSV quote'?error.message:'Invalid UTF-8 CSV / ملف CSV غير صالح');}}
-  const headerRow=Number(body.headerRow||1);if(!Number.isInteger(headerRow)||headerRow<1||headerRow>source.length)fail('Invalid header row');
+  const headerRow=Number(body.headerRow??1);if(!Number.isInteger(headerRow)||headerRow<1||headerRow>source.length)fail('Invalid header row');
   const headers=(source[headerRow-1]||[]).map(textOf);if(!headers.length||headers.length>100||source.length>5001)fail('Import limits: 100 columns and 5,000 rows');
   const fields=listRecords(db,'customFields').filter(f=>f.status!=='archived');
-  const automatic=Object.fromEntries(headers.map((h,i)=>{const normalized=h.trim().toLowerCase();const standard=Object.entries(headerMap).find(([,aliases])=>aliases.includes(normalized))?.[0];const custom=fields.find(f=>[f.key,f.labelAr,f.labelEn,f.nameAr,f.nameEn].some(n=>String(n||'').toLowerCase()===normalized));return [i,standard||(custom?'custom.'+custom.key:'')];}));
+  const automatic=Object.fromEntries(headers.map((h,i)=>{const normalized=h.trim().toLowerCase();const standard=[...known].find(key=>key.toLowerCase()===normalized)||Object.entries(headerMap).find(([,aliases])=>aliases.includes(normalized))?.[0];const custom=fields.find(f=>[f.key,f.labelAr,f.labelEn,f.nameAr,f.nameEn,f.sourceHeader].some(n=>String(n||'').toLowerCase()===normalized));return [i,standard||(custom?'custom.'+custom.key:'')];}));
   if(body.mapping&&(typeof body.mapping!=='object'||Array.isArray(body.mapping)))fail('Mapping must be an object keyed by column index');
   const mapping=Object.fromEntries(Object.entries(body.mapping||automatic).map(([index,field])=>[index,field==='identityNumber'?'iqamaNumber':field]));
   const mappingErrors=[],targets=new Set();for(const [index,field]of Object.entries(mapping)){
@@ -102,6 +113,8 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     if(typeof field!=='string'){mappingErrors.push('Invalid target field for column '+index);continue;}if(!field)continue;
     if(targets.has(field))mappingErrors.push('Duplicate target mapping: '+field);targets.add(field);
     if(!known.has(field)&&!fields.some(f=>'custom.'+f.key===field))mappingErrors.push('Unknown mapping: '+field);
+    const companyField=companyEmployeeFields.find(item=>'custom.'+item.key===field);
+    if(companyField){const definition=fields.find(item=>item.key===companyField.key);if(!definition||definition.type!==companyField.type||definition.classification!==companyField.classification||definition.sourceReferenceOnly!==true||definition.companyProfile!==companyField.companyProfile)mappingErrors.push('Company source field definition requires review: '+companyField.key);}
   }
   const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs');const rows=[];
   const context={moneyToHalalas,hijriToGregorian,date1904};
@@ -128,7 +141,14 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}
     }
     const byCode=data.number?employees.find(e=>e.number===data.number):null;const byIdentity=data.iqamaNumber?employees.find(e=>e.iqamaNumber===data.iqamaNumber||e.identityNumber===data.iqamaNumber):null;
-    const existing=byCode||(!data.number?byIdentity:null);if(existing&&!data.number)data.number=existing.number;
+    let existing=byCode||(!data.number?byIdentity:null);
+    if(matchBy==='identity'){
+      if(!data.iqamaNumber||!/^\d{10}$/.test(data.iqamaNumber))errors.push('Identity matching requires an exact 10-digit identity number');
+      if(byCode&&data.iqamaNumber&&byCode.id!==byIdentity?.id)errors.push('Employee number and identity identify different records; review the mapping');
+      if(byIdentity&&(!byCode||byCode.id===byIdentity.id)){existing=byIdentity;data.number=existing.number;}
+      else if(!byIdentity)existing=null;
+    }
+    if(existing&&!data.number)data.number=existing.number;
     if(!data.number)errors.push('Employee number is required');
     if(!(data.nameAr??existing?.nameAr)&&!(data.nameEn??existing?.nameEn))errors.push('Employee name is required');
     if(data.iqamaNumber&&!/^\d{10}$/.test(data.iqamaNumber))errors.push('Identity number must contain 10 digits');
@@ -148,6 +168,6 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
   }
   const hash=createHash('sha256').update(buffer).digest('hex');const committed=db.prepare("SELECT id,result FROM import_batches WHERE hash=? AND status='committed'").get(hash);
   const id=randomUUID(),summary={total:rows.length,valid:rows.filter(r=>!r.errors.length).length,errors:rows.filter(r=>r.errors.length).length,warnings:rows.filter(r=>r.warnings.length).length,creates:rows.filter(r=>r.action==='create'&&!r.errors.length).length,updates:rows.filter(r=>r.action==='update'&&!r.errors.length).length};
-  const preview={id,headers,mapping,mappingErrors,worksheets:sheets,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
+  const preview={id,headers,mapping,mappingErrors,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
   db.prepare('INSERT INTO import_batches(id,filename,hash,uploader,created_at,mapping,preview) VALUES(?,?,?,?,?,?,?)').run(id,filename,hash,user.id,new Date().toISOString(),JSON.stringify(mapping),JSON.stringify(preview));return preview;
 }

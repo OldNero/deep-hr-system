@@ -10,6 +10,16 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 function fixture(t){const db=openDatabase(':memory:');initBusiness(db);t.after(()=>db.close());const dependencies={listRecords,moneyToHalalas,hijriToGregorian};const preview=(rows,options={})=>makePreview(db,{id:'fictional-import-owner',role:'administrator'},{filename:'fictional.csv',content:Buffer.from(typeof rows==='string'?rows:csv(rows)).toString('base64'),...options},dependencies);const field=(data)=>createRecord(db,'customFields',{labelEn:data.key,...data});return {db,preview,field,dependencies};}
 async function workbookPreview(db,dependencies,workbook,options={}){return makePreview(db,{id:'fictional-import-owner',role:'administrator'},{filename:'fictional.xlsx',content:Buffer.from(await workbook.xlsx.writeBuffer()).toString('base64'),...options},dependencies);}
 
+test('explicit worksheet and header-row choices are retained and invalid header rows fail',async t=>{
+  const {db,dependencies,preview}=fixture(t),workbook=new ExcelJS.Workbook();
+  workbook.addWorksheet('Cover').addRow(['Fictional cover, not employee data']);
+  const employees=workbook.addWorksheet('موظفون خياليون');employees.addRow(['Company employee source']);employees.addRow(['number','nameAr','iqamaNumber']);employees.addRow(['HEADER-001','موظف خيالي','2000000001']);
+  const result=await workbookPreview(db,dependencies,workbook,{worksheet:'موظفون خياليون',headerRow:2,matchBy:'identity'});
+  assert.equal(result.summary.valid,1,JSON.stringify(result.rows));assert.equal(result.rows[0].rowNumber,3);assert.equal(result.worksheet,'موظفون خياليون');assert.equal(result.headerRow,2);assert.equal(result.matchBy,'identity');assert.deepEqual(result.worksheets,['Cover','موظفون خياليون']);
+  await assert.rejects(preview([['number','nameAr'],['X','Fictional']],{headerRow:0}),/header row/);
+  await assert.rejects(workbookPreview(db,dependencies,workbook,{worksheet:'Missing'}),/valid worksheet/);
+});
+
 test('custom numeric, money, date, boolean, dropdown and multi-select values normalize in preview',async t=>{
   const {db,preview,field}=fixture(t);
   field({key:'rating',type:'number'});field({key:'deposit',type:'money'});field({key:'certificate_date',type:'date'});field({key:'uniform_issued',type:'boolean'});
