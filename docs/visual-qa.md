@@ -1,6 +1,6 @@
 # Observed browser and PDF checks
 
-Verified 7 November 2026, Asia/Riyadh, using fictional records in a separate database under `test-output/`. The actual company database was left unenrolled and empty of employees.
+Verified 7 November 2026, Asia/Riyadh, using fictional records in a separate database under `test-output/`. The observations below describe the initial build check, when the actual company database was unenrolled. It has since been enrolled by the owner. Current debugging evidence is recorded separately in [debug-results.md](debug-results.md); company records were not used for debugging.
 
 ## Browser observations
 

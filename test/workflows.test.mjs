@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {createApplication} from '../server/index.mjs';
 import {openDatabase} from '../server/db.mjs';
 
 delete process.env.HR_FINANCIAL_RULES_REVIEWED;
+process.env.STORAGE_PATH=path.resolve('test-output','workflow-uploads');
+process.env.KEY_PATH=path.resolve('test-output','workflow-storage.key');
 const ownerBody={companyNameAr:'شركة اختبار خيالية',companyNameEn:'Fictional Workflow Test',adminName:'Test owner',email:'owner@example.invalid',password:'Fictional-Workflow-Password!',branchNameAr:'فرع اختبار',branchNameEn:'Test branch'};
 async function fixture(t){
   const db=openDatabase(':memory:');const {server}=createApplication({db,disableJobs:true});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;let cookie;
@@ -93,6 +96,31 @@ test('CSV import validates before writes, preserves leading zeros and commits/re
   const repeated=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(repeated.status,200);assert.deepEqual(repeated.data,committed.data);
   const employees=(await api('/api/employees')).data;assert.equal(employees.length,1);assert.equal(employees[0].number,'0001');assert.equal(employees[0].identityNumber||employees[0].iqamaNumber,'0123456789');assert.equal(employees[0].basicSalaryHalala,300010);
   const next=await api('/api/imports/preview','POST',{filename:'fictional-repeat.csv',content:Buffer.from(text).toString('base64'),calendar:'gregorian'});assert.equal(next.status,200);assert.equal(next.data.alreadyCommitted,preview.data.id);assert.equal((await api(`/api/imports/${next.data.id}/commit`,'POST',{})).status,409);
+});
+
+test('import rollback blocks employees already used by shift assignments, uploads or privacy requests',async t=>{
+  for(const dependency of ['shift','upload','privacy']){
+    const {api}=await fixture(t),content=`Employee number,English name\nROLL-${dependency},Fictional rollback ${dependency}\n`;
+    const preview=await api('/api/imports/preview','POST',{filename:'fictional-rollback.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200);
+    const committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);const employeeId=committed.data.rows[0].id;
+    if(dependency==='shift'){
+      const shift=await api('/api/shifts','POST',{nameEn:'Fictional import rollback shift',startTime:'08:00',endTime:'16:00'});assert.equal(shift.status,201);
+      assert.equal((await api('/api/shiftAssignments','POST',{employeeId,shiftId:shift.data.id,startDate:'2026-11-07'})).status,201);
+    }else if(dependency==='upload')assert.equal((await api('/api/files','POST',{employeeId,name:'Fictional rollback evidence.pdf',mime:'application/pdf',content:Buffer.from('%PDF-1.7\nFictional import evidence\n%%EOF').toString('base64')})).status,201);
+    else assert.equal((await api('/api/privacyRequests','POST',{employeeId,type:'access',requestedDate:'2026-11-07',reason:'Fictional data subject request'})).status,201);
+    const rollback=await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Fictional rollback must preserve used employee'});assert.equal(rollback.status,409,dependency);
+    assert.equal((await api(`/api/employees/${employeeId}`)).data.status,'active');assert.equal((await api('/api/imports')).data.find(batch=>batch.id===preview.data.id).status,'committed');
+  }
+});
+
+test('unused import rollback archives employees and preserves its final batch status',async t=>{
+  const {api}=await fixture(t),content='Employee number,English name\nROLL-UNUSED,Fictional unused rollback employee\n';
+  const preview=await api('/api/imports/preview','POST',{filename:'fictional-unused.csv',content:Buffer.from(content).toString('base64')}),committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);
+  assert.equal((await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Fictional unused batch rollback'})).status,200);
+  assert.equal((await api(`/api/employees/${committed.data.rows[0].id}`)).data.status,'archived');
+  assert.equal((await api(`/api/imports/${preview.data.id}/commit`,'POST',{})).status,409);
+  assert.equal((await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Repeated rollback'})).status,409);
+  assert.equal((await api('/api/imports')).data.find(batch=>batch.id===preview.data.id).status,'rolled_back');
 });
 
 test('reminder retries deduplicate and renewal resolves the obsolete due-date notification',async t=>{

@@ -179,7 +179,7 @@ Use fictional records in a separate database. Start with the instructions in [RE
 
 These steps describe verification routes; only cases explicitly recorded in automated/visual evidence are marked tested. A suggested manual step is not a claim that it has already been performed.
 
-## Final release evidence — 7 November 2026
+## Initial release evidence — 7 November 2026
 
 - **Targeted domain verification:** the most recent isolated run of `test/business.test.mjs` passed 20 tests, including the final advisory-installment/reversal, manually reviewed payroll and adjusted-wages ceiling cases. Pure calculation coverage includes nine tests. These are bounded results, not a substitute for the final complete suite.
 - **Complete suite:** `npm test` completed after the scoped dependency security patch with **68/68 passing**, zero failures/skips and exit code0 (8744.1892ms). See [docs/test-results.md](docs/test-results.md). The actual ExcelJS conditional-formatting XLSX round trip passed. The npm registry audit reported zero vulnerabilities for the final lockfile; see [docs/dependency-audit.md](docs/dependency-audit.md).
@@ -202,4 +202,10 @@ The application may be reviewed locally with fictional records now. Production c
 
 ## Local handover
 
-The private application is available at `http://127.0.0.1:4310`. The company database was left unenrolled at the initial handover; the owner creates the first account. The isolated fictional preview server was stopped. Use `Start-HR.cmd` to restart the application later. The archive `Abu-Mahal-HR-Source-0.1.0.zip` contains source, the built interface, lockfile, tests, legal/policy documentation, examples and this register; it excludes live databases, private storage, keys, test output and installed dependencies. On 7 November 2026 the owner selected **keep it local for now**; remote hosting is deferred. Approved company policies and retention decisions remain outstanding. No remote deployment or service purchase was performed.
+The private application is available at `http://127.0.0.1:4310`. The company database was left unenrolled at the initial handover and has since been enrolled by the owner. Use `Start-HR.cmd` to restart the application later. The original archive `Abu-Mahal-HR-Source-0.1.0.zip` excludes live databases, private storage, keys, test output and installed dependencies; it predates the debugging changes below. On 7 November 2026 the owner selected **keep it local for now**; remote hosting is deferred. Approved company policies and retention decisions remain outstanding. No remote deployment or service purchase was performed.
+
+## Main-workflow debugging pass — 7 November 2026
+
+The user requested checks of the main workflows first. The expanded suite passed **95/95** tests with zero failures, skips or cancellations; TypeScript and the production build passed. The regular test command includes frontend workflow helpers. Corrections cover import mappings/review/rollback, attendance validation and overnight editing, payroll locks and review invalidation, salary history, session caches, permissions, reset-link revocation, setup tokens and recovery keys. The local app was restarted and its health/current build verified. See [docs/debug-results.md](docs/debug-results.md) for exact evidence and bounded browser observations.
+
+Debugging used fictional in-memory databases or isolated `test-output/` workspaces. The enrolled company workspace was not used for business or account changes. The preview launcher now separates its uploads, key and backups from the company workspace. These fixes remain local and were not pushed to GitHub during this pass. Existing production acceptance requirements above remain outstanding.

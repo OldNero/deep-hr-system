@@ -11,7 +11,7 @@
     "server": "node --env-file-if-exists=.env server/index.mjs",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.mjs",
-    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs web/test/*.test.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "restore": "node --env-file-if-exists=.env scripts/backup.mjs restore",
     "verify:audit": "node --env-file-if-exists=.env scripts/verify-audit.mjs"

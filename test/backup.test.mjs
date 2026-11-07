@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,existsSync,rmSync,readdirSync} from 'node:fs';
 import {randomBytes,createCipheriv,createDecipheriv,createHash} from 'node:crypto';
 import {openDatabase,setSetting,getSetting} from '../server/db.mjs';
 import {initBusiness,createRecord} from '../server/business.mjs';
@@ -53,4 +53,20 @@ test('restore never overwrites an existing target and backup rejects an inadequa
   const f=fixture(),backup=snapshot(f),target=path.join(f.folder,'existing');mkdirSync(target);const marker=path.join(target,'preserve.txt');writeFileSync(marker,'Existing data must survive');
   assert.throws(()=>restoreBackup({backupPath:backup.filename,target,password:backupPassword}),/must not exist/);assert.equal(readFileSync(marker,'utf8'),'Existing data must survive');
   assert.throws(()=>createBackup({...f,password:'too-short'}),/at least 16/);
+});
+
+test('encrypted MFA requires a valid recovery key even when there are no attachments',()=>{
+  for(const missing of [true,false]){
+    const f=fixture(),db=openDatabase(f.databasePath);try{db.exec('DELETE FROM files');db.prepare('UPDATE users SET mfa_secret=?').run('fictional-encrypted-MFA-secret');}finally{db.close();}
+    rmSync(path.join(f.storagePath,f.fileId+'.enc'));if(missing)rmSync(f.keyPath);else writeFileSync(f.keyPath,Buffer.alloc(8));
+    assert.throws(()=>snapshot(f),/encryption key/i);assert.equal(readdirSync(f.directory).filter(name=>name.endsWith('.amhr')).length,0);
+    const source=openDatabase(f.databasePath);try{assert.equal(getSetting(source,'backupStatus'),null);}finally{source.close();}
+  }
+});
+
+test('a backup without attachments preserves encrypted MFA and its decryption key',()=>{
+  const f=fixture(),secret='FICTIONAL-MFA-RECOVERY-SECRET',iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',f.key,iv),ciphertext=Buffer.concat([cipher.update(secret),cipher.final()]),encrypted=Buffer.concat([iv,cipher.getAuthTag(),ciphertext]);
+  const db=openDatabase(f.databasePath);try{db.exec('DELETE FROM files');db.prepare('UPDATE users SET mfa_secret=?').run(encrypted.toString('base64'));}finally{db.close();}rmSync(path.join(f.storagePath,f.fileId+'.enc'));
+  const backup=snapshot(f),target=path.join(f.folder,'mfa-restored');assert.equal(backup.files,0);restoreBackup({backupPath:backup.filename,target,password:backupPassword});
+  const restored=openDatabase(path.join(target,'data','hr.sqlite'));try{const protectedSecret=Buffer.from(restored.prepare('SELECT mfa_secret FROM users').get().mfa_secret,'base64'),restoredKey=readFileSync(path.join(target,'data','storage.key')),decipher=createDecipheriv('aes-256-gcm',restoredKey,protectedSecret.subarray(0,12));decipher.setAuthTag(protectedSecret.subarray(12,28));assert.equal(Buffer.concat([decipher.update(protectedSecret.subarray(28)),decipher.final()]).toString(),secret);}finally{restored.close();}
 });

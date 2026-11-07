@@ -7,6 +7,74 @@ import {openDatabase} from '../server/db.mjs';
 import {totp} from '../server/security.mjs';
 import {createRecord} from '../server/business.mjs';
 
+test('malformed request paths return a recoverable error without stopping the server',async t=>{
+  const {api}=await fixture(t);
+  const invalid=await api('/api/%E0%A4%A');assert.equal(invalid.status,400);
+  assert.equal((await api('/api/health')).status,200);
+});
+
+test('restricted custom-date metadata is filtered together with its stored value',async t=>{
+  const {api,enroll}=await fixture(t);const owner=await enroll();
+  for(const [key,classification]of [['screening_date','medical'],['training_date','general']]){
+    const field=await api('/api/customFields',{method:'POST',cookie:owner.cookie,body:{key,labelEn:key,type:'date',classification}});assert.equal(field.status,201);
+  }
+  const employee=await api('/api/employees',{method:'POST',cookie:owner.cookie,body:{number:'META-001',nameEn:'Fictional metadata test',customValues:{screening_date:'2027-02-03',training_date:'2027-03-04'},customValueOriginals:{screening_date:{calendar:'hijri',value:'1448-08-26'},training_date:{calendar:'gregorian',value:'2027-03-04'}},originalDates:{'custom.screening_date':{calendar:'hijri',value:'1448-08-26'},'custom.training_date':{calendar:'gregorian',value:'2027-03-04'}}}});assert.equal(employee.status,201);
+  const viewer=await createViewer(api,owner.cookie);
+  for(const route of ['/api/bootstrap',`/api/employees/${employee.data.id}`]){
+    const result=await api(route,{cookie:viewer.cookie});assert.equal(result.status,200);
+    assert.ok(!result.text.includes('1448-08-26'),'Original sensitive date leaked');
+    assert.ok(!result.text.includes('2027-02-03'),'Sensitive stored date leaked');
+    assert.ok(result.text.includes('2027-03-04'),'Permitted date was removed');
+  }
+});
+
+test('branch-scoped viewers retain permitted nested repayment transactions',async t=>{
+  const {api,enroll}=await fixture(t);const owner=await enroll();
+  const branch=(await api('/api/bootstrap',{cookie:owner.cookie})).data.branches[0];
+  const employee=(await api('/api/employees',{method:'POST',cookie:owner.cookie,body:{number:'NEST-001',nameEn:'Fictional repayment viewer',branchId:branch.id}})).data;
+  const advance=(await api('/api/advances',{method:'POST',cookie:owner.cookie,body:{employeeId:employee.id,amountHalala:100000,reason:'Fictional advance'}})).data;
+  assert.equal((await api(`/api/advances/${advance.id}/approve`,{method:'POST',cookie:owner.cookie,body:{}})).status,200);
+  assert.equal((await api(`/api/advances/${advance.id}/disburse`,{method:'POST',cookie:owner.cookie,body:{reference:'VIEW-DISBURSE'}})).status,200);
+  assert.equal((await api(`/api/advances/${advance.id}/repay`,{method:'POST',cookie:owner.cookie,body:{reference:'VIEW-REPAY',amountHalala:25000}})).status,200);
+  const viewer=await createViewer(api,owner.cookie,{branches:[branch.id],modules:['employees','advances'],permissions:{salary:true}});
+  const direct=await api(`/api/advances/${advance.id}`,{cookie:viewer.cookie});assert.equal(direct.status,200);assert.equal(direct.data.transactions.length,2);assert.equal(direct.data.outstandingHalala,75000);
+  const boot=await api('/api/bootstrap',{cookie:viewer.cookie});assert.equal(boot.status,200);assert.equal(boot.data.advances[0].transactions.length,2);
+});
+
+test('invalid account scopes are rejected before changing the saved user',async t=>{
+  const {api,enroll}=await fixture(t);const owner=await enroll(),viewer=await createViewer(api,owner.cookie);
+  for(const invalid of [{branches:null},{modules:null},{permissions:null},{active:'false'},{branches:'all'}]){
+    const result=await api(`/api/users/${viewer.user.id}`,{method:'PUT',cookie:owner.cookie,body:{version:viewer.user.version,...invalid}});assert.equal(result.status,400,JSON.stringify(invalid));
+  }
+  const stored=(await api('/api/users',{cookie:owner.cookie})).data.find(user=>user.id===viewer.user.id);assert.equal(stored.version,viewer.user.version);assert.deepEqual(stored.branches,[]);assert.deepEqual(stored.modules,[]);
+});
+
+test('using a password reset revokes all other outstanding reset links',async t=>{
+  const {api,enroll}=await fixture(t);const owner=await enroll();const path=`/api/users/${owner.data.user.id}/reset-token`;
+  const first=await api(path,{method:'POST',cookie:owner.cookie,body:{}}),second=await api(path,{method:'POST',cookie:owner.cookie,body:{}});assert.equal(first.status,200);assert.equal(second.status,200);
+  assert.equal((await api('/api/reset',{method:'POST',body:{token:second.data.token,password:'Fictional-New-Reset-Password!'}})).status,200);
+  assert.equal((await api('/api/reset',{method:'POST',body:{token:first.data.token,password:'Fictional-Old-Link-Password!'}})).status,400);
+});
+
+test('personal and administrator password changes revoke previously issued reset links',async t=>{
+  const {api,enroll}=await fixture(t);const owner=await enroll(),viewer=await createViewer(api,owner.cookie),newPassword='Fictional-Changed-Password-2026!';
+  const ownReset=await api(`/api/users/${owner.data.user.id}/reset-token`,{method:'POST',cookie:owner.cookie,body:{}});
+  const changed=await api('/api/password',{method:'PUT',cookie:owner.cookie,body:{currentPassword:password,password:newPassword}});assert.equal(changed.status,200);
+  assert.equal((await api('/api/reset',{method:'POST',body:{token:ownReset.data.token,password:'Fictional-Expired-Link-Password!'}})).status,400);
+  const viewerReset=await api(`/api/users/${viewer.user.id}/reset-token`,{method:'POST',cookie:changed.cookie,body:{}});assert.equal(viewerReset.status,200);
+  assert.equal((await api(`/api/users/${viewer.user.id}`,{method:'PUT',cookie:changed.cookie,body:{version:viewer.user.version,password:newPassword}})).status,200);
+  assert.equal((await api('/api/reset',{method:'POST',body:{token:viewerReset.data.token,password:'Fictional-Expired-Link-Password!'}})).status,400);
+});
+
+test('a configured owner enrollment token is enforced on loopback too',async t=>{
+  const previousToken=process.env.SETUP_TOKEN,previousHost=process.env.HOST;process.env.SETUP_TOKEN='Fictional-Setup-Enrollment-Token';process.env.HOST='127.0.0.1';
+  t.after(()=>{if(previousToken===undefined)delete process.env.SETUP_TOKEN;else process.env.SETUP_TOKEN=previousToken;if(previousHost===undefined)delete process.env.HOST;else process.env.HOST=previousHost;});
+  const {api}=await fixture(t);assert.equal((await api('/api/status')).data.setupTokenRequired,true);
+  assert.equal((await api('/api/setup',{method:'POST',body:fixtureCompany})).status,403);
+  assert.equal((await api('/api/setup',{method:'POST',body:{...fixtureCompany,setupToken:'wrong-token'}})).status,403);
+  assert.equal((await api('/api/setup',{method:'POST',body:{...fixtureCompany,setupToken:process.env.SETUP_TOKEN}})).status,201);
+});
+
 const password='Fictional-Owner-Password-2026!';
 const fixtureCompany={companyNameAr:'شركة اختبار خيالية',companyNameEn:'Fictional Test Co.',adminName:'Test Owner',email:'owner@example.invalid',password,branchNameAr:'فرع الاختبار',branchNameEn:'Test branch',language:'ar'};
 mkdirSync('test-output',{recursive:true});

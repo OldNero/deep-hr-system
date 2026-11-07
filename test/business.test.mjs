@@ -235,3 +235,147 @@ test('deduction ceilings use reviewed wages after unpaid-time adjustments',async
     await assert.rejects(call(`/api/deductions/${deduction.id}/post`),e=>e.status===409&&/limit/.test(e.message));assert.equal(getRecord(db,'advances',advance.id).outstandingHalala,100000);db.close();
   }finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
 });
+
+test('leave approval and cancellation cannot cross a locked middle or end month',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const approved=await call('/api/leave',{employeeId:employee.id,type:'annual',startDate:'2026-11-29',endDate:'2026-12-02'});
+    await call(`/api/leave/${approved.id}/approve`);
+    const locked=await call('/api/payroll',{period:'2026-12'});updateRecord(db,'payroll',locked.id,{status:'locked'},{internal:true});
+    await assert.rejects(call(`/api/leave/${approved.id}/cancel`,{reason:'Correction requested'}),e=>e.status===409&&/locked/i.test(e.message));
+    assert.equal(getRecord(db,'leave',approved.id).status,'approved');
+    const otherEmployee=await call('/api/employees',{number:'0000124',nameEn:'Another Fictional Person',joinDate:'2020-01-01'});
+    const spanning=await call('/api/leave',{employeeId:otherEmployee.id,type:'other',startDate:'2026-11-01',endDate:'2027-01-01'});
+    await assert.rejects(call(`/api/leave/${spanning.id}/approve`),e=>e.status===409&&/locked/i.test(e.message));
+    assert.equal(getRecord(db,'leave',spanning.id).status,'pending');
+  }finally{db.close();}
+});
+
+test('a locked attendance work date cannot be moved into an unlocked month',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const attendance=await call('/api/attendance',{employeeId:employee.id,workDate:'2026-11-07',scheduledStart:'08:00',scheduledEnd:'16:00',checkIn:'08:00',checkOut:'16:00'});
+    const payroll=await call('/api/payroll',{period:'2026-11'});updateRecord(db,'payroll',payroll.id,{status:'locked'},{internal:true});
+    await assert.rejects(call(`/api/attendance/${attendance.id}`,{version:attendance.version,workDate:'2026-12-07',reason:'Move date'},'PUT'),e=>e.status===409&&/locked/i.test(e.message));
+    assert.equal(getRecord(db,'attendance',attendance.id).workDate,'2026-11-07');
+  }finally{db.close();}
+});
+
+test('cancelling earlier sick leave cannot leave later approved pay bands stale',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const first=await call('/api/leave',{employeeId:employee.id,type:'sick',startDate:'2026-01-01',endDate:'2026-01-30'});await call(`/api/leave/${first.id}/approve`);
+    const second=await call('/api/leave',{employeeId:employee.id,type:'sick',startDate:'2026-02-01',endDate:'2026-02-05'});await call(`/api/leave/${second.id}/approve`);
+    assert.equal(getRecord(db,'leave',second.id).sickBreakdown.threeQuarterDays,5);
+    await assert.rejects(call(`/api/leave/${first.id}/cancel`,{reason:'Earlier record correction'}),e=>e.status===409&&/later approved/i.test(e.message));
+    assert.equal(getRecord(db,'leave',first.id).status,'approved');
+    await call(`/api/leave/${second.id}/cancel`,{reason:'Cancel dependent record first'});
+    await call(`/api/leave/${first.id}/cancel`,{reason:'Earlier record correction'});
+    assert.equal(getRecord(db,'leave',first.id).status,'cancelled');
+  }finally{db.close();}
+});
+
+test('salary autofill uses the issue date rather than a later salary in the same month',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-07T09:00:00Z')});
+  const {db,employee,call}=fixture();
+  try{
+    await call(`/api/employees/${employee.id}`,{version:employee.version,basicSalaryHalala:900000,effectiveDate:'2026-11-20'},'PUT');
+    const template=await call('/api/templates',{nameEn:'Salary basis check',content:'Basic: {{salary.basic}}',language:'en'});
+    const preview=await call(`/api/templates/${template.id}/preview`,{employeeId:employee.id});
+    assert.equal(preview.content,'Basic: 5000.00');
+  }finally{db.close();}
+});
+
+test('salary autofill requires an effective salary and resolves same-timestamp changes deterministically',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const template=await call('/api/templates',{nameEn:'Salary history check',content:'Basic: {{salary.basic}}',language:'en'});
+    const futureEmployee=await call('/api/employees',{number:'0000124',nameEn:'Future Fictional Person',joinDate:'2099-01-01',basicSalaryHalala:900000});
+    const missing=await call(`/api/templates/${template.id}/preview`,{employeeId:futureEmployee.id});
+    assert.deepEqual(missing.missing,['salary.basic']);
+    let updated=await call(`/api/employees/${employee.id}`,{version:employee.version,basicSalaryHalala:600000,effectiveDate:'2020-01-01'},'PUT');
+    updated=await call(`/api/employees/${employee.id}`,{version:updated.version,basicSalaryHalala:700000,effectiveDate:'2020-01-01'},'PUT');
+    db.prepare('UPDATE salary_history SET created_at=? WHERE employee_id=?').run('2026-11-07T09:00:00.000Z',employee.id);
+    const preview=await call(`/api/templates/${template.id}/preview`,{employeeId:employee.id});
+    assert.equal(preview.content,'Basic: 7000.00');
+  }finally{db.close();}
+});
+
+test('department-only transfers retain an effective-dated employment history entry',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const department=await call('/api/departments',{nameEn:'New department'});
+    await call(`/api/employees/${employee.id}`,{version:employee.version,departmentId:department.id,effectiveDate:'2026-11-01'},'PUT');
+    const history=db.prepare('SELECT data,effective_date FROM employment_history WHERE employee_id=? ORDER BY rowid DESC').all(employee.id);
+    assert.equal(history.length,2);assert.equal(JSON.parse(history[0].data).departmentId,department.id);assert.equal(history[0].effective_date,'2026-11-01');
+  }finally{db.close();}
+});
+
+test('deductions reject invalid payroll months on creation and correction',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const input={employeeId:employee.id,amountHalala:1000,category:'other_authorized',period:'2026-13'};
+    await assert.rejects(call('/api/deductions',input),e=>e.status===400);
+    const deduction=await call('/api/deductions',{...input,period:'2026-11'});
+    await assert.rejects(call(`/api/deductions/${deduction.id}`,{version:deduction.version,period:'2026-00'},'PUT'),e=>e.status===400);
+    assert.equal(getRecord(db,'deductions',deduction.id).period,'2026-11');
+  }finally{db.close();}
+});
+
+test('attendance and approved leave changes invalidate a previously reviewed payroll basis',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const policy=await call('/api/policies',{nameEn:'Reviewed inputs',effectiveDate:'2026-01-01'});
+    let payroll=await call('/api/payroll',{period:'2026-11'});
+    const review=async()=>{payroll=await call(`/api/payroll/${payroll.id}/review-line`,{version:payroll.version,employeeId:employee.id,earningsDueHalala:500000,policyId:policy.id,ruleReference:'Reviewed earnings basis',evidenceReference:'EVIDENCE-001',reason:'Verified source records'});assert.equal(payroll.lines[0].calculationStatus,'complete');};
+    const recalculate=async()=>{payroll=await call(`/api/payroll/${payroll.id}/calculate`);assert.equal(payroll.lines[0].calculationStatus,'review_required');};
+    await review();
+    const attendance=await call('/api/attendance',{employeeId:employee.id,workDate:'2026-11-07',scheduledStart:'08:00',scheduledEnd:'16:00',checkIn:'08:00',checkOut:'16:00'});
+    await recalculate();await review();
+    await call(`/api/attendance/${attendance.id}`,{version:attendance.version,checkIn:'09:00',reason:'Verified corrected punch'},'PUT');
+    await recalculate();await review();
+    const leave=await call('/api/leave',{employeeId:employee.id,type:'other',startDate:'2026-11-11',endDate:'2026-11-11'});await call(`/api/leave/${leave.id}/approve`);
+    await recalculate();await review();
+    await call(`/api/leave/${leave.id}/cancel`,{reason:'Verified leave correction'});
+    await recalculate();
+  }finally{db.close();}
+});
+
+test('changing an approved payroll month cannot reuse the prior month review to lock',async()=>{
+  const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;process.env.HR_FINANCIAL_RULES_REVIEWED='true';
+  const {db,employee,call}=fixture();
+  try{
+    const policy=await call('/api/policies',{nameEn:'Period-specific review',effectiveDate:'2026-01-01'});
+    let payroll=await call('/api/payroll',{period:'2026-11'});
+    payroll=await call(`/api/payroll/${payroll.id}/review-line`,{version:payroll.version,employeeId:employee.id,earningsDueHalala:400000,policyId:policy.id,ruleReference:'Reviewed November earnings',evidenceReference:'NOV-EVIDENCE',reason:'November records checked'});
+    await call(`/api/payroll/${payroll.id}/validate`);payroll=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true});
+    payroll=await call(`/api/payroll/${payroll.id}`,{version:payroll.version,period:'2026-12'},'PUT');
+    await assert.rejects(call(`/api/payroll/${payroll.id}/lock`),e=>e.status===409&&e.code==='PAYROLL_CALCULATION_INCOMPLETE');
+    assert.equal(db.prepare("SELECT count(*) n FROM finance_ledger WHERE kind='payroll_prepared'").get().n,0);
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);assert.equal(payroll.lines[0].calculationStatus,'review_required');
+  }finally{db.close();if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+});
+
+test('manual attendance needs a schedule and rejects invalid calculation inputs as validation errors',async()=>{
+  const {db,employee,call}=fixture();
+  try{
+    const base={employeeId:employee.id,workDate:'2026-11-07',checkIn:'08:00',checkOut:'16:00'};
+    await assert.rejects(call('/api/attendance',base),e=>e.status===400&&/Select a shift|scheduled/i.test(e.message));
+    const valid={...base,scheduledStart:'08:00',scheduledEnd:'16:00'};
+    for(const invalid of [
+      {segments:[{scheduledStart:'08:00'}]},
+      {segments:[{start:'08:00',end:'12:00'},{start:'10:00',end:'14:00'}]},
+      {segments:'invalid'},
+      {segments:[null]},
+      {checkIn:'25:00'},
+      {graceMinutes:1.5},
+      {checkIn:'2026-11-07T08:00:00'},
+    ])await assert.rejects(call('/api/attendance',{...valid,...invalid}),e=>e.status===400&&e.code==='VALIDATION');
+    await assert.rejects(call('/api/attendance',{...valid,shiftId:'missing-shift'}),e=>e.status===404);
+    assert.equal(listRecords(db,'attendance').length,0);
+    const shift=await call('/api/shifts',{nameEn:'Fictional day shift',startTime:'08:00',endTime:'16:00',segments:null});
+    const saved=await call('/api/attendance',{...base,shiftId:shift.id});assert.equal(saved.workedMinutes,480);
+    await assert.rejects(call(`/api/attendance/${saved.id}`,{version:saved.version,segments:[{start:'08:00'}],reason:'Invalid correction'},'PUT'),e=>e.status===400);
+    assert.equal(getRecord(db,'attendance',saved.id).version,saved.version);
+  }finally{db.close();}
+});

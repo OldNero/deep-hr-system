@@ -47,12 +47,12 @@ export function checkRecordScope(db,user,collection,record={}){
     if(!branch||!user.branches.includes(branch))fail('Branch access denied / الفرع غير مصرح',403);
   }
 }
-export function project(db,user,value,collection=''){
+export function project(db,user,value,collection='',scopeRecords=true){
   if(user.role==='administrator')return value;
   const p=user.permissions;
   if(collection&&(!canModule(user,collection)||(financialCollections.has(collection)&&!p.salary)))return Array.isArray(value)?[]:null;
   if(collection==='issued'&&value&&!Array.isArray(value)&&!documentAllowed(db,user,value))return null;
-  if(Array.isArray(value))return value.filter(row=>{try{if(collection==='issued'&&!documentAllowed(db,user,row))return false;if(collection==='customFields'){let classification=row.classification||'general';if(classification==='health')classification='medical';if(classification!=='general'&&!p[classification])return false;}if(!medicalRecordAllowed(db,user,collection,row))return false;if(row&&typeof row==='object'&&collection)checkRecordScope(db,user,collection,row);return true;}catch{return false;}}).map(row=>project(db,user,row,collection));
+  if(Array.isArray(value))return value.filter(row=>{try{if(scopeRecords){if(collection==='issued'&&!documentAllowed(db,user,row))return false;if(collection==='customFields'){let classification=row.classification||'general';if(classification==='health')classification='medical';if(classification!=='general'&&!p[classification])return false;}if(!medicalRecordAllowed(db,user,collection,row))return false;if(row&&typeof row==='object'&&collection)checkRecordScope(db,user,collection,row);}return true;}catch{return false;}}).map(row=>project(db,user,row,collection,false));
   if(value&&typeof value==='object'){
     const out={};for(const [key,item]of Object.entries(value)){
       if(collection==='issued'&&key==='snapshot')continue;
@@ -62,9 +62,9 @@ export function project(db,user,value,collection=''){
       if(!p.bank&&/iban|bank|accountNumber/i.test(key))continue;
       if(!p.medical&&/medical|health|diagnos|religion|sickPay/i.test(key))continue;
       if(!p.attachments&&/attachment|fileId/i.test(key))continue;
-      if(key==='customValues'){
-        const allowed={};const fields=db.prepare('SELECT data FROM custom_fields').all().map(r=>JSON.parse(r.data));for(const [k,v]of Object.entries(item||{})){const def=fields.find(f=>f.key===k);let classification=def?.classification||def?.permissionClassification||'general';if(classification==='health')classification='medical';if(def&&(classification==='general'||p[classification]))allowed[k]=v;}out[key]=allowed;
-      }else out[key]=project(db,user,item,Array.isArray(item)&&!collection?key:collection);
+      if(['customValues','customValueOriginals','originalDates'].includes(key)){
+        const allowed={};const fields=db.prepare('SELECT data FROM custom_fields').all().map(r=>JSON.parse(r.data));for(const [k,v]of Object.entries(item||{})){if(key==='originalDates'&&!k.startsWith('custom.')){allowed[k]=v;continue;}const def=fields.find(f=>f.key===(key==='originalDates'?k.slice(7):k));let classification=def?.classification||def?.permissionClassification||'general';if(classification==='health')classification='medical';if(def&&(classification==='general'||p[classification]))allowed[k]=v;}out[key]=key==='originalDates'?project(db,user,allowed,collection,false):allowed;
+      }else {const collectionArray=scopeRecords&&!collection&&Array.isArray(item);out[key]=project(db,user,item,collectionArray?key:collection,collectionArray);}
     }return out;
   }return value;
 }

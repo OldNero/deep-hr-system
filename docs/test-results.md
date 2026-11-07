@@ -2,7 +2,11 @@
 
 Date: **7 November 2026**, Asia/Riyadh. Runtime: Node **24.20.0**, npm **11.19.0**, Windows. All test records are fictional; persistence and backup evidence is isolated beneath `test-output/`.
 
-## Latest complete test run
+## Latest debugging run
+
+The main-workflow debugging pass completed with **95/95 tests passing**, zero failures/skips/cancellations, exit code 0, and duration **11136.4353 ms**. `npm test` now includes `web/test/*.test.mjs` alongside the server tests. TypeScript and the production build also passed. See [debug-results.md](debug-results.md) for the corrected workflows, per-file counts and browser observations. The full output remains in ignored `test-output/debug-test-results.txt`.
+
+## Initial release run (68 tests)
 
 Command: `npm test` (runs `node --test --test-concurrency=1 test/*.test.mjs`). The HTTP tests required permission to connect to temporary servers on `127.0.0.1`; an initial restricted execution returned `EACCES` before reaching application code. The subsequent permitted complete execution returned exit code **0**:
 
