@@ -163,6 +163,15 @@ export function createApplication(options={}){
       if(/^\/api\/issued\/[^/]+\/(html|pdf)$/.test(pathname)&&method==='GET'){
         if(!user.permissions.print||(pathname.endsWith('/pdf')&&!user.permissions.exports))fail('Document output permission is required',403);const id=pathname.split('/')[3],document=listRecords(db,'issued').find(r=>r.id===id);if(!document)fail('Document not found',404);if(!documentAllowed(db,user,document))fail('Document includes restricted fields',403);checkRecordScope(db,user,'issued',document);const {renderIssued,createPdf}=await import('./printing.mjs');const html=renderIssued(document,getSetting(db,'company'));audit({action:'document.downloaded',entity:'issued',recordId:id});if(pathname.endsWith('/pdf'))return respond(await createPdf(html),200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${id}.pdf"`},true);return respond(html,200,{'Content-Type':'text/html; charset=utf-8'},true);
       }
+      if(pathname==='/api/employees/archive-all'&&method==='POST'){
+        admin(user);if(body.confirmPhrase!=='ARCHIVE ALL EMPLOYEES')fail('Type the confirmation phrase exactly to continue');
+        const targets=listRecords(db,'employees').filter(employee=>employee.status!=='archived');
+        if(!Number.isInteger(body.expectedCount)||body.expectedCount!==targets.length)fail('Employee count changed; refresh and review the warning again',409);
+        db.exec('BEGIN IMMEDIATE');try{
+          for(const employee of targets)updateRecord(db,'employees',employee.id,{status:'archived',reason:'Bulk archive confirmed by administrator',version:employee.version},{audit});
+          audit({action:'employees.bulk-archived',entity:'employees',details:{count:targets.length}});db.exec('COMMIT');return respond({archived:targets.length});
+        }catch(error){db.exec('ROLLBACK');throw error;}
+      }
       const privacyResult=handlePrivacy({db,user,method,path:pathname,body,audit});if(privacyResult)return respond(privacyResult.data,privacyResult.status||200);
       const parts=pathname.split('/'),collection=parts[2];
       if(!['bootstrap','jobs','demo','calendar'].includes(collection)){
