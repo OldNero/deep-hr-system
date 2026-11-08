@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { z } from 'zod';
 import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
-import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord } from './business.mjs';
+import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections } from './business.mjs';
 import { moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri } from './calculations.mjs';
 import { makePreview,csv } from './imports.mjs';
 import {prepareReport,reportDocument} from './reports.mjs';
@@ -19,6 +19,7 @@ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const writeMethods=new Set(['POST','PUT','PATCH','DELETE']);
 const email=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
 const string=z.string().trim().min(1).max(200);
+const normalizedBranchName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 const setupSchema=z.object({companyNameAr:string,companyNameEn:string,adminName:string,email,password:z.string().min(12).max(200),branchNameAr:string,branchNameEn:string.optional(),language:z.enum(['ar','en']).default('ar'),setupToken:z.string().optional()});
 const admin=(user)=>{if(user?.role!=='administrator')fail('Administrator access required / يتطلب صلاحية مدير النظام',403);};
 const cookie=(token,expired=false)=>`amhr_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${expired?0:28800}${process.env.SECURE_COOKIES==='true'?'; Secure':''}`;
@@ -110,18 +111,28 @@ export function createApplication(options={}){
       if(/^\/api\/imports\/[^/]+\/commit$/.test(pathname)&&method==='POST'){
         const batch=db.prepare('SELECT * FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch)fail('Import not found',404);if(batch.status==='committed')return respond(JSON.parse(batch.result));if(batch.status!=='preview')fail('This import has already been rolled back; create a new preview',409);if(db.prepare("SELECT id FROM import_batches WHERE hash=? AND status='committed'").get(batch.hash))fail('This file has already been committed / سبق استيراد هذا الملف',409);
         const preview=JSON.parse(batch.preview);const selected=body.selectedRows?new Set(body.selectedRows):null;const chosen=preview.rows.filter(row=>!row.errors.length&&(!selected||selected.has(row.rowNumber)));if(!chosen.length)fail('No valid rows selected');
-        const results=[];db.exec('BEGIN IMMEDIATE');try{
+        const results=[],branchIds=new Map(),createdBranchIds=[];db.exec('BEGIN IMMEDIATE');try{
+          const proposedBranches=(preview.proposedBranches||[]).filter(branch=>chosen.some(row=>row.data.branchId===branch.provisionalId));
+          for(const branch of proposedBranches){
+            const matches=listRecords(db,'branches').filter(item=>[item.nameAr,item.nameEn,item.name].some(name=>normalizedBranchName(name)===normalizedBranchName(branch.sourceName)));
+            if(matches.length>1)fail('A branch name became ambiguous after preview; review it in Settings',409);
+            let branchId;
+            if(matches.length){if(matches[0].status==='archived')fail('A matching branch was archived after preview; create a fresh preview',409);branchId=matches[0].id;}
+            else{const saved=createRecord(db,'branches',{nameAr:branch.nameAr,nameEn:branch.nameEn,name:branch.name,status:'active',createdFromImportBatch:batch.id},{audit});branchId=saved.id;createdBranchIds.push(branchId);}
+            branchIds.set(branch.provisionalId,branchId);
+          }
           for(const field of preview.proposedCustomFields||[]){
             const existing=listRecords(db,'customFields').find(item=>item.key===field.key);
             if(existing){const sameHeader=String(existing.sourceHeader||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()===String(field.sourceHeader||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();if(!sameHeader||existing.type!=='text')fail('An import field changed after preview; create a fresh preview',409);if(existing.status==='archived')updateRecord(db,'customFields',existing.id,{...existing,status:'active',version:existing.version},{audit});continue;}
             createRecord(db,'customFields',{...field,createdFromImportBatch:batch.id},{audit});
           }
-          for(const row of chosen){const result=row.action==='update'?updateRecord(db,'employees',row.existingId,{...row.data,version:row.existingVersion},{audit}):createRecord(db,'employees',row.data,{audit});results.push({rowNumber:row.rowNumber,id:result.id,version:result.version,action:row.action});}const outcome={id:batch.id,committed:results.length,rows:results};db.prepare("UPDATE import_batches SET status='committed',result=? WHERE id=?").run(JSON.stringify(outcome),batch.id);audit({action:'import.committed',entity:'imports',recordId:batch.id,details:{count:results.length,customFields:(preview.proposedCustomFields||[]).map(field=>field.key)}});db.exec('COMMIT');return respond(outcome);}catch(error){db.exec('ROLLBACK');throw error;}
+          for(const row of chosen){const data={...row.data,branchId:branchIds.get(row.data.branchId)||row.data.branchId};const result=row.action==='update'?updateRecord(db,'employees',row.existingId,{...data,version:row.existingVersion},{audit}):createRecord(db,'employees',data,{audit});results.push({rowNumber:row.rowNumber,id:result.id,version:result.version,action:row.action});}const outcome={id:batch.id,committed:results.length,rows:results,createdBranchIds};db.prepare("UPDATE import_batches SET status='committed',result=? WHERE id=?").run(JSON.stringify(outcome),batch.id);audit({action:'import.committed',entity:'imports',recordId:batch.id,details:{count:results.length,customFields:(preview.proposedCustomFields||[]).map(field=>field.key),createdBranches:createdBranchIds.length}});db.exec('COMMIT');return respond(outcome);}catch(error){db.exec('ROLLBACK');throw error;}
       }
       if(/^\/api\/imports\/[^/]+\/errors\.csv$/.test(pathname)&&method==='GET'){admin(user);const batch=db.prepare('SELECT preview FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch)fail('Import not found',404);return respond(csv([['Row','Errors'],...JSON.parse(batch.preview).rows.filter(r=>r.errors.length).map(r=>[r.rowNumber,r.errors.join('; ')])]),200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="import-errors.csv"'},true);}
       if(/^\/api\/imports\/[^/]+\/rollback$/.test(pathname)&&method==='POST'){
         admin(user);if(!body.reason)fail('Rollback reason is required');const batch=db.prepare('SELECT * FROM import_batches WHERE id=?').get(pathname.split('/')[3]);if(!batch||batch.status!=='committed')fail('Only a committed, unused import can be rolled back',409);const outcome=JSON.parse(batch.result),preview=JSON.parse(batch.preview);db.exec('BEGIN IMMEDIATE');try{
           for(const row of outcome.rows){const current=listRecords(db,'employees').find(e=>e.id===row.id);if(!current||current.version!==row.version)fail('An imported record changed after this batch; rollback is blocked',409);if(row.action==='create'){for(const table of ['contracts','documents','attendance','shift_assignments','leave_records','advances','deductions','issued_documents','finance_ledger','leave_ledger','files','privacy_requests','notifications'])if(db.prepare(`SELECT id FROM ${table} WHERE employee_id=? LIMIT 1`).get(row.id))fail('An imported employee has dependent records; rollback is blocked',409);updateRecord(db,'employees',row.id,{version:current.version,status:'archived',reason:body.reason},{audit});}else{const prior=preview.rows.find(p=>p.rowNumber===row.rowNumber)?.existingSnapshot;if(!prior)fail('Original values are not available for this historical batch',409);updateRecord(db,'employees',row.id,{...prior,version:current.version,effectiveDate:new Date().toISOString().slice(0,10),reason:body.reason},{audit});}}
+          const importedEmployeeIds=new Set(outcome.rows.map(row=>row.id));for(const branchId of outcome.createdBranchIds||[]){const branch=listRecords(db,'branches').find(item=>item.id===branchId);if(!branch||branch.status==='archived')continue;let used=false;for(const collection of Object.keys(collections)){if(collection==='branches')continue;if(listRecords(db,collection).some(record=>record.branchId===branchId&&!(collection==='employees'&&importedEmployeeIds.has(record.id))&&record.status!=='archived')){used=true;break;}}if(!used)updateRecord(db,'branches',branch.id,{...branch,status:'archived',reason:body.reason,version:branch.version},{audit});}
           db.prepare("UPDATE import_batches SET status='rolled_back' WHERE id=?").run(batch.id);audit({action:'import.rolled-back',entity:'imports',recordId:batch.id,reason:body.reason});db.exec('COMMIT');return respond({id:batch.id,status:'rolled_back'});
         }catch(error){db.exec('ROLLBACK');throw error;}
       }

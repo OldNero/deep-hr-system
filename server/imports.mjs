@@ -18,6 +18,7 @@ headerMap.phone.push('رقم الجوال');
 Object.assign(headerMap, {
   iban: ['iban', 'رقم الآيبان', 'رقم الايبان'],
   jobTitleId: ['job title', 'المسمى الوظيفي'],
+  branchId: [...headerMap.branchId, 'branch name', 'branchname', 'اسم الفرع'],
   iqamaExpiry: [...headerMap.iqamaExpiry, 'تاريخ انتهاء الإقامة'],
 });
 const DAY=86400000;
@@ -36,6 +37,12 @@ function importFieldForHeader(header){
   const sourceHeader=String(header??'').trim();if(!sourceHeader||sourceHeader.length>200)return null;
   const key='import_'+createHash('sha256').update(normalizedHeader(sourceHeader)).digest('hex').slice(0,56);
   return {key,labelAr:sourceHeader,labelEn:sourceHeader,sourceHeader,type:'text',classification:importFieldClassification(sourceHeader),sourceReferenceOnly:true,status:'active',createdFromImport:true};
+}
+const normalizedBranchName=value=>normalizedHeader(value);
+function importBranchForName(name){
+  const sourceName=String(name??'').trim();if(!sourceName||sourceName.length>200)throw new Error('Branch name must contain 1–200 characters');
+  const digest=createHash('sha256').update(normalizedBranchName(sourceName)).digest('hex').slice(0,24);
+  return {provisionalId:'import_branch_'+digest,sourceName,nameAr:sourceName,nameEn:sourceName,name:sourceName,status:'active',createdFromImport:true};
 }
 
 export function excelSerialDate(serial,date1904=false){
@@ -137,7 +144,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     if(companyField){const definition=fields.find(item=>item.key===companyField.key);if(!definition||definition.type!==companyField.type||definition.classification!==companyField.classification||definition.sourceReferenceOnly!==true||definition.companyProfile!==companyField.companyProfile)mappingErrors.push('Company source field definition requires review: '+companyField.key);}
   }
   const importFields=[...fields,...availableCustomFields],proposedCustomFields=availableCustomFields.filter(field=>Object.values(mapping).includes('custom.'+field.key));
-  const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs');const rows=[];
+  const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs'),proposedBranchesByName=new Map();const rows=[];
   const context={moneyToHalalas,hijriToGregorian,date1904};
   for(let offset=headerRow;offset<source.length;offset++){
     const values=source[offset];if(!values.some(v=>!blank(v)||v?.formula||v?.error))continue;const data={},errors=[...mappingErrors],warnings=[];
@@ -157,7 +164,14 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
           if(blank(raw)){if(body.eraseBlanks)data[field==='basicSalary'?'basicSalaryHalala':'allowancesHalala']=0;continue;}
           value=moneyToHalalas(digits(value));if(value<0)throw new Error('Salary components must be nonnegative');data[field==='basicSalary'?'basicSalaryHalala':'allowancesHalala']=value;continue;
         }
-        if(['branchId','departmentId','jobTitleId'].includes(field)&&value){const records=field==='branchId'?branches:field==='departmentId'?departments:jobs;const match=records.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown '+field+': '+value);value=match.id;}
+        if(field==='branchId'&&value){
+          const branchMatches=branches.filter(record=>record.id===value||[record.nameAr,record.nameEn,record.name].some(name=>normalizedBranchName(name)===normalizedBranchName(value)));
+          if(branchMatches.length>1)throw new Error('Branch name matches multiple records; use a unique branch name');
+          if(branchMatches.length===1){if(branchMatches[0].status==='archived')throw new Error('Branch is archived; reactivate it in Settings before importing');value=branchMatches[0].id;}
+          else if(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value))throw new Error('Unknown branch ID; enter a branch name or create the branch in Settings');
+          else{const branch=importBranchForName(value),normalized=normalizedBranchName(value);if(!proposedBranchesByName.has(normalized))proposedBranchesByName.set(normalized,branch);value=proposedBranchesByName.get(normalized).provisionalId;}
+        }
+        if(['departmentId','jobTitleId'].includes(field)&&value){const records=field==='departmentId'?departments:jobs;const match=records.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown '+field+': '+value);value=match.id;}
         data[field]=value;
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}
     }
@@ -187,8 +201,9 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     const changes=existing?Object.fromEntries(Object.entries(data).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(existing[k])).map(([k,v])=>[k,{before:existing[k]??null,after:v}])):data;
     rows.push({rowNumber:offset+1,data,errors:[...new Set(errors)],warnings:[...new Set(warnings)],action:existing?'update':'create',existingId:existing?.id,existingVersion:existing?.version,existingSnapshot:existing||null,changes});
   }
+  const proposedBranches=[...proposedBranchesByName.values()].filter(branch=>rows.some(row=>!row.errors.length&&row.data.branchId===branch.provisionalId));
   const hash=createHash('sha256').update(buffer).digest('hex');const committed=db.prepare("SELECT id,result FROM import_batches WHERE hash=? AND status='committed'").get(hash);
   const id=randomUUID(),summary={total:rows.length,valid:rows.filter(r=>!r.errors.length).length,errors:rows.filter(r=>r.errors.length).length,warnings:rows.filter(r=>r.warnings.length).length,creates:rows.filter(r=>r.action==='create'&&!r.errors.length).length,updates:rows.filter(r=>r.action==='update'&&!r.errors.length).length};
-  const preview={id,headers,mapping,mappingErrors,availableCustomFields,proposedCustomFields,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
+  const preview={id,headers,mapping,mappingErrors,availableCustomFields,proposedCustomFields,proposedBranches,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
   db.prepare('INSERT INTO import_batches(id,filename,hash,uploader,created_at,mapping,preview) VALUES(?,?,?,?,?,?,?)').run(id,filename,hash,user.id,new Date().toISOString(),JSON.stringify(mapping),JSON.stringify(preview));return preview;
 }
