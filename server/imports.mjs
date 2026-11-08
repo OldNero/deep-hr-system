@@ -13,7 +13,7 @@ const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','b
 Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات']});
 // Literal company headers; percentage-labelled salary columns are custom references,
 // never aliases for operational salary components.
-headerMap.iqamaNumber.push('رقم الهوية');
+headerMap.iqamaNumber.push('رقم الهوية','رقم الهوية الوطنية','national id','national id number','national identity number');
 headerMap.phone.push('رقم الجوال');
 Object.assign(headerMap, {
   iban: ['iban', 'رقم الآيبان', 'رقم الايبان'],
@@ -113,7 +113,7 @@ function validateTypedCustom(value,f){
 
 export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijriToGregorian}){
   if(body.dateFormat&&!['iso','excel_serial'].includes(body.dateFormat))fail('Choose ISO dates or explicit Excel serial dates');
-  const matchBy=body.matchBy??'number';if(!['number','identity'].includes(matchBy))fail('Choose employee-number or identity matching');
+  const matchBy=body.matchBy??'identity';if(!['number','identity'].includes(matchBy))fail('Choose employee-number or identity matching');
   const filename=String(body.filename||'import.csv');if(!/\.(csv|xlsx)$/i.test(filename))fail('Only UTF-8 CSV and XLSX are supported / يدعم CSV و XLSX فقط');
   const buffer=Buffer.from(body.content||'','base64');if(!buffer.length||buffer.length>5*1024*1024)fail('File limit is 5 MB / الحد الأقصى ٥ ميغابايت');
   let source=[],sheets=[],date1904=false;
@@ -180,11 +180,9 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     if(matchBy==='identity'){
       if(!data.iqamaNumber||!/^\d{10}$/.test(data.iqamaNumber))errors.push('Identity matching requires an exact 10-digit identity number');
       if(byCode&&data.iqamaNumber&&byCode.id!==byIdentity?.id)errors.push('Employee number and identity identify different records; review the mapping');
-      if(byIdentity&&(!byCode||byCode.id===byIdentity.id)){existing=byIdentity;data.number=existing.number;}
-      else if(!byIdentity)existing=null;
+      existing=byIdentity||null;
     }
-    if(existing&&!data.number)data.number=existing.number;
-    if(!data.number)errors.push('Employee number is required');
+    if(existing&&!data.number&&existing.number)data.number=existing.number;
     if(!(data.nameAr??existing?.nameAr)&&!(data.nameEn??existing?.nameEn))errors.push('Employee name is required');
     if(data.iqamaNumber&&!/^\d{10}$/.test(data.iqamaNumber))errors.push('Identity number must contain 10 digits');
     if(data.iqamaNumber&&seenIdentities.has(data.iqamaNumber))errors.push('Duplicate identity number within file');if(data.iqamaNumber)seenIdentities.add(data.iqamaNumber);
