@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fail } from './security.mjs';
 import { companyEmployeeFields } from './company-employee-profile.mjs';
+import { occupationByArabicName } from './occupations.mjs';
 
 export const exportCell=value=>{let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function csv(rows){return '\ufeff'+rows.map(row=>row.map(exportCell).join(',')).join('\r\n');}
@@ -144,7 +145,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     if(companyField){const definition=fields.find(item=>item.key===companyField.key);if(!definition||definition.type!==companyField.type||definition.classification!==companyField.classification||definition.sourceReferenceOnly!==true||definition.companyProfile!==companyField.companyProfile)mappingErrors.push('Company source field definition requires review: '+companyField.key);}
   }
   const importFields=[...fields,...availableCustomFields],proposedCustomFields=availableCustomFields.filter(field=>Object.values(mapping).includes('custom.'+field.key));
-  const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs'),proposedBranchesByName=new Map();const rows=[];
+  const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs'),proposedBranchesByName=new Map(),proposedJobsByCode=new Map();const rows=[];
   const context={moneyToHalalas,hijriToGregorian,date1904};
   for(let offset=headerRow;offset<source.length;offset++){
     const values=source[offset];if(!values.some(v=>!blank(v)||v?.formula||v?.error))continue;const data={},errors=[...mappingErrors],warnings=[];
@@ -171,7 +172,8 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
           else if(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value))throw new Error('Unknown branch ID; enter a branch name or create the branch in Settings');
           else{const branch=importBranchForName(value),normalized=normalizedBranchName(value);if(!proposedBranchesByName.has(normalized))proposedBranchesByName.set(normalized,branch);value=proposedBranchesByName.get(normalized).provisionalId;}
         }
-        if(['departmentId','jobTitleId'].includes(field)&&value){const records=field==='departmentId'?departments:jobs;const match=records.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown '+field+': '+value);value=match.id;}
+        if(field==='departmentId'&&value){const match=departments.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown departmentId: '+value);value=match.id;}
+        if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official)throw new Error('Job title is not an exact HRSD occupation match; add or map it in Settings before importing');let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}
         data[field]=value;
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}
     }
@@ -200,8 +202,9 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     rows.push({rowNumber:offset+1,data,errors:[...new Set(errors)],warnings:[...new Set(warnings)],action:existing?'update':'create',existingId:existing?.id,existingVersion:existing?.version,existingSnapshot:existing||null,changes});
   }
   const proposedBranches=[...proposedBranchesByName.values()].filter(branch=>rows.some(row=>!row.errors.length&&row.data.branchId===branch.provisionalId));
+  const proposedJobs=[...proposedJobsByCode.values()].filter(job=>rows.some(row=>!row.errors.length&&row.data.jobTitleId===job.provisionalId));
   const hash=createHash('sha256').update(buffer).digest('hex');const committed=db.prepare("SELECT id,result FROM import_batches WHERE hash=? AND status='committed'").get(hash);
   const id=randomUUID(),summary={total:rows.length,valid:rows.filter(r=>!r.errors.length).length,errors:rows.filter(r=>r.errors.length).length,warnings:rows.filter(r=>r.warnings.length).length,creates:rows.filter(r=>r.action==='create'&&!r.errors.length).length,updates:rows.filter(r=>r.action==='update'&&!r.errors.length).length};
-  const preview={id,headers,mapping,mappingErrors,availableCustomFields,proposedCustomFields,proposedBranches,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
+  const preview={id,headers,mapping,mappingErrors,availableCustomFields,proposedCustomFields,proposedBranches,proposedJobs,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
   db.prepare('INSERT INTO import_batches(id,filename,hash,uploader,created_at,mapping,preview) VALUES(?,?,?,?,?,?,?)').run(id,filename,hash,user.id,new Date().toISOString(),JSON.stringify(mapping),JSON.stringify(preview));return preview;
 }
