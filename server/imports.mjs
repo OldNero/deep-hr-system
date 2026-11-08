@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fail } from './security.mjs';
 import { companyEmployeeFields } from './company-employee-profile.mjs';
 import { occupationByArabicName } from './occupations.mjs';
+import { normalizeSaudiIban } from './calculations.mjs';
 
 export const exportCell=value=>{let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function csv(rows){return '\ufeff'+rows.map(row=>row.map(exportCell).join(',')).join('\r\n');}
@@ -174,6 +175,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
         }
         if(field==='departmentId'&&value){const match=departments.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown departmentId: '+value);value=match.id;}
         if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official)throw new Error('Job title is not an exact HRSD occupation match; add or map it in Settings before importing');let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}
+        if(field==='iban'&&value){value=normalizeSaudiIban(value);if(!/^SA\d{22}$/.test(value))throw new Error('Saudi IBAN must start with SA and contain 22 digits');}
         data[field]=value;
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}
     }

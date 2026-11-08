@@ -3,6 +3,9 @@ const DAY = 86_400_000;
 export function normalizeDigits(value) {
   return String(value).replace(/[٠-٩]/g, c => String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c => String(c.charCodeAt(0)-1776));
 }
+export function normalizeSaudiIban(value) {
+  return normalizeDigits(String(value??'').normalize('NFKC')).replace(/[\s\u200B-\u200D\uFEFF-]/g,'').toUpperCase();
+}
 export function moneyToHalalas(value) {
   const grouped=normalizeDigits(value).trim().replace(/٫/g,'.').replace(/٬/g,',');
   if(grouped.includes(',')&&!/^-?(?:[1-9]\d{0,2}(?:,\d{3})+|0)(?:\.\d{1,2})?$/.test(grouped)) throw new Error('Enter a decimal amount with valid thousands separators and at most two decimal places / أدخل مبلغاً صحيحاً بمنزلتين عشريتين كحد أقصى');
