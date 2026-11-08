@@ -54,7 +54,7 @@ export function project(db,user,value,collection='',scopeRecords=true){
   if(collection==='issued'&&value&&!Array.isArray(value)&&!documentAllowed(db,user,value))return null;
   if(Array.isArray(value))return value.filter(row=>{try{if(scopeRecords){if(collection==='issued'&&!documentAllowed(db,user,row))return false;if(collection==='customFields'){let classification=row.classification||'general';if(classification==='health')classification='medical';if(classification!=='general'&&!p[classification])return false;}if(!medicalRecordAllowed(db,user,collection,row))return false;if(row&&typeof row==='object'&&collection)checkRecordScope(db,user,collection,row);}return true;}catch{return false;}}).map(row=>project(db,user,row,collection,false));
   if(value&&typeof value==='object'){
-    const out={};for(const [key,item]of Object.entries(value)){
+    const out={};for(const [key,item]of Object.entries(value)){if(collection==='attendance'&&!p.medical&&(value.medicalReportFileId||value.manualStatus==='excused')&&['reason','whatsappReference','corrections','originalEvents'].includes(key))continue;
       if(collection==='issued'&&key==='snapshot')continue;
       if(collection==='leave'&&value.type==='sick'&&!p.medical&&['reason','sickBreakdown','supportingDocuments','sickPayBands'].includes(key))continue;
       if(!p.salary&&/salary|wage|payroll|allowance|earnings|netPay|advance|deduction|outstanding/i.test(key))continue;

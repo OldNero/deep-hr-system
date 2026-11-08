@@ -2,7 +2,15 @@
 
 Date: **7 November 2026**, Asia/Riyadh. Runtime: Node **24.20.0**, npm **11.19.0**, Windows. All test records are fictional; persistence and backup evidence is isolated beneath `test-output/`.
 
-## Latest company-source adaptation run
+## Latest Sehaty attendance-evidence run
+
+**136/136 tests passed**, zero failures/skips/cancellations, duration **17086.9468 ms**. TypeScript, build and whitespace checks passed. New cases cover employee-specific private PDFs, explicit review and date coverage, HQ/manual medical excuses, revocation/history, medical-note privacy and legacy unverified excuses. All medical test records are fictional. See [attendance-channels.md](attendance-channels.md); full output is ignored `test-output/sehaty-tests.txt`.
+
+## Earlier attendance-channel run
+
+The office ZKTeco and manual WhatsApp workflows passed **132/132 tests**, zero failures/skips/cancellations, duration **16425.9224 ms**. TypeScript, production build and whitespace checks passed. New coverage includes shift presets, allowance boundaries, manual evidence, pending-day rates, overnight dates, report mapping, import retries, formula rejection and payroll locks. See [attendance-channels.md](attendance-channels.md). Fictional test output is in ignored `test-output/attendance-channel-tests.txt`.
+
+## Earlier company-source adaptation run
 
 The workbook/form adaptation passed **124/124 tests**, zero failures/skips/cancellations, exit code 0, duration **13457.2363 ms**. TypeScript, production build and whitespace checks passed. The test run includes the prior workflow regressions plus company input validation, frozen output, installers, import preparation/identity matching, semantic field conflicts, source-only reminder exclusions and date-range report permissions. See [company-source-adaptation.md](company-source-adaptation.md) for the bounded PDF/browser evidence. Full output remains in ignored `test-output/company-adaptation-test-results.txt`.
 
