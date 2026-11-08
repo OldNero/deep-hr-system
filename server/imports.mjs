@@ -24,6 +24,19 @@ const DAY=86400000;
 const textOf=raw=>raw&&typeof raw==='object'?(raw.text??String(raw.value??'')):String(raw??'');
 const blank=raw=>raw===undefined||raw===null||textOf(raw).trim()==='';
 const isoDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+const normalizedHeader=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+function importFieldClassification(header){
+  const value=normalizedHeader(header);
+  if(/\biban\b|\bbank\b|آيبان|ايبان|بنك|مصرف/.test(value))return 'bank';
+  if(/salary|wage|gosi|deduction|basic|gross|housing|transport|راتب|استقطاع|خصم|تأمينات|الأساسي|بدل|سكن/.test(value)||/النقل/.test(value)&&/\d+(?:[.,٫]\d+)?\s*%/.test(value))return 'salary';
+  if(/medical|health|تأمين طبي|التأمين الطبي|صحي|طبي|مرض/.test(value))return 'medical';
+  return 'identity';
+}
+function importFieldForHeader(header){
+  const sourceHeader=String(header??'').trim();if(!sourceHeader||sourceHeader.length>200)return null;
+  const key='import_'+createHash('sha256').update(normalizedHeader(sourceHeader)).digest('hex').slice(0,56);
+  return {key,labelAr:sourceHeader,labelEn:sourceHeader,sourceHeader,type:'text',classification:importFieldClassification(sourceHeader),sourceReferenceOnly:true,status:'active',createdFromImport:true};
+}
 
 export function excelSerialDate(serial,date1904=false){
   if(!Number.isSafeInteger(serial)||serial<0||serial>2958465)throw new Error('Excel calendar date must be a whole, nonnegative serial without a time component');
@@ -105,17 +118,25 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
   const headerRow=Number(body.headerRow??1);if(!Number.isInteger(headerRow)||headerRow<1||headerRow>source.length)fail('Invalid header row');
   const headers=(source[headerRow-1]||[]).map(textOf);if(!headers.length||headers.length>100||source.length>5001)fail('Import limits: 100 columns and 5,000 rows');
   const fields=listRecords(db,'customFields').filter(f=>f.status!=='archived');
-  const automatic=Object.fromEntries(headers.map((h,i)=>{const normalized=h.trim().toLowerCase();const standard=[...known].find(key=>key.toLowerCase()===normalized)||Object.entries(headerMap).find(([,aliases])=>aliases.includes(normalized))?.[0];const custom=fields.find(f=>[f.key,f.labelAr,f.labelEn,f.nameAr,f.nameEn,f.sourceHeader].some(n=>String(n||'').toLowerCase()===normalized));return [i,standard||(custom?'custom.'+custom.key:'')];}));
+  const proposedByKey=new Map(),automatic=Object.fromEntries(headers.map((h,i)=>{
+    const normalized=normalizedHeader(h),standard=[...known].find(key=>key.toLowerCase()===normalized)||Object.entries(headerMap).find(([,aliases])=>aliases.some(alias=>normalizedHeader(alias)===normalized))?.[0];
+    const custom=fields.find(f=>[f.key,f.labelAr,f.labelEn,f.nameAr,f.nameEn,f.sourceHeader].some(n=>normalizedHeader(n)===normalized));
+    if(standard)return [i,standard];if(custom)return [i,'custom.'+custom.key];
+    const generated=importFieldForHeader(h);if(generated){proposedByKey.set(generated.key,generated);return [i,'custom.'+generated.key];}
+    return [i,''];
+  }));
+  const availableCustomFields=[...proposedByKey.values()];
   if(body.mapping&&(typeof body.mapping!=='object'||Array.isArray(body.mapping)))fail('Mapping must be an object keyed by column index');
   const mapping=Object.fromEntries(Object.entries(body.mapping||automatic).map(([index,field])=>[index,field==='identityNumber'?'iqamaNumber':field]));
   const mappingErrors=[],targets=new Set();for(const [index,field]of Object.entries(mapping)){
     if(!/^\d+$/.test(index)||Number(index)>=headers.length){mappingErrors.push('Invalid source column: '+index);continue;}
     if(typeof field!=='string'){mappingErrors.push('Invalid target field for column '+index);continue;}if(!field)continue;
     if(targets.has(field))mappingErrors.push('Duplicate target mapping: '+field);targets.add(field);
-    if(!known.has(field)&&!fields.some(f=>'custom.'+f.key===field))mappingErrors.push('Unknown mapping: '+field);
+    if(!known.has(field)&&![...fields,...availableCustomFields].some(f=>'custom.'+f.key===field))mappingErrors.push('Unknown mapping: '+field);
     const companyField=companyEmployeeFields.find(item=>'custom.'+item.key===field);
     if(companyField){const definition=fields.find(item=>item.key===companyField.key);if(!definition||definition.type!==companyField.type||definition.classification!==companyField.classification||definition.sourceReferenceOnly!==true||definition.companyProfile!==companyField.companyProfile)mappingErrors.push('Company source field definition requires review: '+companyField.key);}
   }
+  const importFields=[...fields,...availableCustomFields],proposedCustomFields=availableCustomFields.filter(field=>Object.values(mapping).includes('custom.'+field.key));
   const seen=new Set(),seenIdentities=new Set(),employees=listRecords(db,'employees'),branches=listRecords(db,'branches'),departments=listRecords(db,'departments'),jobs=listRecords(db,'jobs');const rows=[];
   const context={moneyToHalalas,hijriToGregorian,date1904};
   for(let offset=headerRow;offset<source.length;offset++){
@@ -126,7 +147,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
       try{
         let value=textOf(raw).trim();
         if(field.startsWith('custom.')){
-          const key=field.slice(7),definition=fields.find(f=>f.key===key);if(!definition)throw new Error('Unknown custom field');
+          const key=field.slice(7),definition=importFields.find(f=>f.key===key);if(!definition)throw new Error('Unknown custom field');
           if(blank(raw)){(data.customValues??={})[key]=null;continue;}
           const parsed=customValue(raw,definition,field,body,context);(data.customValues??={})[key]=parsed.value;if(parsed.original)(data.originalDates??={})[field]=parsed.original;continue;
         }
@@ -157,7 +178,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
     if(byIdentity&&byIdentity.id!==existing?.id)errors.push('Identity number belongs to another record');
     if(existing){if(data.customValues)data.customValues={...(existing.customValues||{}),...data.customValues};if(data.originalDates)data.originalDates={...(existing.originalDates||{}),...data.originalDates};}
     const resultingCustom={...(existing?.customValues||{}),...(data.customValues||{})};
-    for(const field of fields){try{validateTypedCustom(resultingCustom[field.key],field);}catch(error){errors.push(`${field.labelAr||field.labelEn||field.key}: ${error.message}`);}}
+    for(const field of importFields){try{validateTypedCustom(resultingCustom[field.key],field);}catch(error){errors.push(`${field.labelAr||field.labelEn||field.key}: ${error.message}`);}}
     if(existing&&(['basicSalaryHalala','allowancesHalala'].some(key=>data[key]!==undefined&&data[key]!==existing[key]))){
       if(!data.effectiveDate&&body.effectiveDate){try{const parsed=dateValue(body.effectiveDate,'effectiveDate',body,context);data.effectiveDate=parsed.value;(data.originalDates??={}).effectiveDate=parsed.original;}catch(error){errors.push('Effective date: '+error.message);}}
       if(!data.effectiveDate)errors.push('Salary update requires an explicit effective date');
@@ -168,6 +189,6 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
   }
   const hash=createHash('sha256').update(buffer).digest('hex');const committed=db.prepare("SELECT id,result FROM import_batches WHERE hash=? AND status='committed'").get(hash);
   const id=randomUUID(),summary={total:rows.length,valid:rows.filter(r=>!r.errors.length).length,errors:rows.filter(r=>r.errors.length).length,warnings:rows.filter(r=>r.warnings.length).length,creates:rows.filter(r=>r.action==='create'&&!r.errors.length).length,updates:rows.filter(r=>r.action==='update'&&!r.errors.length).length};
-  const preview={id,headers,mapping,mappingErrors,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
+  const preview={id,headers,mapping,mappingErrors,availableCustomFields,proposedCustomFields,worksheets:sheets,worksheet:body.worksheet||(sheets[0]??null),headerRow,matchBy,rows,summary,alreadyCommitted:committed?.id||null,calendar:body.calendar||null,dateFormat:body.dateFormat||'iso',date1904};
   db.prepare('INSERT INTO import_batches(id,filename,hash,uploader,created_at,mapping,preview) VALUES(?,?,?,?,?,?,?)').run(id,filename,hash,user.id,new Date().toISOString(),JSON.stringify(mapping),JSON.stringify(preview));return preview;
 }
