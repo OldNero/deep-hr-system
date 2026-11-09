@@ -49,7 +49,7 @@ export function createApplication(options={}){
       if(pathname==='/api/health')return respond({ok:true,version:'0.1.0',database:!!db.prepare('SELECT 1').get(),bootedAt,jobsDisabled:process.env.JOBS_DISABLED==='true'});
       let body={};
       if(writeMethods.has(method)){
-        const origin=req.headers.origin;if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN].filter(Boolean).includes(origin))fail('Origin not allowed',403);
+        const origin=req.headers.origin,devOrigins=(process.env.DEV_APP_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN,...devOrigins].filter(Boolean).includes(origin))fail('Origin not allowed',403);
         if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail('JSON request required',415);
         let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>8*1024*1024)fail('Request exceeds 8 MB',413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
         if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');

@@ -114,6 +114,14 @@ test('owner enrollment has no default account, cookie protection, closed registr
   assert.equal((await api('/api/me',{cookie:setup.cookie})).status,401);
 });
 
+test('Vite development origins may use the proxied API while unrelated origins remain blocked',async t=>{
+  const previous=process.env.DEV_APP_ORIGINS;process.env.DEV_APP_ORIGINS='http://127.0.0.1:5173,http://localhost:5173';
+  t.after(()=>{if(previous===undefined)delete process.env.DEV_APP_ORIGINS;else process.env.DEV_APP_ORIGINS=previous;});
+  const {api}=await fixture(t);
+  const blocked=await api('/api/setup',{method:'POST',headers:{Origin:'https://untrusted.example'},body:fixtureCompany});assert.equal(blocked.status,403);
+  const setup=await api('/api/setup',{method:'POST',headers:{Origin:'http://127.0.0.1:5173'},body:fixtureCompany});assert.equal(setup.status,201,JSON.stringify(setup.data));
+});
+
 test('viewer direct writes are denied and branch/sensitive data are excluded from reads and exports',async t=>{
   const {api,enroll}=await fixture(t);const owner=await enroll();
   const boot=await api('/api/bootstrap',{cookie:owner.cookie});assert.equal(boot.status,200,JSON.stringify(boot.data));const firstBranch=boot.data.branches[0];
