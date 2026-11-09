@@ -1,8 +1,16 @@
 # Verification results / نتائج التحقق
 
-Date: **7 November 2026**, Asia/Riyadh. Runtime: Node **24.20.0**, npm **11.19.0**, Windows. All test records are fictional; persistence and backup evidence is isolated beneath `test-output/`.
+Date: **9 November 2026**, Asia/Riyadh. Runtime: Node **24.20.0**, npm **11.19.0**, Windows. All test records are fictional; persistence, backup and startup evidence is isolated beneath `test-output/`.
 
-## Latest Sehaty attendance-evidence run
+## Latest comprehensive debugging run
+
+**142/142 tests passed**, zero failures/skips/cancellations, duration **16384.6348 ms**. `npm run build`, `npx tsc --noEmit --pretty false`, server syntax checks and whitespace checks passed. Integration tests opened temporary loopback listeners and used fictional/in-memory data. A runtime smoke test used only `test-output/dev-smoke/hr.sqlite`, with jobs disabled: health was true, first-run setup remained required, and the built home page returned HTTP 200. The enrolled company database was not used for those checks.
+
+This run adds regression coverage for bulk employee archival and its expected-count/confirmation safeguards, duplicate import prevention in the UI, reuse of existing HRSD occupation records after spelling normalization, and recycle-bin authorization, hiding, restore, employee bulk move, trash-safe references and confirmed purge. Purging an attachment removes its encrypted file only after the database transaction commits. Identity-matched imports now preserve an existing employee number and warn when the incoming value differs. Import fixtures were updated for the default exact identity-matching requirement; the money parser accepts valid thousands grouping and rejects malformed grouping. Leave accrues monthly from the earliest contract start date, falling back to joining date. Strict TypeScript errors in import-field typing and Vite environment access were corrected.
+
+No signed-in browser click-through was performed in this run. Automated checks do not establish visual, mobile or keyboard acceptance. No real employee workbook was imported.
+
+## Earlier Sehaty attendance-evidence run
 
 **136/136 tests passed**, zero failures/skips/cancellations, duration **17086.9468 ms**. TypeScript, build and whitespace checks passed. New cases cover employee-specific private PDFs, explicit review and date coverage, HQ/manual medical excuses, revocation/history, medical-note privacy and legacy unverified excuses. All medical test records are fictional. See [attendance-channels.md](attendance-channels.md); full output is ignored `test-output/sehaty-tests.txt`.
 

@@ -5,7 +5,8 @@ import {moneyToHalalas,halalasToDecimal,annualEntitlement,annualAccrual,sickPayB
 test('decimal money remains exact and normalizes Arabic digits',()=>{
   assert.equal(moneyToHalalas('٠٫١٠'),10);assert.equal(moneyToHalalas('12.35'),1235);assert.equal(moneyToHalalas('-0.01'),-1);assert.equal(halalasToDecimal(1235),'12.35');
   assert.equal(moneyToHalalas('0.10')+moneyToHalalas('0.20'),30);
-  for(const bad of ['1.005','1e3','1,500.00','', 'NaN','999999999999999999999'])assert.throws(()=>moneyToHalalas(bad));
+  assert.equal(moneyToHalalas('1,500.00'),150000);assert.equal(moneyToHalalas('١٬٥٠٠٫٠٠'),150000);
+  for(const bad of ['1.005','1e3','15,00.00','', 'NaN','999999999999999999999'])assert.throws(()=>moneyToHalalas(bad));
 });
 test('annual leave service threshold is exact and pre-employment earns none',()=>{
   assert.equal(annualEntitlement('2021-11-07','2026-11-06'),21);assert.equal(annualEntitlement('2021-11-07','2026-11-07'),30);assert.equal(annualEntitlement('2027-01-01','2026-11-07'),0);

@@ -174,7 +174,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
           else{const branch=importBranchForName(value),normalized=normalizedBranchName(value);if(!proposedBranchesByName.has(normalized))proposedBranchesByName.set(normalized,branch);value=proposedBranchesByName.get(normalized).provisionalId;}
         }
         if(field==='departmentId'&&value){const match=departments.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown departmentId: '+value);value=match.id;}
-        if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official)throw new Error('Job title is not an exact HRSD occupation match; add or map it in Settings before importing');let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}
+        if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official)throw new Error('Job title is not an exact HRSD occupation match; add or map it in Settings before importing');const officialMatches=jobs.filter(record=>record.occupationCode===official.code||record.nameAr===official.nameAr);if(officialMatches.length>1)throw new Error('HRSD occupation matches multiple job records; resolve the duplicate in Settings before importing');if(officialMatches.length===1){if(officialMatches[0].status==='archived')throw new Error('The matching HRSD occupation is archived; reactivate it in Settings before importing');value=officialMatches[0].id;}else{let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}}
         if(field==='iban'&&value){value=normalizeSaudiIban(value);if(!/^SA\d{22}$/.test(value))throw new Error('Saudi IBAN must start with SA and contain 22 digits');}
         data[field]=value;
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}
@@ -186,7 +186,10 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
       if(byCode&&data.iqamaNumber&&byCode.id!==byIdentity?.id)errors.push('Employee number and identity identify different records; review the mapping');
       existing=byIdentity||null;
     }
-    if(existing&&!data.number&&existing.number)data.number=existing.number;
+    if(existing&&existing.number){
+      if(matchBy==='identity'&&data.number&&data.number!==existing.number)warnings.push('The existing employee number is retained because the identity number matched an existing employee.');
+      data.number=existing.number;
+    }
     if(!(data.nameAr??existing?.nameAr)&&!(data.nameEn??existing?.nameEn))errors.push('Employee name is required');
     if(data.iqamaNumber&&!/^\d{10}$/.test(data.iqamaNumber))errors.push('Identity number must contain 10 digits');
     if(data.iqamaNumber&&seenIdentities.has(data.iqamaNumber))errors.push('Duplicate identity number within file');if(data.iqamaNumber)seenIdentities.add(data.iqamaNumber);

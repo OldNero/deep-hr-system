@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-const apiPort=Number(process.env.PORT||4310);
-const vitePort=Number(process.env.VITE_PORT||5173);
+const environment=(globalThis as typeof globalThis&{process?:{env?:Record<string,string|undefined>}}).process?.env||{};
+const apiPort=Number(environment.PORT||4310);
+const vitePort=Number(environment.VITE_PORT||5173);
 export default defineConfig({
   root: 'web',
   plugins: [react()],

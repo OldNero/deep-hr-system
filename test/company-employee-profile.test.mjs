@@ -95,10 +95,10 @@ test('identity matching preserves existing employee numbers and blocks conflicti
   createRecord(db, 'employees', { number: 'OTHER-002', nameEn: 'Fictional other employee', iqamaNumber: '2000000002' });
   const headers = ['number', 'nameAr', 'iqamaNumber'];
   const exact = await preview(db, [headers, [proposedCompanyEmployeeNumber(first.iqamaNumber), 'اسم خيالي محدث', first.iqamaNumber]], { matchBy: 'identity' });
-  assert.equal(exact.summary.valid, 1); assert.equal(exact.rows[0].existingId, first.id); assert.equal(exact.rows[0].data.number, first.number);
+  assert.equal(exact.summary.valid, 1); assert.equal(exact.rows[0].existingId, first.id); assert.equal(exact.rows[0].data.number, first.number); assert.ok(exact.rows[0].warnings.some(warning => /existing employee number is retained/.test(warning)));
   const conflict = await preview(db, [headers, ['OTHER-002', 'اسم خيالي', first.iqamaNumber]], { matchBy: 'identity' }); assert.equal(conflict.summary.valid, 0); assert.ok(conflict.rows[0].errors.some(error => /different records/.test(error)));
   const missing = await preview(db, [headers, ['NEW-001', 'اسم خيالي', '']], { matchBy: 'identity' }); assert.equal(missing.summary.valid, 0); assert.ok(missing.rows[0].errors.some(error => /exact 10-digit/.test(error)));
-  const ordinary = await preview(db, [headers, ['DIFFERENT-CODE', 'اسم خيالي', first.iqamaNumber]]); assert.equal(ordinary.summary.valid, 0); assert.ok(ordinary.rows[0].errors.some(error => /another record/.test(error)));
+  const ordinary = await preview(db, [headers, ['DIFFERENT-CODE', 'اسم خيالي', first.iqamaNumber]]); assert.equal(ordinary.summary.valid, 1); assert.equal(ordinary.rows[0].data.number, first.number); assert.ok(ordinary.rows[0].warnings.some(warning => /existing employee number is retained/.test(warning)));
   await assert.rejects(preview(db, [headers, ['X', 'Fictional', '2000000003']], { matchBy: 'guess' }), /matching/);
 });
 

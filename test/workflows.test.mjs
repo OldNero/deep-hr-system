@@ -100,7 +100,7 @@ test('CSV import validates before writes, preserves leading zeros and commits/re
 
 test('import rollback blocks employees already used by shift assignments, uploads or privacy requests',async t=>{
   for(const dependency of ['shift','upload','privacy']){
-    const {api}=await fixture(t),content=`Employee number,English name\nROLL-${dependency},Fictional rollback ${dependency}\n`;
+    const {api}=await fixture(t),content=`Employee number,English name,Identity number\nROLL-${dependency},Fictional rollback ${dependency},2000000001\n`;
     const preview=await api('/api/imports/preview','POST',{filename:'fictional-rollback.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200);
     const committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);const employeeId=committed.data.rows[0].id;
     if(dependency==='shift'){
@@ -114,7 +114,7 @@ test('import rollback blocks employees already used by shift assignments, upload
 });
 
 test('unused import rollback archives employees and preserves its final batch status',async t=>{
-  const {api}=await fixture(t),content='Employee number,English name\nROLL-UNUSED,Fictional unused rollback employee\n';
+  const {api}=await fixture(t),content='Employee number,English name,Identity number\nROLL-UNUSED,Fictional unused rollback employee,2000000001\n';
   const preview=await api('/api/imports/preview','POST',{filename:'fictional-unused.csv',content:Buffer.from(content).toString('base64')}),committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);
   assert.equal((await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Fictional unused batch rollback'})).status,200);
   assert.equal((await api(`/api/employees/${committed.data.rows[0].id}`)).data.status,'archived');
@@ -149,6 +149,19 @@ test('an as-of annual opening balance replaces prior accrual and is retry safe',
   assert.equal((await api(`/api/employees/${employee.id}/leave-opening`,'POST',body)).status,200);
   assert.equal((await api(`/api/employees/${employee.id}`)).data.leaveBalance.availableDays,7.5);
   assert.equal(db.prepare("SELECT count(*) count FROM leave_ledger WHERE employee_id=? AND kind='opening'").get(employee.id).count,1);
+});
+
+test('bulk employee archive requires phrase and a current count, then retains linked records',async t=>{
+  const {db,api,makeEmployee}=await fixture(t),first=await makeEmployee('ARCHIVE-001'),second=await makeEmployee('ARCHIVE-002');
+  const contract=await api('/api/contracts','POST',{employeeId:first.id,type:'fixed',startDate:'2020-01-01',endDate:'2027-01-01'});assert.equal(contract.status,201,JSON.stringify(contract.data));
+  const wrongPhrase=await api('/api/employees/archive-all','POST',{expectedCount:2,confirmPhrase:'DELETE ALL EMPLOYEES'});assert.equal(wrongPhrase.status,400);
+  const staleCount=await api('/api/employees/archive-all','POST',{expectedCount:1,confirmPhrase:'ARCHIVE ALL EMPLOYEES'});assert.equal(staleCount.status,409);
+  assert.deepEqual(db.prepare("SELECT json_extract(data,'$.status') AS status FROM employees ORDER BY id").all().map(row=>row.status),['active','active']);
+  const archived=await api('/api/employees/archive-all','POST',{expectedCount:2,confirmPhrase:'ARCHIVE ALL EMPLOYEES'});assert.equal(archived.status,200,JSON.stringify(archived.data));assert.deepEqual(archived.data,{archived:2});
+  assert.equal(db.prepare('SELECT count(*) AS count FROM employees').get().count,2);assert.equal(db.prepare('SELECT count(*) AS count FROM contracts WHERE employee_id=?').get(first.id).count,1);
+  assert.deepEqual(db.prepare("SELECT json_extract(data,'$.status') AS status FROM employees ORDER BY id").all().map(row=>row.status),['archived','archived']);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM audit_events WHERE action='employees.bulk-archived'").get().count,1);
+  assert.ok(second.id);
 });
 
 test('salary changes have an explicit effective date and issued documents retain their original snapshot',async t=>{

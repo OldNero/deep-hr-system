@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,data TEXT NOT NULL 
 CREATE UNIQUE INDEX IF NOT EXISTS notification_dedupe ON notifications(json_extract(data,'$.dedupeKey')) WHERE json_extract(data,'$.dedupeKey') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS policies(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminder_rules(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS trash_items(id TEXT PRIMARY KEY,collection TEXT NOT NULL,record_id TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),deleted_by TEXT,deleted_at TEXT NOT NULL,reason TEXT NOT NULL,UNIQUE(collection,record_id));
+CREATE INDEX IF NOT EXISTS trash_deleted_at ON trash_items(deleted_at DESC);
 CREATE TABLE IF NOT EXISTS salary_history(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL REFERENCES employees(id),effective_date TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data)),created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS employment_history(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL REFERENCES employees(id),effective_date TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data)),created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS finance_ledger(id TEXT PRIMARY KEY,employee_id TEXT REFERENCES employees(id),entity TEXT NOT NULL,record_id TEXT NOT NULL,kind TEXT NOT NULL,amount_halala INTEGER NOT NULL,reference TEXT NOT NULL UNIQUE,data TEXT NOT NULL CHECK(json_valid(data)),created_at TEXT NOT NULL);

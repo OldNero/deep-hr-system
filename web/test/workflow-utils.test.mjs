@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attendanceFormTimes, defaultImportOptions, hasAttendanceSchedule, importPreviewChanges, importTargetKey, updateImportMapping } from '../src/workflow-utils.ts';
+import { attendanceFormTimes, canCommitImport, defaultImportOptions, hasAttendanceSchedule, importPreviewChanges, importTargetKey, updateImportMapping } from '../src/workflow-utils.ts';
 import { openDatabase } from '../../server/db.mjs';
 import { initBusiness, listRecords } from '../../server/business.mjs';
 import { attendanceSummary, moneyToHalalas, hijriToGregorian } from '../../server/calculations.mjs';
@@ -10,13 +10,14 @@ test('frontend import defaults and remapped duplicate headers reach a valid sala
   const db = openDatabase(':memory:');
   initBusiness(db);
   t.after(() => db.close());
-  let mapping = updateImportMapping({ 0: 'number', 1: '', 2: '', 3: '', 4: '' }, undefined, 1, 'nameAr');
+  let mapping = updateImportMapping({ 0: 'number', 1: '', 2: '', 3: '', 4: '', 5: '' }, undefined, 1, 'nameAr');
   mapping = updateImportMapping(mapping, undefined, 2, 'nameEn');
   mapping = updateImportMapping(mapping, undefined, 3, importTargetKey('basicSalaryHalala'));
   mapping = updateImportMapping(mapping, undefined, 4, 'joinDate');
+  mapping = updateImportMapping(mapping, undefined, 5, 'iqamaNumber');
   const content = Buffer.from(csv([
-    ['Employee number', 'Detail', 'Detail', 'Salary', 'Date'],
-    ['0001', 'موظف خيالي', 'Fictional employee', '1234.56', '2026-11-07'],
+    ['Employee number', 'Detail', 'Detail', 'Salary', 'Date', 'Identity number'],
+    ['0001', 'موظف خيالي', 'Fictional employee', '1234.56', '2026-11-07', '2000000001'],
   ])).toString('base64');
   const preview = await makePreview(db, { id: 'fictional-owner', role: 'administrator' }, {
     filename: 'fictional.csv', content, ...defaultImportOptions, mapping,
@@ -37,6 +38,17 @@ test('employee form fields expose only supported importer targets and money unit
   assert.equal(importTargetKey('notes'), undefined);
   assert.equal(importTargetKey('passportNumber'), undefined);
   assert.equal(importTargetKey('photoFileId'), undefined);
+});
+
+test('an already committed workbook cannot be resubmitted from its preview',()=>{
+  const options={calendar:'gregorian',dateFormat:'iso'},validated=JSON.stringify(options);
+  const preview={mappingErrors:[],alreadyCommitted:null,rows:[{errors:[]}]};
+  assert.equal(canCommitImport(preview,true,false,options,validated),true);
+  assert.equal(canCommitImport({...preview,alreadyCommitted:'prior-batch'},true,false,options,validated),false);
+  assert.equal(canCommitImport({...preview,rows:[{errors:['invalid']}]},true,false,options,validated),false);
+  assert.equal(canCommitImport(preview,true,false,{...options,calendar:'hijri'},validated),false);
+  assert.equal(canCommitImport(preview,false,false,options,validated),false);
+  assert.equal(canCommitImport(preview,true,true,options,validated),false);
 });
 
 test('import review lists actual field changes and omits internal metadata and unchanged custom values', () => {

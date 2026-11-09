@@ -34,6 +34,17 @@ export function updateImportMapping(
   return { ...detected, ...draft, [columnIndex]: target };
 }
 
+/** Prevent committing a duplicate file or a preview invalidated by changed options. */
+export function canCommitImport(
+  preview: { mappingErrors?: unknown[]; alreadyCommitted?: string | null; rows?: { errors?: unknown[] }[] } | null | undefined,
+  isAdmin: boolean, busy: boolean, currentOptions: unknown, validatedOptions: string,
+): boolean {
+  return !!preview && isAdmin && !busy && !preview.alreadyCommitted
+    && JSON.stringify(currentOptions) === validatedOptions
+    && !preview.mappingErrors?.length
+    && !!preview.rows?.some(row => !row.errors?.length);
+}
+
 export type ImportPreviewChange = {
   key: string; custom: boolean; updated: boolean; before?: unknown; value: unknown;
 };
