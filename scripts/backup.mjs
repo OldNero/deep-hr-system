@@ -14,7 +14,7 @@ export function createBackup({databasePath=process.env.DATABASE_PATH||'data/hr.s
     const encryptedMfa=db.prepare('SELECT id FROM users WHERE mfa_secret IS NOT NULL OR mfa_pending IS NOT NULL LIMIT 1').get();
     if((files.length||encryptedMfa||manifest.key)&&(!manifest.key||Buffer.from(manifest.key,'base64').length!==32))throw new Error('Protected encryption key is missing or invalid; an unrestorable backup will not be created.');
     const salt=randomBytes(16),iv=randomBytes(12),key=scryptSync(password,salt,32),cipher=createCipheriv('aes-256-gcm',key,iv),encrypted=Buffer.concat([cipher.update(JSON.stringify(manifest),'utf8'),cipher.final()]);
-    const filename=path.join(destination,`abu-mahal-${new Date().toISOString().replace(/[:.]/g,'-')}-${randomBytes(3).toString('hex')}.amhr`);writeFileSync(filename,Buffer.concat([Buffer.from('AMHRBK01'),salt,iv,cipher.getAuthTag(),encrypted]),{flag:'wx',mode:0o600});
+    const filename=path.join(destination,`deep-hr-${new Date().toISOString().replace(/[:.]/g,'-')}-${randomBytes(3).toString('hex')}.amhr`);writeFileSync(filename,Buffer.concat([Buffer.from('AMHRBK01'),salt,iv,cipher.getAuthTag(),encrypted]),{flag:'wx',mode:0o600});
     db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('backupStatus',JSON.stringify({lastSuccess:new Date().toISOString(),filename:path.basename(filename),encrypted:true,files:files.length}));return {filename,files:files.length,createdAt:manifest.createdAt};
   }finally{db.close();if(existsSync(temporary))rmSync(temporary);}
 }

@@ -1,7 +1,7 @@
-# Abu Mahal HR System — Multipart AI Build Prompt
-# نظام الموارد البشرية لشركة أبو مهل — تعليمات بناء متعددة المراحل
+# Deep HR System — Multipart AI Build Prompt
+# نظام ديب للموارد البشرية — تعليمات بناء متعددة المراحل
 
-Prepared for **Abu Mahal Fast Food Co. / شركة أبو مهل للوجبات السريعة** on 7 November 2026.
+Prepared on 7 November 2026. Company identity is configured per installation during owner enrollment; this brief uses neutral placeholders.
 
 ## How to use this document
 
@@ -17,9 +17,8 @@ The legal examples below are research starting points. The developer must verify
 
 Act as a senior product designer, full-stack developer, database architect, and quality engineer. Build a complete, private, browser-based HR management system for:
 
-- English company name: **Abu Mahal Fast Food Co.**
-- Arabic company name: **شركة أبو مهل للوجبات السريعة**
-- Suggested product name: **Abu Mahal HR / موارد أبو مهل**
+- Company name (English and Arabic): captured at owner enrollment; use the placeholders **Sample Company** / **شركة تجريبية**
+- Product name: **Deep HR System / نظام ديب للموارد البشرية**
 - Country: Saudi Arabia.
 - Time zone: **Asia/Riyadh**.
 - Currency: **Saudi Riyal (SAR)**.

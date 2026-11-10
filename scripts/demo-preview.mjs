@@ -22,7 +22,7 @@ process.env.JOBS_DISABLED='true';
 const db=openDatabase(filename),{server}=createApplication({db,disableJobs:true});
 const password=randomBytes(18).toString('base64url');
 const fresh=!db.prepare('SELECT id FROM users LIMIT 1').get();
-if(fresh){db.prepare('INSERT INTO users(id,email,name,password_hash,role,permissions,branches,modules,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(randomUUID(),'preview@example.invalid','Demo administrator',passwordHash(password),'administrator',JSON.stringify(allPermissions),'[]','[]',new Date().toISOString());setSetting(db,'company',{nameAr:'شركة أبو مهل للوجبات السريعة',nameEn:'Abu Mahal Fast Food Co.',demo:true,timeZone:'Asia/Riyadh',currency:'SAR'});seedDemo(db);}
+if(fresh){db.prepare('INSERT INTO users(id,email,name,password_hash,role,permissions,branches,modules,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(randomUUID(),'preview@example.invalid','Demo administrator',passwordHash(password),'administrator',JSON.stringify(allPermissions),'[]','[]',new Date().toISOString());setSetting(db,'company',{nameAr:'شركة تجريبية',nameEn:'Sample Company',demo:true,timeZone:'Asia/Riyadh',currency:'SAR'});seedDemo(db);}
 runReminders(db);
 server.listen(4311,'127.0.0.1',()=>console.log(JSON.stringify({url:'http://127.0.0.1:4311',email:'preview@example.invalid',...(fresh?{password}:{}),mode:'isolated fictional preview',database:filename,storage:process.env.STORAGE_PATH})));
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>{db.close();process.exit(0);}));

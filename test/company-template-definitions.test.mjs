@@ -11,7 +11,7 @@ test('company form drafts retain the four source structures and explicit salary 
     assert.equal(template.status,'draft');assert.equal(template.requiresReview,true);
     assert.equal(template.layoutProfile,'company_form_v1');
     assert.match(template.sourceHash,/^[a-f0-9]{64}$/);assert.match(template.definitionHash,/^[a-f0-9]{64}$/);
-    assert.equal(template.sourceLetterhead.commercialRegistration,'5855348496');
+    assert.equal(template.sourceLetterhead.commercialRegistration,'0000000000');
     assert.ok(template.content.includes('{{employee.iqama_number}}'));
     assert.ok(template.content.includes('{{input.department_reference}}'));
     assert.ok(template.content.includes('{{input.job_title_reference}}'));

@@ -4,7 +4,7 @@ import './company-forms.css';
 type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistration?: string; addressEn?: string; email?: string};
 
 export function CompanyPaperHeader({letterhead = {}, title, subtitle, preview}: {letterhead?: CompanyLetterhead; title?: string; subtitle?: string; preview?: string}) {
-  return <><div className="company-paper-letterhead"><div><strong>{letterhead.nameAr}</strong><span dir="ltr">{letterhead.nameEn}</span>{preview && <small>{preview}</small>}</div><img src="/logo.png" alt="Abu Mahal"/></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small> · <bdi>{subtitle}</bdi></small>}</h2>}</>;
+  return <><div className="company-paper-letterhead"><div><strong>{letterhead.nameAr}</strong><span dir="ltr">{letterhead.nameEn}</span>{preview && <small>{preview}</small>}</div><img src="/logo.png" alt="Deep HR"/></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small> · <bdi>{subtitle}</bdi></small>}</h2>}</>;
 }
 
 export function CompanyPaperFooter({letterhead = {}}: {letterhead?: CompanyLetterhead}) {

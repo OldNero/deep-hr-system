@@ -1,6 +1,8 @@
-# Abu Mahal HR / موارد أبو مهل
+# Deep HR System / نظام ديب للموارد البشرية
 
-Private, Arabic-first HR workspace for Abu Mahal Fast Food Co. This repository includes the working local application, server-side authorization, SQLite migrations, encrypted file storage, fictional demonstration data, imports and HR workflows. **This is a development release. The complete production acceptance brief is not yet satisfied.** See [PROGRESS.md](PROGRESS.md) for precise status and known limits.
+Arabic-first HR workspace for a single company. This repository includes the working local application, server-side authorization, SQLite migrations, encrypted file storage, fictional demonstration data, imports and HR workflows. **This is a development release. The complete production acceptance brief is not yet satisfied.** See [PROGRESS.md](PROGRESS.md) for precise status and known limits.
+
+Company identity is not baked into the build. Owner enrollment asks for the company name, and Settings stores it; the committed defaults are neutral placeholders.
 
 ## Start on this Windows computer
 

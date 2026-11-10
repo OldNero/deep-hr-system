@@ -4,11 +4,11 @@ import {createHash} from 'node:crypto';
 // payroll policies, disciplinary rules, approvals or employee transactions.
 const sourceVersion='2026-11-07.1';
 const sourceLetterhead={
-  nameAr:'شركة أبو مهل للوجبات السريعة',
-  nameEn:'ABU MAHAL FAST FOOD . CO',
-  commercialRegistration:'5855348496',
-  addressEn:'Kingdom of Saudi Arabia Khamis Mushayt AL Madinah AL Munawarah RD',
-  email:'info@abumahal.com',
+  nameAr:'شركة تجريبية',
+  nameEn:'SAMPLE COMPANY',
+  commercialRegistration:'0000000000',
+  addressEn:'Sample address · Kingdom of Saudi Arabia',
+  email:'info@example.com',
 };
 
 const input=(key,labelAr,labelEn,type='text',extra={})=>({key,labelAr,labelEn,type,...extra});
@@ -36,8 +36,8 @@ const blankSignatureRows=labels=>table([
 const definitions=[
   {
     builtinKey:'abu_mahal.leave_request',
-    nameAr:'طلب إجازة — نموذج أبو مهل',
-    nameEn:'Abu Mahal Leave Request',
+    nameAr:'طلب إجازة',
+    nameEn:'Leave Request',
     sourceFile:'اجازة.docx',
     sourceHash:'5c4496de88d779dfbb8950ccad4d066dc586ce4af6017c320ca7556a6356c182',
     category:'leave_request',
@@ -158,7 +158,7 @@ const definitions=[
       '{{input.violation_details}}',
       '## الموارد البشرية — نوع المخالفة / Human Resources — Type of Violation',
       '{{input.violation_type}}',
-      'واستناداً الى لائحة العمل والجزاءات الداخلية المعتمدة لدى شركة أبو مهل تقرر اتخاذ الإجراء التالي وتنفيذه',
+      'واستناداً الى لائحة العمل والجزاءات الداخلية المعتمدة لدى شركتك تقرر اتخاذ الإجراء التالي وتنفيذه',
       section('مرجع اللائحة الداخلية','Internal Regulation Reference',[
         '| مرجع اللائحة المعتمدة | {{input.regulation_reference}} | Approved Regulation Reference |',
       ]),

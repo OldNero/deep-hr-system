@@ -16,7 +16,7 @@ test-output/
 *.key
 *.pem
 *.pfx
-/Abu-Mahal-HR-Source-*.zip
+/Deep-HR-System-Source-*.zip
 /.codex/
 /.aws/
 *.log
