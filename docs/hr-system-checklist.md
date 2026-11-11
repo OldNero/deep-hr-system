@@ -152,6 +152,7 @@ explicit match rule, idempotent re-upload, and a rollback. All four are present 
 | 8.4 | CSV/Excel export with formula-injection escaping | **Verified / Covered** | CSV export authenticated; cells escaped against `=`,`+`,`@`,`-`. |
 | 8.5 | Reports scoped by branch/module/permission | **Verified** | `employees.csv` returned 200 for the administrator. |
 | 8.6 | Certified digital signature / DOCX export | **Gap** | Not implemented, and not claimed. |
+| 8.7 | Company forms are the owner's own documents | **Verified** | Seven forms transcribed from the supplied Word/PDF files with the wording copied and the sample employee's values removed; redacted `.docx` originals downloadable from each template card. Exact Word layout is approximated. See *Finding 4*. |
 
 ## 9. Saudi compliance and data protection
 
@@ -264,6 +265,23 @@ The markers report all three cases without changing any stored value. Loosening 
 rules (or normalising input) was left to the owner because it changes what the server
 accepts, and normalising would rewrite values as they are typed.
 
+### Finding 4 — the supplied forms cannot be reproduced byte-for-byte
+
+The seven company forms were transcribed from the owner's Word/PDF documents. The template
+engine renders A4 HTML/PDF from a safe table vocabulary, so the output matches the documents'
+wording and field order but not their exact Word layout: merged cells, column widths, spacing
+and fonts are approximations. If a document must be circulated as the untouched `.docx`, use
+the "Original form" download on the template card instead of an issued PDF.
+
+Two related limits:
+
+- **The commencement PDF is not downloadable.** Its text cannot be stripped without rewriting
+  the file, so only the transcribed template is offered.
+- **The printed letterhead still carries placeholder company details.** The forms print the
+  configured company name, but the commercial registration and address come from the
+  neutralised build defaults. Fill them in company settings before any form is issued to an
+  authority.
+
 ---
 
 ## How to re-run this checklist's automated part
@@ -271,7 +289,7 @@ accepts, and normalising would rewrite values as they are typed.
 ```powershell
 node scripts/debug-e2e.mjs      # setup, import, edit, delete, permissions, audit
 node scripts/debug-e2e2.mjs     # update path, CSV/digits, edit rules, deletion semantics
-npm test                        # full suite, 150 tests
+npm test                        # full suite, 153 tests
 npx tsc --noEmit                # strict type check (the build does not type-check)
 ```
 

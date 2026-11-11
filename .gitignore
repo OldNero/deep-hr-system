@@ -22,3 +22,8 @@ test-output/
 *.log
 !data/.gitkeep
 !storage/.gitkeep
+
+# Original owner-supplied forms still contain a real employee's details (the
+# commencement PDF names him). They stay on this machine; the redacted copies
+# under web/public/forms are the ones that ship.
+/forms/archive/
