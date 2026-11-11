@@ -270,3 +270,7 @@ Originals are archived under `forms/archive/` on this machine and deliberately e
 Existing installations are migrated: installation adds the three new keys, and `syncCompanyTemplates` refreshes only drafts that were never approved, archived or issued, leaving every owner-managed template untouched. The local database now holds all seven, and 153 tests pass.
 
 **Fidelity boundary.** The application renders A4 HTML/PDF from its own safe table vocabulary, so these forms match the supplied documents' wording and field structure but not their exact Word layout — merged cells, column widths, spacing and fonts are approximations. A byte-identical `.docx` cannot be produced by the template engine.
+
+### Letterhead and naming — 11 November 2026
+
+The company forms print the company's own letterhead, not the neutralised placeholder: name, commercial registration `5855348496`, the Khamis Mushayt address, `info@abumahal.com` and the original Abu Mahal logo, which was restored from git history to `web/public/logo-abumahal.png`. The letterhead is frozen into each template, so the app shell keeps its Deep HR mark while an issued form carries the company's branding, and later changes to company settings do not rewrite an installed form. The company forms are grouped in the library under the label **Abu Mahal Forms / نماذج أبو مهل**.

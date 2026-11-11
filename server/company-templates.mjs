@@ -6,12 +6,15 @@ import {createHash} from 'node:crypto';
 // in the sample are replaced by variables so issuing the form fills them.
 // These definitions are content, not payroll policies, approvals or decisions.
 const sourceVersion='2026-11-11.1';
+// The letterhead printed on these forms is the company's own: the same name,
+// registration, address, email and logo that appear on the supplied documents.
 const sourceLetterhead={
-  nameAr:'شركة تجريبية',
-  nameEn:'SAMPLE COMPANY',
-  commercialRegistration:'0000000000',
-  addressEn:'Sample address · Kingdom of Saudi Arabia',
-  email:'info@example.com',
+  nameAr:'شركة أبو مهل للوجبات السريعة',
+  nameEn:'ABU MAHAL FAST FOOD . CO',
+  commercialRegistration:'5855348496',
+  addressEn:'Kingdom of Saudi Arabia · Khamis Mushayt · AL Madinah AL Munawarah RD',
+  email:'info@abumahal.com',
+  logo:'/logo-abumahal.png',
 };
 
 const input=(key,labelAr,labelEn,type='text',extra={})=>({key,labelAr,labelEn,type,...extra});

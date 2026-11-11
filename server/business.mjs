@@ -62,7 +62,7 @@ function templateInputFields(fields=[]){
   });
 }
 function templateLetterhead(value){
-  if(!value||typeof value!=='object'||Array.isArray(value))fail('Invalid template letterhead');const allowed=new Set(['nameAr','nameEn','commercialRegistration','addressAr','addressEn','email']);const result={};for(const [key,text]of Object.entries(value)){if(!allowed.has(key)||typeof text!=='string'||text.length>500)fail('Invalid template letterhead field');result[key]=text;}return result;
+  if(!value||typeof value!=='object'||Array.isArray(value))fail('Invalid template letterhead');const allowed=new Set(['nameAr','nameEn','commercialRegistration','addressAr','addressEn','email','logo']);const result={};for(const [key,text]of Object.entries(value)){if(!allowed.has(key)||typeof text!=='string'||text.length>500)fail('Invalid template letterhead field');if(key==='logo'&&text&&!/^\/[A-Za-z0-9._-]+\.(png|jpe?g|svg|webp)$/.test(text))fail('Template logo must be a local image path');result[key]=text;}return result;
 }
 export function validateTemplateInputs(template,inputs={},defaults={}){
   if(!inputs||typeof inputs!=='object'||Array.isArray(inputs))fail('Template inputs must be an object');

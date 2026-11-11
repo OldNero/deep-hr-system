@@ -5,8 +5,9 @@ import path from 'node:path';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function companyFormLayout(html,document,company){
   const letterhead=document.snapshot?.template?.sourceLetterhead||document.sourceLetterhead||{},nameAr=letterhead.nameAr||company.nameAr,nameEn=letterhead.nameEn||company.nameEn;
-  const logo=readFileSync('web/public/logo.png').toString('base64');
-  const header=`<header class="company-letterhead"><div dir="ltr"><strong>${escape(nameEn)}</strong></div><img src="data:image/png;base64,${logo}" alt="Deep HR"><div dir="rtl"><strong>${escape(nameAr)}</strong></div></header>`;
+  const logoSource=letterhead.logo?path.join('web','public',String(letterhead.logo).replace(/^\/+/,'')):'web/public/logo.png';
+  const logo=readFileSync(existsSync(logoSource)?logoSource:'web/public/logo.png').toString('base64');
+  const header=`<header class="company-letterhead"><div dir="ltr"><strong>${escape(nameEn)}</strong></div><img src="data:image/png;base64,${logo}" alt="${escape(nameEn||nameAr||'Company')}"><div dir="rtl"><strong>${escape(nameAr)}</strong></div></header>`;
   const primaryTitle=document.language==='en'?document.nameEn:document.nameAr,secondaryTitle=document.language==='en'?document.nameAr:document.nameEn;
   const title=`<h1>${escape(primaryTitle||secondaryTitle)}${primaryTitle&&secondaryTitle&&secondaryTitle!==primaryTitle?` <span class="form-title-divider">/</span> <bdi class="form-title-subtitle" dir="${document.language==='en'?'rtl':'ltr'}">${escape(secondaryTitle)}</bdi>`:''}</h1>`;
   const details=[letterhead.commercialRegistration?`سجل تجاري / C.R. ${escape(letterhead.commercialRegistration)}`:'',escape(letterhead.addressAr||letterhead.addressEn||''),escape(letterhead.email||'')].filter(Boolean);

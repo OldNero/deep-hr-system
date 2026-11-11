@@ -15,7 +15,7 @@ test('the seven supplied company forms are transcribed with their wording intact
     assert.match(template.sourceHash,/^[a-f0-9]{64}$/);assert.match(template.definitionHash,/^[a-f0-9]{64}$/);
     assert.ok(template.sourceFile&&template.sourceFile.length>0,`${template.builtinKey} keeps its source file name`);
     assert.equal(template.financialEffect,'none');
-    assert.equal(template.sourceLetterhead.commercialRegistration,'0000000000');
+    assert.equal(template.sourceLetterhead.commercialRegistration,'5855348496');
     // every form names the employee and identifies them by a number, the way the
     // supplied document does (the permission form carries the employee number
     // rather than the identity number)
@@ -29,6 +29,23 @@ test('the seven supplied company forms are transcribed with their wording intact
     for(const [,key] of template.content.matchAll(/\{\{input\.([a-z0-9_]+)\}\}/g))assert.ok(declared.has(key),`${template.builtinKey}: ${key}`);
     assert.ok(!template.content.includes('{{salary.basic}}')&&!template.content.includes('{{salary.gross}}'));
   }
+});
+
+test('every company form prints the company letterhead and logo unchanged',async()=>{
+  const {existsSync}=await import('node:fs');
+  assert.ok(existsSync('web/public/logo-abumahal.png'),'company logo asset is present');
+  for(const template of companyTemplateDefinitions){
+    assert.equal(template.sourceLetterhead.nameAr,'شركة أبو مهل للوجبات السريعة');
+    assert.equal(template.sourceLetterhead.nameEn,'ABU MAHAL FAST FOOD . CO');
+    assert.equal(template.sourceLetterhead.commercialRegistration,'5855348496');
+    assert.equal(template.sourceLetterhead.email,'info@abumahal.com');
+    assert.equal(template.sourceLetterhead.logo,'/logo-abumahal.png');
+  }
+  const {renderIssued}=await import('../server/printing.mjs');
+  const html=renderIssued({id:'FICTIONAL-1',reference:'FICTIONAL-REF-1',nameAr:'نموذج الإجازات',nameEn:'Leave Form',language:'ar',layoutProfile:'company_form_v1',content:'اختبار خيالي',sourceLetterhead:companyTemplateDefinitions[0].sourceLetterhead,issuedAt:'2026-11-11'},{});
+  assert.ok(html.includes('ABU MAHAL FAST FOOD . CO'));
+  assert.ok(!html.includes('SAMPLE COMPANY'));
+  assert.ok(html.includes('base64'));
 });
 
 test('each form keeps the distinctive wording and fields of its own document',()=>{

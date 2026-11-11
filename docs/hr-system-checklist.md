@@ -277,10 +277,11 @@ Two related limits:
 
 - **The commencement PDF is not downloadable.** Its text cannot be stripped without rewriting
   the file, so only the transcribed template is offered.
-- **The printed letterhead still carries placeholder company details.** The forms print the
-  configured company name, but the commercial registration and address come from the
-  neutralised build defaults. Fill them in company settings before any form is issued to an
-  authority.
+- **The letterhead belongs to the forms, not the app.** Every company form carries the company
+  letterhead — name, commercial registration `5855348496`, address, email and the Abu Mahal
+  logo — frozen into the template. The application shell keeps its own neutral logo. Because
+  the letterhead is frozen per template, later changes to company settings do not rewrite an
+  already-installed form; edit the template to change it.
 
 ---
 
