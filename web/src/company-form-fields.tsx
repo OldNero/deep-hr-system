@@ -1,14 +1,21 @@
 import type { CompanyInputField } from './company-form-utils';
 import './company-forms.css';
 
-type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistration?: string; addressEn?: string; email?: string; logo?: string};
+type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistration?: string; addressAr?: string; addressEn?: string; email?: string; logo?: string};
 
-export function CompanyPaperHeader({letterhead = {}, title, subtitle, preview}: {letterhead?: CompanyLetterhead; title?: string; subtitle?: string; preview?: string}) {
-  return <><div className="company-paper-letterhead"><div><strong>{letterhead.nameAr}</strong><span dir="ltr">{letterhead.nameEn}</span>{preview && <small>{preview}</small>}</div><img src={letterhead.logo || '/logo.png'} alt={letterhead.nameEn || letterhead.nameAr || 'Company'}/></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small> · <bdi>{subtitle}</bdi></small>}</h2>}</>;
+/** The corporate letterhead exactly as the supplied documents print it. */
+export function CompanyPaperHeader({letterhead = {}, title, subtitle}: {letterhead?: CompanyLetterhead; title?: string; subtitle?: string; preview?: string}) {
+  return <><div className="company-paper-letterhead"><strong className="letterhead-name-en" dir="ltr">{letterhead.nameEn}</strong><img src={letterhead.logo || '/logo.png'} alt=""/><strong className="letterhead-name-ar" dir="rtl">{letterhead.nameAr}</strong></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small> · <bdi>{subtitle}</bdi></small>}</h2>}</>;
 }
 
+/** The corporate footer: address block, commercial registration and e-mail. */
 export function CompanyPaperFooter({letterhead = {}}: {letterhead?: CompanyLetterhead}) {
-  return <div className="company-paper-footer" dir="ltr">{letterhead.commercialRegistration && <span>CR {letterhead.commercialRegistration}</span>}{letterhead.addressEn && <span>{letterhead.addressEn}</span>}{letterhead.email && <span>{letterhead.email}</span>}</div>;
+  const address = String(letterhead.addressAr || letterhead.addressEn || '').split('·').map(line => line.trim()).filter(Boolean);
+  return <div className="company-paper-footer" dir="ltr">
+    {address.length > 0 && <div className="footer-address">{address.map((line, index) => <div key={index}>{line}</div>)}</div>}
+    {letterhead.commercialRegistration && <div className="footer-cr">C.R{letterhead.commercialRegistration}</div>}
+    {letterhead.email && <div className="footer-email">E-mail : {letterhead.email}</div>}
+  </div>;
 }
 
 export function CompanyFormFields({ fields, values, onChange, language, disabled = false }: {

@@ -14,7 +14,7 @@ const sourceLetterhead={
   commercialRegistration:'5855348496',
   addressEn:'Kingdom of Saudi Arabia · Khamis Mushayt · AL Madinah AL Munawarah RD',
   email:'info@abumahal.com',
-  logo:'/logo-abumahal.png',
+  logo:'/forms/letterhead-logo.jpg',
 };
 
 const input=(key,labelAr,labelEn,type='text',extra={})=>({key,labelAr,labelEn,type,...extra});

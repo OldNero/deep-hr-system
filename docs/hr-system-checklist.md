@@ -277,11 +277,12 @@ Two related limits:
 
 - **The commencement PDF is not downloadable.** Its text cannot be stripped without rewriting
   the file, so only the transcribed template is offered.
-- **The letterhead belongs to the forms, not the app.** Every company form carries the company
-  letterhead — name, commercial registration `5855348496`, address, email and the Abu Mahal
-  logo — frozen into the template. The application shell keeps its own neutral logo. Because
-  the letterhead is frozen per template, later changes to company settings do not rewrite an
-  already-installed form; edit the template to change it.
+- **The letterhead belongs to the forms, not the app.** Every company form carries the corporate
+  header (English name, centred company mark, Arabic name) and the corporate page footer
+  (address, `C.R5855348496`, `E-mail : info@abumahal.com`) frozen into the template, and all
+  seven render byte-identical header and footer blocks. The application shell keeps its own
+  neutral logo. Because the letterhead is frozen per template, later changes to company
+  settings do not rewrite an already-installed form; edit the template to change it.
 
 ---
 

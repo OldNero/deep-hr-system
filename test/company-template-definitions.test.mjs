@@ -33,19 +33,43 @@ test('the seven supplied company forms are transcribed with their wording intact
 
 test('every company form prints the company letterhead and logo unchanged',async()=>{
   const {existsSync}=await import('node:fs');
-  assert.ok(existsSync('web/public/logo-abumahal.png'),'company logo asset is present');
+  assert.ok(existsSync('web/public/forms/letterhead-logo.jpg'),'company logo asset is present');
   for(const template of companyTemplateDefinitions){
     assert.equal(template.sourceLetterhead.nameAr,'شركة أبو مهل للوجبات السريعة');
     assert.equal(template.sourceLetterhead.nameEn,'ABU MAHAL FAST FOOD . CO');
     assert.equal(template.sourceLetterhead.commercialRegistration,'5855348496');
     assert.equal(template.sourceLetterhead.email,'info@abumahal.com');
-    assert.equal(template.sourceLetterhead.logo,'/logo-abumahal.png');
+    assert.equal(template.sourceLetterhead.logo,'/forms/letterhead-logo.jpg');
   }
   const {renderIssued}=await import('../server/printing.mjs');
   const html=renderIssued({id:'FICTIONAL-1',reference:'FICTIONAL-REF-1',nameAr:'نموذج الإجازات',nameEn:'Leave Form',language:'ar',layoutProfile:'company_form_v1',content:'اختبار خيالي',sourceLetterhead:companyTemplateDefinitions[0].sourceLetterhead,issuedAt:'2026-11-11'},{});
   assert.ok(html.includes('ABU MAHAL FAST FOOD . CO'));
   assert.ok(!html.includes('SAMPLE COMPANY'));
   assert.ok(html.includes('base64'));
+});
+
+test('all seven forms print one identical corporate header and footer',async()=>{
+  const {renderIssued}=await import('../server/printing.mjs');
+  const headers=new Set(),footers=new Set();
+  for(const template of companyTemplateDefinitions){
+    const html=renderIssued({id:'FICTIONAL-ID',reference:'FICTIONAL-REF',nameAr:template.nameAr,nameEn:template.nameEn,language:'ar',layoutProfile:'company_form_v1',content:template.content,sourceLetterhead:template.sourceLetterhead,issuedAt:'2026-11-11'},{});
+    headers.add(html.match(/<header class="company-letterhead">[\s\S]*?<\/header>/)[0]);
+    footers.add(html.match(/<footer class="company-form-footer">[\s\S]*?<\/footer>/)[0]);
+  }
+  assert.equal(headers.size,1,'every form shares one header');
+  assert.equal(footers.size,1,'every form shares one footer');
+  const [header]=[...headers],[footer]=[...footers];
+  assert.ok(header.includes('ABU MAHAL FAST FOOD . CO'));
+  assert.ok(header.includes('شركة أبو مهل للوجبات السريعة'));
+  assert.ok(header.includes('data:image/jpeg;base64,'),'the corporate mark, not the app logo');
+  assert.ok(footer.includes('C.R5855348496'));
+  assert.ok(footer.includes('E-mail : info@abumahal.com'));
+  assert.ok(footer.includes('Khamis Mushayt'));
+  assert.ok(footer.includes('AL Madinah AL Munawarah RD'));
+  // nothing of the application's own is mixed into the corporate blocks
+  assert.ok(!footer.includes('FICTIONAL-REF'));
+  assert.ok(!footer.includes('2026-11-11'));
+  assert.ok(!header.includes('FICTIONAL-REF'));
 });
 
 test('each form keeps the distinctive wording and fields of its own document',()=>{
