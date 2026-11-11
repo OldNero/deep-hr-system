@@ -195,10 +195,9 @@ try {
         const badPhrase = await api('POST', `/api/trash/${item2.id}/purge`, { reason: 'x', confirmPhrase: 'delete' });
         expect('DELETE:purge needs exact phrase', badPhrase.status >= 400, `status ${badPhrase.status}`);
         const purged = await api('POST', `/api/trash/${item2.id}/purge`, { reason: 'debug purge', confirmPhrase: 'احذف نهائياً' });
-        record('DELETE', 'KNOWN GAP: employee permanent deletion is blocked by history rows', purged.status === 409,
-          purged.status === 409
-            ? 'confirmed: salary_history / employment_history FKs make every employee unpurgeable (see docs/hr-system-checklist.md, Defect 2)'
-            : `unexpected status ${purged.status} — the gap may have been fixed; update the checklist`);
+        expect('DELETE:permanent deletion of an employee', purged.status === 200, `status ${purged.status} ${JSON.stringify(purged.body).slice(0, 120)}`);
+        const gone = await api('GET', `/api/employees/${ahmed.id}`);
+        expect('DELETE:purged employee is gone', gone.status === 404, `status ${gone.status}`);
       }
     }
 

@@ -16,7 +16,7 @@ Status key:
 
 Verification evidence for this pass: `scripts/debug-e2e.mjs` and
 `scripts/debug-e2e2.mjs` drive a real server against a throwaway database
-(39 + 30 assertions covering setup, import, edit, delete, permissions, audit).
+(40 + 30 assertions covering setup, import, edit, delete, permissions, audit).
 
 ---
 
@@ -94,7 +94,7 @@ explicit match rule, idempotent re-upload, and a rollback. All four are present 
 | 4.1 | Soft delete to a recycle bin, never an instant hard delete | **Verified** | Trash entry created (201); record disappeared from the active directory. |
 | 4.2 | Restore from the recycle bin | **Verified** | Restored and visible again. |
 | 4.3 | Permanent deletion behind an explicit typed confirmation | **Verified (message)** | Purge requires the literal Arabic phrase `احذف نهائياً`. |
-| 4.4 | Permanent deletion of an **employee** actually possible | **Gap** | See *Defect 2*: always blocked by per-employee history rows. |
+| 4.4 | Permanent deletion of an **employee** actually possible | **Verified** | An employee's own salary/job snapshots and alerts are erased with the record; a linked business record still blocks it. See *Defect 2*. |
 | 4.5 | Permanent deletion of branches/attachments works | **Verified** | Branch and attachment purge covered by tests. |
 | 4.6 | Deletion blocked when business records depend on the row | **Verified (by design)** | FK guard returns 409 rather than orphaning contracts/attendance. |
 | 4.7 | Deleted records hidden from lookups, exports and linked operations | **Verified** | Trashed employee not returned by the directory listing. |
@@ -215,27 +215,29 @@ clients, which would create the same duplicate-date pair. Recommended owner deci
 either reject a second salary on an existing effective date, or supersede that date's row.
 Both are payroll-semantics choices, so neither was imposed here.
 
-### Defect 2 — permanent employee deletion is effectively unreachable (open)
+### Defect 2 — permanent employee deletion was unreachable (fixed)
 
-**Symptom.** "Delete permanently" on an employee always fails with a 409 "Linked records or
+**Symptom.** "Delete permanently" on an employee always failed with a 409 "Linked records or
 immutable ledgers prevent permanent deletion", including for an employee created minutes
 earlier with no salary, no documents and no activity.
 
 **Cause.** Creating any employee writes one `salary_history` and one `employment_history`
 row. Both reference `employees(id)` with no `ON DELETE` clause, so SQLite's implicit
-RESTRICT blocks the `DELETE`.
+RESTRICT blocked the delete.
 
-**Why it matters.** The recycle bin offers the action for employees, the confirmation dialog
-warns only that linked records *may* prevent it, and there is no UI path to "resolve those
-records". A mistyped employee therefore cannot ever be removed.
+**Why it mattered.** The recycle bin offered the action, the confirmation dialog warned only
+that linked records *may* prevent it, and no UI path existed to "resolve those records". A
+mistyped employee could never be removed.
 
-**Not fixed** deliberately: the fix changes deletion semantics for payroll-adjacent history.
-Options for the owner:
-- delete the employee's own derived history rows as part of purging that employee, while
-  still blocking on real business records (contracts, attendance, leave, advances,
-  deductions, issued documents, finance ledger); **recommended**; or
-- hide/disable permanent deletion for employees and say so in the UI; or
-- implement a reviewed "erasure" workflow (needed anyway for PDPL deletion requests).
+**Fix applied.** Purging an employee now deletes that employee's own derived rows
+(`salary_history`, `employment_history`, and their `notifications`) in the same transaction
+before the employee row. Records of real business still block the delete through their
+foreign keys — contracts, attendance, leave, advances, deductions, issued documents and the
+finance ledger. So "remove a mis-created person" works, while "erase someone with payroll or
+legal history" is still refused.
+
+Covered by a new test in `test/trash.test.mjs`: a plain employee purges and leaves no
+history rows, while an employee with a retained document returns 409 and survives.
 
 ---
 

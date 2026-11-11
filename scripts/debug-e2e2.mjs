@@ -159,20 +159,14 @@ try {
   await trashIt(temp.id, 'bare employee');
   let item = await findTrash(temp.id);
   r = await api('POST', `/api/trash/${item.id}/purge`, { reason: 'purge bare', confirmPhrase: 'احذف نهائياً' });
-  record('DELETE', 'KNOWN GAP: even an employee with no salary cannot be purged', r.status === 409,
-    r.status === 409
-      ? 'confirmed: creation always writes salary_history + employment_history, whose FKs block the delete (Defect 2)'
-      : `status ${r.status} — the gap may have been fixed; update the checklist`);
+  expect('DELETE:employee with no business records purges', r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
 
-  await trashIt(withSalary.id, 'employee with salary history');
-  item = await findTrash(withSalary.id);
+  // an imported employee (has salary + job history) that has no business records
+  const purgeable = (await api('POST', '/api/employees', { nameEn: 'Purge Candidate', number: 'EMP-PURGE', basicSalaryHalala: 300000 })).body;
+  await trashIt(purgeable.id, 'employee with salary history');
+  item = await findTrash(purgeable.id);
   r = await api('POST', `/api/trash/${item.id}/purge`, { reason: 'purge salaried', confirmPhrase: 'احذف نهائياً' });
-  record('DELETE', 'salaried employee purge behaviour', r.status === 409,
-    r.status === 409
-      ? 'BLOCKED by salary/employment history FK — documented as possible in the UI, but unavoidable for any paid employee'
-      : `status ${r.status} (purge succeeded)`);
-  // leave it restored so later checks see a consistent state
-  await api('POST', `/api/trash/${item.id}/restore`, { reason: 'restore after probe' });
+  expect('DELETE:salaried employee without business records purges', r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
 
   // ---- phase F: viewer restrictions ----
   r = await api('POST', '/api/users', {

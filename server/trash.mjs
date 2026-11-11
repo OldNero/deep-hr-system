@@ -106,6 +106,15 @@ export function permanentlyDeleteFromTrash(db,{id,userId,reason,audit}) {
     resolvedFilePath=candidate;
   }
   try{
+    // An employee's own salary and job snapshots, plus the alerts derived from
+    // them, are part of the record being erased, so they go with it. Records of
+    // real business (contracts, attendance, leave, advances, deductions, issued
+    // documents, the finance ledger) are deliberately left to block the delete.
+    if(item.collection==='employees'){
+      db.prepare('DELETE FROM salary_history WHERE employee_id=?').run(item.record_id);
+      db.prepare('DELETE FROM employment_history WHERE employee_id=?').run(item.record_id);
+      db.prepare('DELETE FROM notifications WHERE employee_id=?').run(item.record_id);
+    }
     const deleted=db.prepare(`DELETE FROM ${table} WHERE id=?`).run(item.record_id);
     if(!deleted.changes)throw new Error('Record was not deleted');
     db.prepare('DELETE FROM trash_items WHERE id=?').run(id);
