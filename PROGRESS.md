@@ -278,3 +278,13 @@ The company forms print the company's **own** header and footer, reproduced from
 Nothing of the application's own is printed inside those two blocks: the document reference, issue date and page number that earlier builds added were removed, so a test can assert that all seven forms render one byte-identical header and one byte-identical footer. The app shell keeps its Deep HR mark, so form branding and app branding stay separate. The company forms are grouped in the library under the label **Abu Mahal Forms / نماذج أبو مهل**.
 
 Because the reference is no longer printed, a paper copy cannot be tied to its system record by eye; the reference, the frozen snapshot and the audit entry still identify it on screen. Printing the reference again would mean adding a line to the corporate footer, which is why it was left out.
+
+### Reduced to a single form: مباشرة موظف جديد — 11 November 2026
+
+At the owner's instruction the forms library was replaced by one form. The Templates page became **مباشرة موظف جديد / New Employee Commencement**, holding that single form with its issued copies on a second tab; the "create template" action, the library wording and the starter-draft notice were removed with it.
+
+Deleted permanently, as requested: the six other company transcriptions (`leave_request`, `permission_request`, `violation_notice`, `job_tasks`, `advance_request`, `absence_notice`), the eleven Arabic starter drafts and the eleven English starter drafts — 28 template records. Both seeding paths were removed from the code (`seedTemplates` in `business.mjs` and `seedEnglishTemplates` in the now-deleted `starter-templates.mjs`), so a fresh installation also starts with exactly one form. No issued documents existed, so nothing lost a frozen copy; a template that is deleted now cannot be recreated by restarting the server.
+
+The form is bilingual row by row — English label, the entered value, then the Arabic label — carrying the corporate header and footer. Two autofill variables were added to support the document's own fields: `employee.phone` and `employee.email`.
+
+The installation holds **1** template, and 154 tests pass.

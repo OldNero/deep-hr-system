@@ -152,7 +152,7 @@ explicit match rule, idempotent re-upload, and a rollback. All four are present 
 | 8.4 | CSV/Excel export with formula-injection escaping | **Verified / Covered** | CSV export authenticated; cells escaped against `=`,`+`,`@`,`-`. |
 | 8.5 | Reports scoped by branch/module/permission | **Verified** | `employees.csv` returned 200 for the administrator. |
 | 8.6 | Certified digital signature / DOCX export | **Gap** | Not implemented, and not claimed. |
-| 8.7 | Company forms are the owner's own documents | **Verified** | Seven forms transcribed from the supplied Word/PDF files with the wording copied and the sample employee's values removed; redacted `.docx` originals downloadable from each template card. Exact Word layout is approximated. See *Finding 4*. |
+| 8.7 | Company forms are the owner's own documents | **Verified** | The installation now carries a single form, مباشرة موظف جديد / New Employee Commencement, transcribed from the supplied PDF with bilingual rows (English label, value, Arabic label) and the corporate header and footer. The other transcriptions and the 22 generic drafts were removed at the owner's request on 11 November. Exact Word layout is approximated. See *Finding 4*. |
 
 ## 9. Saudi compliance and data protection
 
@@ -291,7 +291,7 @@ Two related limits:
 ```powershell
 node scripts/debug-e2e.mjs      # setup, import, edit, delete, permissions, audit
 node scripts/debug-e2e2.mjs     # update path, CSV/digits, edit rules, deletion semantics
-npm test                        # full suite, 153 tests
+npm test                        # full suite, 154 tests
 npx tsc --noEmit                # strict type check (the build does not type-check)
 ```
 

@@ -13,7 +13,6 @@ import { makePreview,csv } from './imports.mjs';
 import {prepareReport,reportDocument} from './reports.mjs';
 import {validateReportRange,inAttendancePeriod} from './company-period.mjs';
 import {initPrivacy,handlePrivacy,listPrivacy} from './privacy.mjs';
-import {seedEnglishTemplates} from './starter-templates.mjs';
 import {listTrash,moveToTrash,restoreFromTrash,permanentlyDeleteFromTrash,isTrashed} from './trash.mjs';
 
 const ROOT=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
@@ -27,7 +26,7 @@ const admin=(user)=>{if(user?.role!=='administrator')fail('Administrator access 
 const cookie=(token,expired=false)=>`amhr_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${expired?0:28800}${process.env.SECURE_COOKIES==='true'?'; Secure':''}`;
 
 export function createApplication(options={}){
-  const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);seedEnglishTemplates(db,{createRecord,listRecords});mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
+  const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
