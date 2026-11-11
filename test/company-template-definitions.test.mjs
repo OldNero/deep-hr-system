@@ -21,9 +21,10 @@ test('the installation holds one company form: مباشرة موظف جديد',(
 
 test('every row reads as one English label, the value, then the Arabic label',()=>{
   const [template]=companyTemplateDefinitions;
-  for(const row of ['| اسم الموظف | {{employee.display_name}} | Employee Name |','| رقم الهوية | {{employee.iqama_number}} | ID Number |','| تاريخ المباشرة | {{employee.join_date}} | Joining date |','| رقم الجوال | {{employee.phone}} | Phone number |']){
+  for(const row of ['| اسم الموظف | {{employee.display_name}} | Employee Name |','| رقم الهوية | {{employee.iqama_number}} | ID Number |','| تاريخ المباشرة | {{input.commencement_date}} | Joining date |','| رقم الجوال | {{employee.phone}} | Phone number |']){
     assert.ok(template.content.includes(row),row);
   }
+  assert.ok(template.inputFields.some(field=>field.key==='commencement_date'&&field.type==='date'&&field.required===true));
   assert.ok(template.content.includes('بيانات مباشرة العمل'));
   assert.ok(template.content.includes('Work commencement details'));
   assert.ok(template.content.includes('تعيين جديد / new Employee'));
@@ -91,6 +92,26 @@ test('a stale draft of the form is refreshed while an approved one is left alone
   }finally{db.close();}
 });
 
+test('a sparse employee record can still be issued, but identity is mandatory',()=>{
+  const db=openDatabase(':memory:');
+  try{
+    initBusiness(db);
+    const form=listRecords(db,'templates')[0];
+    const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
+    const inputs={commencement_date:'2026-11-11',commencement_type:'new'};
+    // no employee number, phone, e-mail or job title recorded
+    const sparse=createRecord(db,'employees',{nameAr:'موظف بلا رقم',iqamaNumber:'0000000000'});
+    const preview=previewTemplate(db,form,sparse,null,{inputs},user);
+    assert.deepEqual(preview.missing,[],'optional employee fields must not block issuance');
+    assert.ok(!preview.content.includes('⟦'),'no placeholder brackets are printed');
+    assert.ok(preview.content.includes('موظف بلا رقم'));
+    // an employee who cannot be identified must not produce a document
+    const anonymous=createRecord(db,'employees',{nameAr:'موظف بلا هوية'});
+    const blocked=previewTemplate(db,form,anonymous,null,{inputs},user);
+    assert.ok(blocked.missing.includes('employee.iqama_number'));
+  }finally{db.close();}
+});
+
 test('the form fills from the employee record without altering it',()=>{
   const db=openDatabase(':memory:');
   try{
@@ -98,7 +119,7 @@ test('the form fills from the employee record without altering it',()=>{
     const employee=createRecord(db,'employees',{number:'FICTIONAL-FORM-1',nameAr:'موظف خيالي',iqamaNumber:'0000000000',joinDate:'2026-01-01',jobTitle:'مسمى وظيفي خيالي',phone:'0500000000',email:'fictional@example.invalid'});
     const form=listRecords(db,'templates')[0];
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
-    const inputs={national_address:'عنوان خيالي',bank_account:'SA0000000000000000000000',commencement_type:'new'};
+    const inputs={commencement_date:'2026-11-11',national_address:'عنوان خيالي',bank_account:'SA0000000000000000000000',commencement_type:'new'};
     const preview=previewTemplate(db,form,employee,null,{inputs},user);
     assert.deepEqual(preview.missing,[]);
     assert.ok(preview.content.includes('موظف خيالي'));

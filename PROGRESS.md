@@ -288,3 +288,16 @@ Deleted permanently, as requested: the six other company transcriptions (`leave_
 The form is bilingual row by row — English label, the entered value, then the Arabic label — carrying the corporate header and footer. Two autofill variables were added to support the document's own fields: `employee.phone` and `employee.email`.
 
 The installation holds **1** template, and 154 tests pass.
+
+### Debug pass: applying the form — 11 November 2026
+
+A harness (`scripts/debug-form.mjs`, 40 assertions) drove the whole path against a throwaway database: employee, preview, the approval gate, issuance, frozen snapshot, the rendered HTML and the generated PDF, plus negative and permission cases. The path itself was sound — a draft is refused with a clear message and the UI disables the button; issuing after approval produces `AM-YYYYMMDD-XXXXXXXX`, freezes the content and the letterhead, and the PDF renders with the corporate header and footer.
+
+The real defect was in the data, not the flow. **Every one of the 80 employees in the register was blocked from this form**, so it could not be issued for anyone. The preview treated any unresolved `employee.*` variable as a blocker, and the import had recorded no employee number for all 80, no joining date for 66, and no phone or e-mail for many more. The Issue button stayed disabled with "missing required data" and no route forward.
+
+Two corrections:
+
+- **Optional employee fields no longer block issuance.** A missing number, phone, e-mail, department or job title now prints as a blank cell. The employee's name and identity number remain mandatory, so a document that cannot identify the person is still refused — a test covers both halves.
+- **The commencement date is entered on the form** rather than read from the employee record, because 66 of the 80 employees have no joining date recorded and the date is the subject of this document.
+
+After the change the form previews cleanly for **80 of 80** employees through the running server. The installed form was refreshed with the corrected definition while keeping its approved status: its printed wording is unchanged, only the value sources moved. Suite: 155/155.

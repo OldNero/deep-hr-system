@@ -208,6 +208,11 @@ function variables(db,employee,event,body,user){
   if(event)for(const [key,value] of Object.entries(event).filter(([field])=>['startDate','endDate','workDate','businessDate','issueDate','expiryDate','name','nameAr','nameEn','days','type','status','amountHalala','expectedHalala','countedHalala','varianceHalala','reason','reference','period','legalBasis'].includes(field))){const name=key.replace(/[A-Z]/g,char=>'_'+char.toLowerCase());if(body.eventType)map[`${body.eventType}.${name}`]=value;}
   if(event?.amountHalala!==undefined)map['deduction.amount']=(event.amountHalala/100).toFixed(2);return {map,sourceJobPermission};
 }
+// Employee variables a form may print as a blank cell. A real register often has
+// no phone, e-mail or employee number recorded, and a form that refuses to be
+// issued because of that is useless. The employee's name and identity number stay
+// mandatory: a document that cannot identify the person must not be issued.
+const optionalEmployeeVariables=new Set(['employee.number','employee.phone','employee.email','employee.department','employee.branch_name_ar','employee.job_title','employee.job_title_ar']);
 export function previewTemplate(db,template,employee,event,body,user){
 const suppliedInputs=body.inputs===undefined?{}:body.inputs,{map,sourceJobPermission}=variables(db,employee,event,body,user),answers=validateTemplateInputs(template,suppliedInputs,map),missing=[...answers.missing],used={},requiredPermissions=new Set(answers.permissions);
 for(const [key,value]of Object.entries(answers.formatted))map[`input.${key}`]=value;
@@ -219,6 +224,7 @@ const eventPrefix=body.eventType?`${body.eventType}.`:null,valuePermissions=new 
 if(event&&eventPrefix&&key.startsWith(eventPrefix)){const classification=event.classification==='health'?'medical':event.classification;if(classification&&classification!=='general')valuePermissions.add(classification);if((body.eventType==='leave'&&event.type==='sick')||/health|medical|sick/i.test(event.type||''))valuePermissions.add('medical');if(['document','documents'].includes(body.eventType)){if(/iqama|passport|identity|national[_ -]?id/i.test(event.type||''))valuePermissions.add('identity');if(/bank|iban/i.test(event.type||''))valuePermissions.add('bank');}}
 for(const requiredPermission of valuePermissions){requiredPermissions.add(requiredPermission);if(!isAdmin(user)&&!user.permissions?.[requiredPermission])fail('لا تملك صلاحية متغيرات هذا النموذج / Template contains restricted variables',403);}
 if(key.startsWith('input.')&&answers.fields.some(field=>field.key===key.slice(6)&&!field.required)&&map[key]==='')return '';
+if(optionalEmployeeVariables.has(key)&&(map[key]===undefined||map[key]===null||map[key]===''))return '';
 if(map[key]===undefined||map[key]===null||map[key]===''){missing.push(key);return `⟦${key}⟧`;}used[key]=map[key];return escapeTemplateValue(map[key]);
 });return {content,missing:[...new Set(missing)],variables:used,inputs:answers.values,resolvedInputs:answers.resolvedInputs,requiredPermissions:[...requiredPermissions],language:template.language||'ar',layoutProfile:template.layoutProfile||'default',templateVersion:template.templateVersion};
 }

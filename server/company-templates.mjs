@@ -39,6 +39,10 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       ...employeeReferences,
+      // The date the employee actually starts is entered for this form rather
+      // than taken from the record: most imported employees have no joining
+      // date recorded, and the date is the subject of this document.
+      input('commencement_date','تاريخ المباشرة','Joining date','date',{required:true}),
       input('national_address','العنوان الوطني المختصر','National address','text',{maxLength:300}),
       input('bank_account','رقم الحساب البنكي','Bank account number','text',{classification:'bank',maxLength:64}),
       input('commencement_type','بيانات مباشرة العمل','Work commencement details','dropdown',{required:true,options:[
@@ -54,7 +58,7 @@ const definitions=[
         '| رقم الهوية | {{employee.iqama_number}} | ID Number |',
         '| المسمى الوظيفي | {{input.job_title_reference}} | Job Title |',
         '| الرقم الوظيفي | {{employee.number}} | Employee Number |',
-        '| تاريخ المباشرة | {{employee.join_date}} | Joining date |',
+        '| تاريخ المباشرة | {{input.commencement_date}} | Joining date |',
         '| رقم الجوال | {{employee.phone}} | Phone number |',
         '| البريد الالكتروني | {{employee.email}} | E-mail |',
         '| العنوان الوطني المختصر | {{input.national_address}} | National address |',
