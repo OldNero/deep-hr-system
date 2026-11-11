@@ -248,3 +248,13 @@ Two defects were found.
 **Fixed — permanent deletion of an employee was unreachable.** Every employee creation writes one `salary_history` and one `employment_history` row, and both reference `employees(id)` without `ON DELETE`, so the implicit RESTRICT blocked the delete; the recycle bin still offered "Delete permanently" and the dialog only warned that linked records *may* block it. Purging an employee now removes that employee's own `salary_history`, `employment_history` and related `notifications` in the same transaction, while contracts, attendance, leave, advances, deductions, issued documents and the finance ledger continue to block the delete. A new test in `test/trash.test.mjs` proves both halves: a plain employee purges and leaves no history rows, and an employee with a retained document still returns 409.
 
 The pass also confirmed that the audit trail, duplicate-identity protection and viewer write/delete/audit restrictions all behave as the register claims.
+
+## Identity and IBAN data-quality markers — 11 November 2026
+
+Identity numbers and IBANs now carry an advisory caution marker when they look wrong. `web/src/validation.ts` checks Saudi identity numbers (10 digits, first digit 1 for a citizen or 2 for a resident iqama, plus the tenth check digit) and Saudi IBANs (SA, 24 characters, ISO 13616 mod-97). Arabic-indic digits, spaces and dashes are normalised for the check only.
+
+The markers are shown under the field in the employee form, beside the value in the employee profile, and in the identity column of the import preview. **They are advisory by design:** no value is blocked, rewritten, hidden or deleted, and nothing is rejected because of a marker. A wrong shape is shown in red as an error and a failed check digit as an amber warning.
+
+Covered by `web/test/data-validation.test.mjs` (6 tests) with identities and IBANs constructed from their own check-digit rules rather than hard-coded samples. The suite stands at **150/150** and the strict type check is clean.
+
+The write path still uses its own rules, which are narrower and weaker than the checks above: `^\d{10}$` for identity numbers and `^SA\d{22}$` for IBANs, with no check digit and no mod-97 test. As a result a legal IBAN containing a letter in the account part cannot be saved, a mistyped but well-shaped IBAN saves without complaint (the marker is the only signal), and an identity number typed in Arabic-indic digits is refused on manual entry even though the import path accepts the same digits. Changing those write rules alters what the server accepts, so it was left as an owner decision and is recorded in [docs/hr-system-checklist.md](docs/hr-system-checklist.md) under Finding 3.

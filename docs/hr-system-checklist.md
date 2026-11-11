@@ -54,6 +54,7 @@ are on the server, which the viewer tests above confirm.
 | 2.10 | Salary history preserved rather than overwritten | **Verified** | Import raised 650,000 → 800,000 halalas and appended a row; the old row remained. |
 | 2.11 | Protected photo/attachments per employee | **Covered** | AES-256-GCM outside the web root, 5 MB cap, type sniffing. |
 | 2.12 | No silent data loss on partial edits | **Verified** | Full-record PUT preserved unrelated fields. |
+| 2.13 | Data-quality markers for identity numbers and IBANs | **Verified** | Non-blocking caution markers (`web/src/validation.ts`) on the employee form, the profile and the import preview. Shape, prefix (1 = citizen, 2 = iqama) and check digit for identities; ISO 13616 mod-97 for IBANs. Nothing is blocked, corrected or hidden. See *Finding 3*. |
 
 ## 3. Importing an existing employee database (Excel/CSV)
 
@@ -241,12 +242,37 @@ history rows, while an employee with a retained document returns 409 and survive
 
 ---
 
+## Findings that need an owner decision
+
+### Finding 3 — the server's own identity/IBAN rules are narrower and weaker than reality
+
+Writing an employee validates `iqamaNumber` against `^\d{10}$` and `iban` against
+`^SA\d{22}$`, with no check digit and no mod-97 test. That has two consequences the new
+advisory markers cannot fix:
+
+- **Valid IBANs may be refused.** A Saudi BBAN is 20 characters of which the last 18 are
+  officially alphanumeric, but `^SA\d{22}$` only admits digits. An IBAN containing a letter
+  in the account part is a legal IBAN that this build will not save.
+- **Invalid ones are accepted.** Because there is no mod-97 check on write, a mistyped IBAN
+  with the right shape saves fine — the caution marker is the only signal, which is exactly
+  why the marker is worth having.
+- **Arabic-indic digits are refused on manual entry.** Typing an identity number as
+  `١٢٣٤٥٦٧٨٩٠` fails "must contain 10 digits", although the import path normalises the same
+  digits successfully.
+
+The markers report all three cases without changing any stored value. Loosening the write
+rules (or normalising input) was left to the owner because it changes what the server
+accepts, and normalising would rewrite values as they are typed.
+
+---
+
 ## How to re-run this checklist's automated part
 
 ```powershell
 node scripts/debug-e2e.mjs      # setup, import, edit, delete, permissions, audit
 node scripts/debug-e2e2.mjs     # update path, CSV/digits, edit rules, deletion semantics
-npm test                        # full suite, 143 tests
+npm test                        # full suite, 150 tests
+npx tsc --noEmit                # strict type check (the build does not type-check)
 ```
 
 Both harnesses create their own database under `test-output/` and never touch
