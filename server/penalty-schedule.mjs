@@ -122,5 +122,6 @@ export const penaltyEnglish = {
 export function penaltyInBothLanguages(value) {
   const text = String(value ?? '').trim();
   const english = penaltyEnglish[text];
-  return english ? `${text} / ${english}` : text;
+  // العربية أعلى والإنجليزية أسفلها: سطر جديد يُطبع كفاصل داخل الخلية.
+  return english ? `${text}\n${english}` : text;
 }
