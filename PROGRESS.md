@@ -324,3 +324,11 @@ Filling and printing: the A4 preview in the fill dialog now has a **Print** butt
 Template builder: a **Row** button inserts an empty table row at the cursor, and the A4 preview area has its own **Print** button, so these table-based forms can be adjusted and proof-printed without leaving the editor.
 
 The installation now holds two forms. Suite: 156/156.
+
+### Print output shows the form only — 13 November 2026
+
+Printing from the fill dialog sent the whole dialog to the printer: the header, the amber notices, the input fields and the footer buttons surrounded the form. The print stylesheet hid a few of those elements by name but left the rest of the dialog in flow.
+
+Printing now hides everything except the document paper and lifts that paper to the top of the sheet, so the printed page is the form alone. Verified against the running application by emulating print media on the real dialog: the only visible element is `document-paper company-form-paper`.
+
+A missing value also used to print as a bracketed token such as `⟦input.employee_name⟧`. It now prints as an empty cell, so a partly filled form prints like a blank paper form; the missing list still appears on screen and still blocks issuance.

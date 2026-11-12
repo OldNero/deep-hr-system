@@ -242,7 +242,9 @@ if(event&&eventPrefix&&key.startsWith(eventPrefix)){const classification=event.c
 for(const requiredPermission of valuePermissions){requiredPermissions.add(requiredPermission);if(!isAdmin(user)&&!user.permissions?.[requiredPermission])fail('لا تملك صلاحية متغيرات هذا النموذج / Template contains restricted variables',403);}
 if(key.startsWith('input.')&&answers.fields.some(field=>field.key===key.slice(6)&&!field.required)&&map[key]==='')return '';
 if(optionalEmployeeVariables.has(key)&&(map[key]===undefined||map[key]===null||map[key]===''))return '';
-if(map[key]===undefined||map[key]===null||map[key]===''){missing.push(key);return `⟦${key}⟧`;}used[key]=map[key];return escapeTemplateValue(map[key]);
+// A missing value prints as an empty cell, so a partly filled form can be
+// printed like a blank paper form; the missing list still blocks issuance.
+if(map[key]===undefined||map[key]===null||map[key]===''){missing.push(key);return '';}used[key]=map[key];return escapeTemplateValue(map[key]);
 });return {content,missing:[...new Set(missing)],variables:used,inputs:answers.values,resolvedInputs:answers.resolvedInputs,requiredPermissions:[...requiredPermissions],language:template.language||'ar',layoutProfile:template.layoutProfile||'default',templateVersion:template.templateVersion};
 }
 function payrollAction(db,record,action,body,user,audit){
