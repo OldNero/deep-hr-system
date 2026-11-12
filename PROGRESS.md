@@ -310,3 +310,5 @@ The commencement form no longer requires an existing employee before it can be u
 - **العودة من الإجازة / Returning from vacation** — the existing-employee picker appears, and choosing someone prefills the form from their record.
 
 The form is now fully input-driven: it no longer reads any `employee.*` autofill variable, so `previewTemplate` and `variables()` learned to work with no employee at all. A test covers the blank preview, the refusal of a missing identity number, and the two modes end to end. Suite: 156/156.
+
+Two dialog defects were fixed after the owner reported that the form could not be applied. The **Issue button still required a selected employee** — left over from when every form was tied to a person — so a blank new-hire form could never be issued; it now enables as soon as the preview has no missing values. The **"related event type" selector** was also rendered on every form although this form references no event data, which made it look like a required step; it now appears only for a template whose content actually uses an event variable.
