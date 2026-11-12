@@ -78,6 +78,7 @@ const definitions=[
     category:'advance_request',
     sourceFile:'نموذج سلفة شركة ابو مهل.docx',
     sourceHash:'2a517f1d1d2462f8580ab075f5789e88ab09fbe8d0ca7a266938f13f09a7f187',
+    sourceDownload:'/forms/advance-request.docx',
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
