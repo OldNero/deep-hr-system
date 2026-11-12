@@ -6,7 +6,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 import { z } from 'zod';
 import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
-import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections } from './business.mjs';
+import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
+import { fillDocx } from './docx-fill.mjs';
 import { moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri } from './calculations.mjs';
 import { occupationByCode } from './occupations.mjs';
 import { makePreview,csv } from './imports.mjs';
@@ -30,6 +31,13 @@ export function createApplication(options={}){
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
+  async function filledWordFile(db,template,employee,body,user){
+    if(!template.wordTemplate)fail('This form has no Word file',404);
+    const templatePath=path.resolve(ROOT,String(template.wordTemplate));
+    if(!existsSync(templatePath))fail('The Word file for this form is missing on the server',409);
+    const preview=previewTemplate(db,template,employee,null,body,user);
+    return fillDocx(readFileSync(templatePath),preview.resolvedInputs||{});
+  }
   async function route(req,res){
     let pathname='';const method=req.method;
     const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"};
@@ -168,8 +176,35 @@ export function createApplication(options={}){
         const customField=url.searchParams.get('customField'),customValue=url.searchParams.get('customValue');if(customField&&customValue)filtered=filtered.filter(row=>String(row.customValues?.[customField]??'').toLowerCase().includes(customValue.toLowerCase()));const selectedIds=url.searchParams.get('ids');if(selectedIds){const ids=new Set(selectedIds.split(','));filtered=filtered.filter(r=>ids.has(r.id));}const search=url.searchParams.get('search')?.toLowerCase();if(search)filtered=filtered.filter(r=>JSON.stringify(r).toLowerCase().includes(search));const period=url.searchParams.get('period')||url.searchParams.get('month'),dateRange=validateReportRange(url.searchParams.get('fromDate'),url.searchParams.get('toDate'));if(dateRange){if(collection!=='attendance'||period)fail('Choose an attendance date range or a calendar month, not both / اختر فترة حضور أو شهراً واحداً');filtered=filtered.filter(r=>inAttendancePeriod(r,dateRange));}if(period){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))fail('Invalid report month');filtered=filtered.filter(r=>collection==='employees'?(!r.joinDate||r.joinDate<=period+'-31')&&(!r.endDate||r.endDate>=period+'-01'):collection==='leave'?r.startDate<=period+'-31'&&r.endDate>=period+'-01':String(r.period||r.workDate||r.businessDate||r.requestDate||r.expiryDate||r.at||r.createdAt||'').startsWith(period));}
         const company=getSetting(db,'company'),report=prepareReport({records:filtered,collection,company,language:url.searchParams.get('lang')||user.language,branch,period:dateRange?dateRange.fromDate+' — '+dateRange.toDate:period,employees:project(db,user,listRecords(db,'employees'),'employees'),branches:project(db,user,listRecords(db,'branches'),'branches'),departments:listRecords(db,'departments'),jobs:listRecords(db,'jobs'),customFields:project(db,user,listRecords(db,'customFields'),'customFields')});audit({action:'report.exported',entity:collection,details:{rows:filtered.length,format}});if(format==='csv')return respond(report.csv,200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${collection}-${new Date().toISOString().slice(0,10)}.csv"`},true);const {renderIssued,createPdf}=await import('./printing.mjs'),html=renderIssued(reportDocument(report,company),company);return respond(format==='pdf'?await createPdf(html):html,200,{'Content-Type':format==='pdf'?'application/pdf':'text/html; charset=utf-8'},true);
       }
+      if(/^\/api\/templates\/[^/]+\/word-pdf$/.test(pathname)&&method==='POST'){
+        if(!user.permissions.print||!user.permissions.exports)fail('Document output permission is required / يتطلب صلاحية إخراج المستند',403);
+        const id=pathname.split('/')[3],template=listRecords(db,'templates').find(record=>record.id===id);
+        if(!template)fail('Template not found',404);
+        const employee=body.employeeId?listRecords(db,'employees').find(record=>record.id===body.employeeId):null;
+        if(body.employeeId&&!employee)fail('Employee not found',404);
+        const word=await filledWordFile(db,template,employee,body,user);
+        const {docxToPdf}=await import('./word-pdf.mjs');
+        const pdf=await docxToPdf(word);
+        audit({action:'template.pdf-exported',entity:'templates',recordId:id});
+        return respond(pdf,200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${encodeURIComponent(template.nameAr||template.nameEn||'form')}.pdf"`},true);
+      }
+      if(/^\/api\/templates\/[^/]+\/word$/.test(pathname)&&method==='POST'){
+        if(!user.permissions.print||!user.permissions.exports)fail('Document output permission is required / يتطلب صلاحية إخراج المستند',403);
+        const id=pathname.split('/')[3],template=listRecords(db,'templates').find(record=>record.id===id);
+        if(!template)fail('Template not found',404);
+        if(!template.wordTemplate)fail('This form has no Word file',404);
+        const employee=body.employeeId?listRecords(db,'employees').find(record=>record.id===body.employeeId):null;
+        if(body.employeeId&&!employee)fail('Employee not found',404);
+        const preview=previewTemplate(db,template,employee,null,body,user);
+        const templatePath=path.resolve(ROOT,String(template.wordTemplate));
+        if(!existsSync(templatePath))fail('The Word file for this form is missing on the server',409);
+        const filled=await fillDocx(readFileSync(templatePath),preview.resolvedInputs||{});
+        audit({action:'template.word-filled',entity:'templates',recordId:id});
+        const filename=encodeURIComponent(`${template.nameAr||template.nameEn}.docx`);
+        return respond(filled,200,{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':`attachment; filename*=UTF-8''${filename}`},true);
+      }
       if(/^\/api\/issued\/[^/]+\/(html|pdf)$/.test(pathname)&&method==='GET'){
-        if(!user.permissions.print||(pathname.endsWith('/pdf')&&!user.permissions.exports))fail('Document output permission is required',403);const id=pathname.split('/')[3],document=listRecords(db,'issued').find(r=>r.id===id);if(!document)fail('Document not found',404);if(!documentAllowed(db,user,document))fail('Document includes restricted fields',403);checkRecordScope(db,user,'issued',document);const {renderIssued,createPdf}=await import('./printing.mjs');const html=renderIssued(document,getSetting(db,'company'));audit({action:'document.downloaded',entity:'issued',recordId:id});if(pathname.endsWith('/pdf'))return respond(await createPdf(html),200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${id}.pdf"`},true);return respond(html,200,{'Content-Type':'text/html; charset=utf-8'},true);
+        if(!user.permissions.print||(pathname.endsWith('/pdf')&&!user.permissions.exports))fail('Document output permission is required',403);const id=pathname.split('/')[3],document=listRecords(db,'issued').find(r=>r.id===id);if(!document)fail('Document not found',404);if(!documentAllowed(db,user,document))fail('Document includes restricted fields',403);checkRecordScope(db,user,'issued',document);audit({action:'document.downloaded',entity:'issued',recordId:id});if(pathname.endsWith('/pdf')){  const disposition=url.searchParams.get('inline')==='1'?'inline':'attachment';  const template=listRecords(db,'templates').find(record=>record.id===document.templateId);  if(template&&template.wordTemplate){    try{      const employee=document.employeeId?listRecords(db,'employees').find(record=>record.id===document.employeeId):null;      const word=await filledWordFile(db,template,employee,{inputs:document.snapshot?.inputs||{}},user);      const {docxToPdf}=await import('./word-pdf.mjs');      return respond(await docxToPdf(word),200,{'Content-Type':'application/pdf','Content-Disposition':`${disposition}; filename="${id}.pdf"`},true);    }catch(error){ if(error.status&&error.status<500)throw error; }  }  const {renderIssued,createPdf}=await import('./printing.mjs');  return respond(await createPdf(renderIssued(document,getSetting(db,'company'))),200,{'Content-Type':'application/pdf','Content-Disposition':`${disposition}; filename="${id}.pdf"`},true);}const {renderIssued:render}=await import('./printing.mjs');return respond(render(document,getSetting(db,'company')),200,{'Content-Type':'text/html; charset=utf-8'},true);
       }
       if(pathname==='/api/employees/archive-all'&&method==='POST'){
         admin(user);if(body.confirmPhrase!=='ARCHIVE ALL EMPLOYEES')fail('Type the confirmation phrase exactly to continue');

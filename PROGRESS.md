@@ -332,3 +332,11 @@ Printing from the fill dialog sent the whole dialog to the printer: the header, 
 Printing now hides everything except the document paper and lifts that paper to the top of the sheet, so the printed page is the form alone. Verified against the running application by emulating print media on the real dialog: the only visible element is `document-paper company-form-paper`.
 
 A missing value also used to print as a bracketed token such as `⟦input.employee_name⟧`. It now prints as an empty cell, so a partly filled form prints like a blank paper form; the missing list still appears on screen and still blocks issuance.
+
+### Word file as the source, PDF and print from it — 13 November 2026
+
+The owner asked for the app to stay the register while the Word file becomes the output, and supplied `سلفة.docx` with eight typed placeholders (sixteen positions, none split across runs). It is stored at `forms/word/advance-request.docx` and filled by `server/docx-fill.mjs`: placeholders are replaced inside the document XML, so the letterhead, tables, watermark, undertaking wording and signature blocks are the owner's own. A placeholder that cannot be matched fails the request by name instead of producing a half-filled document.
+
+Saving a form now also downloads the filled Word file, named after its reference. PDF and print no longer use the built-in layout: `server/word-pdf.mjs` converts the filled Word file to PDF with the installed copy of Microsoft Word (SaveAs2, not the hanging ExportAsFixedFormat call), and both the issued-document PDF and the fill dialog's PDF/Print buttons go through it. Print opens that PDF rather than the HTML preview. The built-in HTML-to-PDF path remains only as a fallback for a form that has no Word file, and for any legacy document whose template cannot be found.
+
+Measured: the Word route returns a 400 KB A4 PDF in about seven seconds, with values filled and no placeholder left.
