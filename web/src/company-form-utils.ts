@@ -2,7 +2,7 @@ export type CompanyInputField = {
   key: string; labelAr: string; labelEn?: string;
   type: 'text' | 'textarea' | 'date' | 'time' | 'number' | 'money' | 'boolean' | 'dropdown';
   required?: boolean; classification?: string; maxLength?: number; min?: number; max?: number;
-  defaultVariable?: 'employee.department' | 'employee.job_title';
+  defaultVariable?: 'employee.department' | 'employee.job_title' | 'employee.salary';
   options?: Array<string | { value: string; labelAr?: string; labelEn?: string }>;
 };
 
