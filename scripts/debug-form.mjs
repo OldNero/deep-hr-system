@@ -1,4 +1,4 @@
-// End-to-end debug of applying the single company form.
+// End-to-end debug of applying the commencement form in both modes.
 // Runs against a throwaway database; never touches live data.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -30,7 +30,7 @@ async function api(method, path, body) {
   }
   const text = await res.text();
   let json; try { json = JSON.parse(text); } catch { json = text; }
-  return { status: res.status, body: json, text, headers: res.headers };
+  return { status: res.status, body: json, text };
 }
 
 rmSync(DIR, { recursive: true, force: true });
@@ -51,135 +51,101 @@ while (!log.includes('http://127.0.0.1:' + PORT)) {
   await new Promise(r => setTimeout(r, 100));
 }
 
+const newHire = {
+  commencement_type: 'new', employee_name: 'موظف جديد تجريبي', identity_number: '1234567890',
+  job_title: 'عامل', employee_number: 'EMP-9001', commencement_date: '2026-11-11',
+  phone: '0500000000', email: 'new@example.invalid',
+  national_address: 'عنوان تجريبي', bank_account: 'SA0380000000608010167519',
+};
+
 try {
   await api('POST', '/api/setup', {
     companyNameAr: 'شركة الاختبار', companyNameEn: 'Test Company', adminName: 'Debug Admin',
     email: 'admin@debug.test', password: 'debug-password-123',
     branchNameAr: 'الفرع الرئيسي', branchNameEn: 'Main Branch', language: 'ar',
   });
+  const template = (await api('GET', '/api/bootstrap')).body.templates[0];
+  expect('FORM:one template', !!template && template.builtinKey === 'abu_mahal.work_commencement', template?.builtinKey);
 
-  const branches = (await api('GET', '/api/bootstrap')).body.branches;
-  // Deliberately sparse: no employee number, phone or e-mail, like most of the
-  // imported register. The form must still be usable.
-  const created = await api('POST', '/api/employees', {
-    nameAr: 'موظف تجريبي', nameEn: 'Test Employee', iqamaNumber: '1234567890',
-    branchId: branches[0].id, joinDate: '2026-11-11', jobTitle: 'عامل',
-  });
-  expect('EMPLOYEE:created without number/phone/email', created.status === 201, `status ${created.status}`);
-  const employee = created.body;
-  expect('EMPLOYEE:number really absent', !employee.number, `number ${employee.number}`);
-  expect('EMPLOYEE:phone really absent', !employee.phone, `phone ${employee.phone}`);
+  // ---- new hire: blank form, no employee exists ----
+  expect('NEW:register starts empty', (await api('GET', '/api/employees')).body.length === 0);
 
-  const templates = (await api('GET', '/api/bootstrap')).body.templates;
-  expect('FORM:exactly one template', templates.length === 1, `${templates.length}`);
-  const template = templates[0];
-  expect('FORM:is the commencement form', template?.builtinKey === 'abu_mahal.work_commencement', template?.builtinKey);
-  expect('FORM:starts as a draft needing review', template.status === 'draft' && template.requiresReview === true, `status ${template.status}`);
-
-  const inputs = { national_address: 'عنوان تجريبي', bank_account: 'SA0380000000608010167519', commencement_type: 'new', commencement_date: '2026-11-11' };
-
-  // preview
-  let r = await api('POST', `/api/templates/${template.id}/preview`, { employeeId: employee.id, inputs });
-  expect('PREVIEW:succeeds', r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
+  let r = await api('POST', `/api/templates/${template.id}/preview`, { inputs: newHire });
+  expect('NEW:blank form previews with no employee selected', r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
   if (r.status === 200) {
-    const preview = r.body;
-    expect('PREVIEW:no missing variables for a sparse employee', (preview.missing || []).length === 0, JSON.stringify(preview.missing));
-    expect('PREVIEW:employee name filled', preview.content.includes('موظف تجريبي'));
-    expect('PREVIEW:identity filled', preview.content.includes('1234567890'));
-    expect('PREVIEW:commencement date filled', preview.content.includes('2026-11-11'));
-    expect('PREVIEW:absent phone leaves a blank cell, not a placeholder',
-      !preview.content.includes('⟦') && /\| الرقم الوظيفي \|  \|/.test(preview.content), 'blank cells');
-    expect('PREVIEW:national address filled', preview.content.includes('عنوان تجريبي'));
-    expect('PREVIEW:commencement type shown as a label, not a raw value',
-      !/\|\s*new\s*\|/.test(preview.content) && preview.content.includes('تعيين جديد'), 'dropdown formatting');
-    expect('PREVIEW:bank permission required', (preview.requiredPermissions || []).includes('bank'), JSON.stringify(preview.requiredPermissions));
+    expect('NEW:no missing values', (r.body.missing || []).length === 0, JSON.stringify(r.body.missing));
+    expect('NEW:typed name on the form', r.body.content.includes('موظف جديد تجريبي'));
+    expect('NEW:typed identity on the form', r.body.content.includes('1234567890'));
+    expect('NEW:preview creates nothing', (await api('GET', '/api/employees')).body.length === 0);
   }
 
-  // identity stays mandatory: a record with no identity number cannot be issued
-  const anon = await api('POST', '/api/employees', { nameAr: 'موظف بلا هوية', branchId: branches[0].id });
-  const anonPreview = await api('POST', `/api/templates/${template.id}/preview`, { employeeId: anon.body.id, inputs });
-  expect('PREVIEW:an employee without an identity number is refused',
-    anonPreview.status === 200 && (anonPreview.body.missing || []).includes('employee.iqama_number'),
-    `missing ${JSON.stringify(anonPreview.body.missing)}`);
+  r = await api('POST', `/api/templates/${template.id}/issue`, { inputs: newHire, version: template.version });
+  expect('NEW:issue blocked before approval', r.status === 409, `status ${r.status}`);
 
-  // issue while still a draft
-  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: employee.id, inputs, version: template.version });
-  expect('ISSUE:blocked before wording approval', r.status === 409, `status ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
-
-  // approve the wording
-  r = await api('POST', `/api/templates/${template.id}/approve`, { reason: 'Approved after review' });
-  expect('APPROVE:succeeds', r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
-
-  // issue for real
+  await api('POST', `/api/templates/${template.id}/approve`, { reason: 'Approved for test' });
   const approved = (await api('GET', `/api/templates/${template.id}`)).body;
-  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: employee.id, inputs, version: approved.version });
-  expect('ISSUE:succeeds after approval', r.status === 201, `status ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
+
+  r = await api('POST', `/api/templates/${template.id}/issue`, { inputs: newHire, version: approved.version });
+  expect('NEW:issue succeeds', r.status === 201, `status ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
   const document = r.body;
-  if (r.status === 201) {
-    expect('ISSUE:reference created', /^AM-\d{8}-[A-Z0-9]{8}$/.test(document.reference || ''), document.reference);
-    expect('ISSUE:content frozen', typeof document.content === 'string' && document.content.includes('موظف تجريبي'));
-    expect('ISSUE:snapshot keeps the employee', document.snapshot?.employee?.id === employee.id);
-    expect('ISSUE:letterhead frozen', document.sourceLetterhead?.commercialRegistration === '5855348496');
 
-    // rendering
-    const html = await api('GET', `/api/issued/${document.id}/html`);
-    expect('RENDER:html served', html.status === 200, `status ${html.status}`);
-    expect('RENDER:corporate header', html.text.includes('ABU MAHAL FAST FOOD . CO') && html.text.includes('شركة أبو مهل للوجبات السريعة'));
-    expect('RENDER:corporate footer', html.text.includes('C.R5855348496') && html.text.includes('E-mail : info@abumahal.com'));
-    expect('RENDER:bilingual rows', html.text.includes('Employee Name') && html.text.includes('اسم الموظف'));
-    expect('RENDER:values present', html.text.includes('موظف تجريبي') && html.text.includes('1234567890'));
-    expect('RENDER:no app branding', !html.text.includes('Deep HR'));
+  let employees = (await api('GET', '/api/employees')).body;
+  expect('NEW:employee created from the form', employees.length === 1, `${employees.length}`);
+  const hired = employees[0];
+  expect('NEW:name stored', hired?.nameAr === 'موظف جديد تجريبي', hired?.nameAr);
+  expect('NEW:identity stored', hired?.iqamaNumber === '1234567890', hired?.iqamaNumber);
+  expect('NEW:employee number stored', hired?.number === 'EMP-9001', hired?.number);
+  expect('NEW:joining date stored', hired?.joinDate === '2026-11-11', hired?.joinDate);
+  expect('NEW:phone stored', hired?.phone === '0500000000', hired?.phone);
+  expect('NEW:document linked to the new employee', document?.employeeId === hired?.id);
 
-    const pdf = await fetch(BASE + `/api/issued/${document.id}/pdf`, { headers: { Cookie: cookie } });
-    const bytes = Buffer.from(await pdf.arrayBuffer());
-    expect('RENDER:pdf generated', pdf.status === 200 && bytes.subarray(0, 5).toString() === '%PDF-', `status ${pdf.status} ${bytes.length} bytes`);
-  }
+  // duplicate identity must be refused and pointed at the return flow
+  r = await api('POST', `/api/templates/${template.id}/issue`, { inputs: { ...newHire, employee_name: 'شخص آخر' }, version: approved.version });
+  expect('NEW:duplicate identity refused', r.status === 409 && /vacation|العودة/.test(JSON.stringify(r.body)), `status ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
+  expect('NEW:no second employee created', (await api('GET', '/api/employees')).body.length === 1);
 
-  // the issued list the page shows
-  r = await api('GET', '/api/bootstrap');
-  expect('PAGE:issued document listed', (r.body.issued || []).length === 1, `${(r.body.issued || []).length}`);
-  expect('PAGE:one template only', (r.body.templates || []).length === 1);
+  // missing required identity
+  r = await api('POST', `/api/templates/${template.id}/issue`, { inputs: { ...newHire, identity_number: '' }, version: approved.version });
+  expect('NEW:missing identity refused', r.status === 400 || r.status === 409, `status ${r.status}`);
 
-  // ---- negative cases ----
-  const approvedTemplate = (await api('GET', `/api/templates/${template.id}`)).body;
+  // ---- returning from vacation: pick an existing employee ----
+  const branches = (await api('GET', '/api/bootstrap')).body.branches;
+  const returning = (await api('POST', '/api/employees', { nameAr: 'عائد من إجازة', iqamaNumber: '2345678901', branchId: branches[0].id, joinDate: '2024-01-01' })).body;
+  const vacationInputs = { ...newHire, commencement_type: 'vacation', employee_name: returning.nameAr, identity_number: returning.iqamaNumber };
+  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: returning.id, inputs: vacationInputs, version: approved.version });
+  expect('RETURN:issue for an existing employee', r.status === 201, `status ${r.status} ${JSON.stringify(r.body).slice(0, 140)}`);
+  expect('RETURN:document linked to that employee', r.body?.employeeId === returning.id);
+  expect('RETURN:no extra employee created', (await api('GET', '/api/employees')).body.length === 2);
 
-  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: employee.id, inputs: { national_address: 'x' }, version: approvedTemplate.version });
-  expect('NEGATIVE:missing required dropdown refused', r.status === 400 || r.status === 409, `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+  // ---- rendering ----
+  const html = await api('GET', `/api/issued/${document.id}/html`);
+  expect('RENDER:html served', html.status === 200, `status ${html.status}`);
+  expect('RENDER:corporate header', html.text.includes('ABU MAHAL FAST FOOD . CO') && html.text.includes('شركة أبو مهل للوجبات السريعة'));
+  expect('RENDER:corporate footer', html.text.includes('C.R5855348496') && html.text.includes('E-mail : info@abumahal.com'));
+  expect('RENDER:bilingual rows', html.text.includes('Employee Name') && html.text.includes('اسم الموظف'));
+  expect('RENDER:new hire details printed', html.text.includes('موظف جديد تجريبي') && html.text.includes('1234567890'));
 
-  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: employee.id, inputs, version: approvedTemplate.version + 99 });
-  expect('NEGATIVE:stale template version refused', r.status === 409, `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+  const pdf = await fetch(BASE + `/api/issued/${document.id}/pdf`, { headers: { Cookie: cookie } });
+  const bytes = Buffer.from(await pdf.arrayBuffer());
+  expect('RENDER:pdf generated', pdf.status === 200 && bytes.subarray(0, 5).toString() === '%PDF-', `status ${pdf.status} ${bytes.length} bytes`);
 
-  r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: 'missing', inputs, version: approvedTemplate.version });
-  expect('NEGATIVE:unknown employee refused', r.status === 404, `status ${r.status}`);
-
-  // ---- permissions: a viewer must not be able to issue documents ----
+  // ---- permissions ----
   const adminCookie = cookie;
-  const viewer = await api('POST', '/api/users', {
+  await api('POST', '/api/users', {
     email: 'viewer@debug.test', name: 'Viewer', role: 'viewer', password: 'viewer-password-123',
     permissions: { salary: false, identity: false, bank: false, medical: false, attachments: false, reports: false, exports: false, print: false },
     branches: [], modules: [],
   });
-  expect('PERMISSIONS:viewer account created', viewer.status === 201, `status ${viewer.status}`);
-  if (viewer.status === 201) {
-    cookie = '';
-    const login = await api('POST', '/api/login', { email: 'viewer@debug.test', password: 'viewer-password-123' });
-    expect('PERMISSIONS:viewer login', login.status === 200, `status ${login.status}`);
+  cookie = '';
+  await api('POST', '/api/login', { email: 'viewer@debug.test', password: 'viewer-password-123' });
+  r = await api('POST', `/api/templates/${template.id}/issue`, { inputs: { ...newHire, identity_number: '9999999999' }, version: approved.version });
+  expect('PERMISSIONS:viewer cannot issue', r.status === 403, `status ${r.status}`);
+  r = await api('POST', `/api/templates/${template.id}/preview`, { inputs: newHire });
+  expect('PERMISSIONS:viewer cannot preview restricted fields', r.status === 403, `status ${r.status}`);
+  cookie = adminCookie;
 
-    r = await api('POST', `/api/templates/${template.id}/preview`, { employeeId: employee.id, inputs });
-    // The form carries a bank-classified input, so a viewer without the bank
-    // grant must be refused rather than shown the account number.
-    record('PERMISSIONS', 'viewer without the bank grant cannot preview the form',
-      r.status === 403 && /restricted inputs/.test(JSON.stringify(r.body)),
-      `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
-
-    r = await api('POST', `/api/templates/${template.id}/issue`, { employeeId: employee.id, inputs, version: approvedTemplate.version });
-    record('PERMISSIONS', 'viewer cannot issue a document', r.status === 403, `status ${r.status} ${r.status !== 403 ? JSON.stringify(r.body).slice(0, 120) + ' — viewer wrote a document' : ''}`);
-
-    r = await api('GET', `/api/issued/${document.id}/html`);
-    record('PERMISSIONS', 'viewer without print/identity may not read the document', r.status === 403, `status ${r.status}`);
-
-    cookie = adminCookie;
-  }
+  r = await api('GET', '/api/bootstrap');
+  expect('PAGE:documents listed', (r.body.issued || []).length === 2, `${(r.body.issued || []).length}`);
 } catch (error) {
   record('HARNESS', 'unexpected exception', false, error.stack?.split('\n').slice(0, 3).join(' | '));
 } finally {

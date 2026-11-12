@@ -301,3 +301,12 @@ Two corrections:
 - **The commencement date is entered on the form** rather than read from the employee record, because 66 of the 80 employees have no joining date recorded and the date is the subject of this document.
 
 After the change the form previews cleanly for **80 of 80** employees through the running server. The installed form was refreshed with the corrected definition while keeping its approved status: its printed wording is unchanged, only the value sources moved. Suite: 155/155.
+
+### New-hire and return-from-vacation modes — 11 November 2026
+
+The commencement form no longer requires an existing employee before it can be used. Its first question is the commencement type:
+
+- **تعيين جديد / New hire** — a blank form. The issuer types the name, identity number, job title, employee number, the commencement date, phone, e-mail, national address and bank account. On issue, the typed identity becomes a new employee record and the document links to it. If the identity number already belongs to someone, issuance is refused and the issuer is pointed at the return flow, so a person cannot be created twice.
+- **العودة من الإجازة / Returning from vacation** — the existing-employee picker appears, and choosing someone prefills the form from their record.
+
+The form is now fully input-driven: it no longer reads any `employee.*` autofill variable, so `previewTemplate` and `variables()` learned to work with no employee at all. A test covers the blank preview, the refusal of a missing identity number, and the two modes end to end. Suite: 156/156.

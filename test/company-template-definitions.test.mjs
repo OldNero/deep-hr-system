@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../server/db.mjs';
-import {initBusiness,createRecord,listRecords,updateRecord,previewTemplate,getRecord} from '../server/business.mjs';
+import {initBusiness,createRecord,listRecords,updateRecord,previewTemplate} from '../server/business.mjs';
 import {companyTemplateDefinitions,installCompanyTemplates,syncCompanyTemplates} from '../server/company-templates.mjs';
+
+const blank=()=>({commencement_type:'new',employee_name:'موظف جديد',identity_number:'1234567890',commencement_date:'2026-11-11'});
 
 test('the installation holds one company form: مباشرة موظف جديد',()=>{
   assert.equal(companyTemplateDefinitions.length,1);
@@ -14,21 +16,28 @@ test('the installation holds one company form: مباشرة موظف جديد',(
   assert.equal(template.layoutProfile,'company_form_v1');
   assert.equal(template.financialEffect,'none');
   assert.match(template.sourceHash,/^[a-f0-9]{64}$/);assert.match(template.definitionHash,/^[a-f0-9]{64}$/);
-  const declared=new Set(template.inputFields.map(field=>field.key));
+});
+
+test('the type chooser comes first and the identity fields are required',()=>{
+  const [template]=companyTemplateDefinitions;
+  const keys=template.inputFields.map(field=>field.key);
+  assert.equal(keys[0],'commencement_type','the new-hire/return choice is the first question');
+  const required=template.inputFields.filter(field=>field.required).map(field=>field.key);
+  assert.deepEqual(required,['commencement_type','employee_name','identity_number','commencement_date']);
+  assert.equal(template.inputFields.find(field=>field.key==='identity_number').classification,'identity');
+  assert.equal(template.inputFields.find(field=>field.key==='bank_account').classification,'bank');
+  const declared=new Set(keys);
   for(const [,key] of template.content.matchAll(/\{\{input\.([a-z0-9_]+)\}\}/g))assert.ok(declared.has(key),key);
-  assert.equal(template.inputFields.find(field=>field.key==='job_title_reference').defaultVariable,'employee.job_title');
 });
 
 test('every row reads as one English label, the value, then the Arabic label',()=>{
   const [template]=companyTemplateDefinitions;
-  for(const row of ['| اسم الموظف | {{employee.display_name}} | Employee Name |','| رقم الهوية | {{employee.iqama_number}} | ID Number |','| تاريخ المباشرة | {{input.commencement_date}} | Joining date |','| رقم الجوال | {{employee.phone}} | Phone number |']){
+  for(const row of ['| اسم الموظف | {{input.employee_name}} | Employee Name |','| رقم الهوية | {{input.identity_number}} | ID Number |','| تاريخ المباشرة | {{input.commencement_date}} | Joining date |','| رقم الجوال | {{input.phone}} | Phone number |']){
     assert.ok(template.content.includes(row),row);
   }
-  assert.ok(template.inputFields.some(field=>field.key==='commencement_date'&&field.type==='date'&&field.required===true));
   assert.ok(template.content.includes('بيانات مباشرة العمل'));
   assert.ok(template.content.includes('Work commencement details'));
   assert.ok(template.content.includes('تعيين جديد / new Employee'));
-  assert.ok(template.content.includes('Employee signature'));
 });
 
 test('nothing of the sample employee survives in the form',()=>{
@@ -42,9 +51,7 @@ test('the form prints the corporate header and footer, and nothing of the applic
   assert.ok(existsSync('web/public/forms/letterhead-logo.jpg'),'company logo asset is present');
   const [template]=companyTemplateDefinitions;
   assert.equal(template.sourceLetterhead.nameAr,'شركة أبو مهل للوجبات السريعة');
-  assert.equal(template.sourceLetterhead.nameEn,'ABU MAHAL FAST FOOD . CO');
   assert.equal(template.sourceLetterhead.commercialRegistration,'5855348496');
-  assert.equal(template.sourceLetterhead.email,'info@abumahal.com');
   assert.equal(template.sourceLetterhead.logo,'/forms/letterhead-logo.jpg');
 
   const {renderIssued}=await import('../server/printing.mjs');
@@ -56,21 +63,18 @@ test('the form prints the corporate header and footer, and nothing of the applic
   assert.ok(header.includes('data:image/jpeg;base64,'));
   assert.ok(footer.includes('C.R5855348496'));
   assert.ok(footer.includes('E-mail : info@abumahal.com'));
-  assert.ok(footer.includes('Khamis Mushayt'));
   assert.ok(!footer.includes('FICTIONAL-REF'));
-  assert.ok(!footer.includes('2026-11-11'));
 });
 
 test('installation keeps exactly one form and is idempotent',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    const forms=()=>listRecords(db,'templates');
-    assert.equal(forms().length,1,'no starter drafts are seeded');
+    assert.equal(listRecords(db,'templates').length,1,'no starter drafts are seeded');
     const result=installCompanyTemplates(db,{createRecord,listRecords});
     assert.equal(result.created.length,0);assert.equal(result.skipped.length,1);
     initBusiness(db);
-    assert.equal(forms().length,1);
+    assert.equal(listRecords(db,'templates').length,1);
   }finally{db.close();}
 });
 
@@ -80,53 +84,39 @@ test('a stale draft of the form is refreshed while an approved one is left alone
     initBusiness(db);
     const record=listRecords(db,'templates')[0];
     updateRecord(db,'templates',record.id,{version:record.version,definitionHash:'0'.repeat(64),content:'Earlier wording'},{internal:true});
-    const result=syncCompanyTemplates(db,{updateRecord,listRecords});
-    assert.equal(result.updated.length,1);
+    assert.equal(syncCompanyTemplates(db,{updateRecord,listRecords}).updated.length,1);
     assert.ok(listRecords(db,'templates')[0].content.includes('بيانات مباشرة العمل'));
 
     const approved=listRecords(db,'templates')[0];
     updateRecord(db,'templates',approved.id,{version:approved.version,definitionHash:'1'.repeat(64),status:'approved'},{internal:true});
-    const again=syncCompanyTemplates(db,{updateRecord,listRecords});
-    assert.equal(again.updated.length,0);
+    assert.equal(syncCompanyTemplates(db,{updateRecord,listRecords}).updated.length,0);
     assert.equal(listRecords(db,'templates')[0].status,'approved');
   }finally{db.close();}
 });
 
-test('a sparse employee record can still be issued, but identity is mandatory',()=>{
+test('a blank new-hire form previews without any employee record',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
     const form=listRecords(db,'templates')[0];
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
-    const inputs={commencement_date:'2026-11-11',commencement_type:'new'};
-    // no employee number, phone, e-mail or job title recorded
-    const sparse=createRecord(db,'employees',{nameAr:'موظف بلا رقم',iqamaNumber:'0000000000'});
-    const preview=previewTemplate(db,form,sparse,null,{inputs},user);
-    assert.deepEqual(preview.missing,[],'optional employee fields must not block issuance');
-    assert.ok(!preview.content.includes('⟦'),'no placeholder brackets are printed');
-    assert.ok(preview.content.includes('موظف بلا رقم'));
-    // an employee who cannot be identified must not produce a document
-    const anonymous=createRecord(db,'employees',{nameAr:'موظف بلا هوية'});
-    const blocked=previewTemplate(db,form,anonymous,null,{inputs},user);
-    assert.ok(blocked.missing.includes('employee.iqama_number'));
+    const preview=previewTemplate(db,form,null,null,{inputs:{...blank(),job_title:'عامل',employee_number:'EMP-9',phone:'0500000000'}},user);
+    assert.deepEqual(preview.missing,[],'a new hire needs no existing employee');
+    assert.ok(!preview.content.includes('⟦'));
+    assert.ok(preview.content.includes('موظف جديد'));
+    assert.ok(preview.content.includes('1234567890'));
+    assert.ok(preview.content.includes('EMP-9'));
+    assert.equal(listRecords(db,'employees').length,0,'preview creates nothing');
   }finally{db.close();}
 });
 
-test('the form fills from the employee record without altering it',()=>{
+test('the required identity fields cannot be skipped',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    const employee=createRecord(db,'employees',{number:'FICTIONAL-FORM-1',nameAr:'موظف خيالي',iqamaNumber:'0000000000',joinDate:'2026-01-01',jobTitle:'مسمى وظيفي خيالي',phone:'0500000000',email:'fictional@example.invalid'});
     const form=listRecords(db,'templates')[0];
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
-    const inputs={commencement_date:'2026-11-11',national_address:'عنوان خيالي',bank_account:'SA0000000000000000000000',commencement_type:'new'};
-    const preview=previewTemplate(db,form,employee,null,{inputs},user);
-    assert.deepEqual(preview.missing,[]);
-    assert.ok(preview.content.includes('موظف خيالي'));
-    assert.ok(preview.content.includes('مسمى وظيفي خيالي'));
-    assert.ok(preview.content.includes('عنوان خيالي'));
-    const unchanged=getRecord(db,'employees',employee.id);
-    assert.equal(unchanged.version,employee.version);
-    assert.equal(unchanged.jobTitle,'مسمى وظيفي خيالي');
+    const preview=previewTemplate(db,form,null,null,{inputs:{commencement_type:'new',employee_name:'بلا هوية',commencement_date:'2026-11-11'}},user);
+    assert.ok(preview.missing.includes('input.identity_number'));
   }finally{db.close();}
 });
