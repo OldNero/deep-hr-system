@@ -94,3 +94,33 @@ export function penaltyFor(sectionKey, violationNo, repetition) {
   const index = Math.min(Math.max(Number(repetition), 1), 4) - 1;
   return { row, section, repetitionLabel: repetitionLabels[index], penalty: row.penalties[index], note: row.note || '' };
 }
+
+/** الجزاء بالعربية والإنجليزية، كما يُطبع في النموذج. */
+export const penaltyEnglish = {
+  'إنذار كتابي': 'Written warning',
+  'يوم': 'One day',
+  'يومان': 'Two days',
+  'ثلاثة أيام': 'Three days',
+  'أربعة أيام': 'Four days',
+  'خمسة أيام': 'Five days',
+  'فصل مع المكافأة': 'Termination with the end-of-service award',
+  '——': '——',
+  'تأجيل الترقية، أو الحرمان من العلاوة لمرة واحدة': 'Postponement of promotion, or loss of the increment once',
+  'الفصل من العمل مع المكافأة: إذا لم يتجاوز مجموع الغياب (30) يوم': 'Termination with the award, where total absence does not exceed 30 days',
+  'تأجيل الترقية، أو الحرمان من العلاوة لمرة واحدة، مع توجيه إنذار بالفصل طبقاً للمادة (الثمانون) من نظام العمل': 'Postponement of promotion or loss of the increment once, with a written warning of termination under Article 80',
+  'الفصل طبقاً للمادة (الثمانون) من نظام العمل': 'Termination under Article 80 of the Labour Law',
+  'فصل بدون مكافأة، أو إشعار، أو تعويض بموجب المادة (الثمانون)': 'Termination without award, notice or compensation under Article 80',
+  'الفصل دون مكافأة، أو تعويض، على أن يسبقه إنذار كتابي بعد الغياب مدة عشرة أيام، في نطاق حكم المادة (الثمانون) من النظام.': 'Termination without award or compensation, preceded by a written warning after ten days of absence, under Article 80',
+  'الفصل دون مكافأة، أو تعويض، على أن يسبقه إنذار كتابي بعد الغياب مدة عشرين يوماً، في نطاق حكم المادة (الثمانون) من النظام.': 'Termination without award or compensation, preceded by a written warning after twenty days of absence, under Article 80',
+  'بالإضافة إلى حسم أجر دقائق التأخر': 'In addition to deducting the wage for the late minutes',
+  'بالإضافة إلى حسم أجر ساعات التأخر': 'In addition to deducting the wage for the late hours',
+  'بالإضافة إلى حسم أجر مدة ترك العمل': 'In addition to deducting the wage for the time away from work',
+  'بالإضافة إلى حسم أجر مدة الغياب': 'In addition to deducting the wage for the absence period',
+};
+
+/** يعيد النص بالعربية والإنجليزية معاً؛ والنسب تبقى كما هي. */
+export function penaltyInBothLanguages(value) {
+  const text = String(value ?? '').trim();
+  const english = penaltyEnglish[text];
+  return english ? `${text} / ${english}` : text;
+}

@@ -26,3 +26,8 @@ export declare function penaltyFor(
   penalty: string;
   note: string;
 } | null;
+
+export declare const penaltyEnglish: Record<string, string>;
+
+/** Arabic and English wording of a penalty, as printed on the form. */
+export declare function penaltyInBothLanguages(value: string): string;
