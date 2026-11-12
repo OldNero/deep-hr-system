@@ -5,7 +5,7 @@ type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistrati
 
 /** The corporate letterhead exactly as the supplied documents print it. */
 export function CompanyPaperHeader({letterhead = {}, title, subtitle}: {letterhead?: CompanyLetterhead; title?: string; subtitle?: string; preview?: string}) {
-  return <><div className="company-paper-letterhead"><strong className="letterhead-name-en" dir="ltr">{letterhead.nameEn}</strong><img src={letterhead.logo || '/logo.png'} alt=""/><strong className="letterhead-name-ar" dir="rtl">{letterhead.nameAr}</strong></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small> · <bdi>{subtitle}</bdi></small>}</h2>}</>;
+  return <><div className="company-paper-letterhead"><strong className="letterhead-name-en" dir="ltr">{letterhead.nameEn}</strong><img src={letterhead.logo || '/logo.png'} alt=""/><strong className="letterhead-name-ar" dir="rtl">{letterhead.nameAr}</strong></div>{title && <h2 className="company-paper-title">{title}{subtitle && subtitle !== title && <small className="company-paper-title-en"><bdi>{subtitle}</bdi></small>}</h2>}</>;
 }
 
 /** The corporate footer: address block, commercial registration and e-mail. */

@@ -134,6 +134,9 @@ test('legacy issued documents keep the default printer and generic signatures',(
   const html=renderIssued({reference:'FICTIONAL-LEGACY',nameAr:'نموذج خيالي',nameEn:'Fictional legacy form',language:'ar',content:'Legacy content',issuedAt:'2026-11-07T00:00:00Z',snapshot:{employee:{nameAr:'موظف خيالي'},company:{nameAr:'شركة خيالية',nameEn:'Fictional Company'}}});
   assert.match(html,/<body><header>/);assert.match(html,/class="signatures"/);assert.doesNotMatch(html,/<body class="company-form">/);
   const bilingual=renderIssued({reference:'FICTIONAL-BILINGUAL',nameAr:'نموذج خيالي',nameEn:'Fictional bilingual form',language:'ar',layoutProfile:'company_form_v1',content:'Fictional body',snapshot:{company:{nameAr:'شركة خيالية',nameEn:'Fictional Company'}}});
-  assert.match(bilingual,/<bdi class="form-title-subtitle" dir="ltr">Fictional bilingual form<\/bdi>/);
+  assert.match(bilingual,/<span class="form-title-subtitle" dir="ltr">Fictional bilingual form<\/span>/);
+  // the Arabic title stays on the first line and the English one sits below it
+  assert.match(bilingual,/<h1>نموذج خيالي<span class="form-title-subtitle"/);
+  assert.doesNotMatch(bilingual,/form-title-divider/);
   const oneTitle=renderIssued({reference:'FICTIONAL-ONE-TITLE',nameEn:'Fictional title only',language:'ar',layoutProfile:'company_form_v1',content:'Fictional body',snapshot:{company:{nameAr:'شركة خيالية'}}});assert.match(oneTitle,/<h1>Fictional title only<\/h1>/);
 });
