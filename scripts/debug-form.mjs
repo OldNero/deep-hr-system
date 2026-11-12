@@ -64,8 +64,9 @@ try {
     email: 'admin@debug.test', password: 'debug-password-123',
     branchNameAr: 'الفرع الرئيسي', branchNameEn: 'Main Branch', language: 'ar',
   });
-  const template = (await api('GET', '/api/bootstrap')).body.templates[0];
-  expect('FORM:one template', !!template && template.builtinKey === 'abu_mahal.work_commencement', template?.builtinKey);
+  const templates = (await api('GET', '/api/bootstrap')).body.templates;
+  const template = templates.find(t => t.builtinKey === 'abu_mahal.work_commencement');
+  expect('FORM:commencement form present', !!template, `templates: ${templates.map(t => t.builtinKey).join(', ')}`);
 
   // ---- new hire: blank form, no employee exists ----
   expect('NEW:register starts empty', (await api('GET', '/api/employees')).body.length === 0);
@@ -129,6 +130,32 @@ try {
   const bytes = Buffer.from(await pdf.arrayBuffer());
   expect('RENDER:pdf generated', pdf.status === 200 && bytes.subarray(0, 5).toString() === '%PDF-', `status ${pdf.status} ${bytes.length} bytes`);
 
+  // ---- advance form: belongs to a chosen employee, never creates one ----
+  const advance = (await api('GET', '/api/bootstrap')).body.templates.find(t => t.builtinKey === 'abu_mahal.advance_request');
+  expect('ADVANCE:form installed', !!advance, advance?.builtinKey);
+  if (advance) {
+    const advanceInputs = {
+      employee_name: returning.nameAr, identity_number: returning.iqamaNumber, job_title: 'عامل',
+      department: 'التشغيل', request_date: '2026-11-13',
+      amount_text: '5,000 ريال (خمسة آلاف ريال سعودي)', reason: 'ظروف عائلية', repayment_plan: 'خصم شهري 500 ريال',
+    };
+    let a = await api('POST', `/api/templates/${advance.id}/preview`, { inputs: advanceInputs });
+    expect('ADVANCE:previews', a.status === 200 && (a.body.missing || []).length === 0, `status ${a.status} ${JSON.stringify(a.body.missing || [])}`);
+
+    // approve first: the wording gate is checked before the employee guard
+    if (advance.status !== 'approved') await api('POST', `/api/templates/${advance.id}/approve`, { reason: 'Approved for test' });
+    const advanceApproved = (await api('GET', `/api/templates/${advance.id}`)).body;
+
+    const beforeCount = (await api('GET', '/api/employees')).body.length;
+    a = await api('POST', `/api/templates/${advance.id}/issue`, { inputs: advanceInputs, version: advanceApproved.version });
+    expect('ADVANCE:cannot be issued without choosing an employee', a.status === 400, `status ${a.status} ${JSON.stringify(a.body).slice(0, 120)}`);
+    expect('ADVANCE:no employee created by the attempt', (await api('GET', '/api/employees')).body.length === beforeCount);
+
+    a = await api('POST', `/api/templates/${advance.id}/issue`, { employeeId: returning.id, inputs: advanceInputs, version: advanceApproved.version });
+    expect('ADVANCE:issues for the chosen employee', a.status === 201, `status ${a.status} ${JSON.stringify(a.body).slice(0, 120)}`);
+    expect('ADVANCE:linked to that employee', a.body?.employeeId === returning.id);
+  }
+
   // ---- permissions ----
   const adminCookie = cookie;
   await api('POST', '/api/users', {
@@ -145,7 +172,7 @@ try {
   cookie = adminCookie;
 
   r = await api('GET', '/api/bootstrap');
-  expect('PAGE:documents listed', (r.body.issued || []).length === 2, `${(r.body.issued || []).length}`);
+  expect('PAGE:documents listed', (r.body.issued || []).length === 3, `${(r.body.issued || []).length}`);
 } catch (error) {
   record('HARNESS', 'unexpected exception', false, error.stack?.split('\n').slice(0, 3).join(' | '));
 } finally {

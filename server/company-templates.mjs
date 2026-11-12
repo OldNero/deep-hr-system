@@ -71,6 +71,45 @@ const definitions=[
       blankSignatureRows(['توقيع الموظف / Employee signature','إدارة الموارد البشرية / Hr manager','المدير التنفيذي / CEO']),
     ].join('\n\n'),
   },
+  {
+    builtinKey:'abu_mahal.advance_request',
+    nameAr:'نموذج طلب سلفة',
+    nameEn:'Requested Advance',
+    category:'advance_request',
+    sourceFile:'نموذج سلفة شركة ابو مهل.docx',
+    sourceHash:'2a517f1d1d2462f8580ab075f5789e88ab09fbe8d0ca7a266938f13f09a7f187',
+    financialEffect:'none',
+    inputFields:[
+      input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
+      input('identity_number','رقم الهوية / الرقم الوظيفي','Employee ID','text',{required:true,classification:'identity',maxLength:60}),
+      input('job_title','المسمى الوظيفي','Job Title','text',{maxLength:200}),
+      input('department','القسم او الإدارة','Department','text',{maxLength:200}),
+      input('request_date','تاريخ طلب السلفة','Receipt Date','date',{required:true}),
+      input('amount_text','مبلغ السلفة رقماً وكتابةً','Requested Advance Amount','text',{required:true,maxLength:300}),
+      input('reason','السبب','Reason','textarea',{required:true,maxLength:1000}),
+      input('repayment_plan','آلية السداد','Proposed Repayment Schedule','textarea',{required:true,maxLength:1000}),
+    ],
+    reviewNotesAr:'النموذج منقول من ملف الشركة المقدم. توقيع الطلب لا يصرف سلفة ولا ينشئ قيداً مالياً؛ الصرف والسداد لهما إجراءات منفصلة في النظام.',
+    reviewNotesEn:'Transcribed from the company file supplied by the owner. Signing the request neither disburses an advance nor posts a financial entry; disbursement and repayment have separate workflows.',
+    content:[
+      section('بيانات الموظف','Employee Information',[
+        '| اسم الموظف | {{input.employee_name}} | Employee Name |',
+        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | Employee ID |',
+        '| المسمى الوظيفي | {{input.job_title}} | Job Title |',
+        '| القسم او الإدارة | {{input.department}} | Department |',
+        '| تاريخ طلب السلفة | {{input.request_date}} | Receipt Date |',
+      ]),
+      section('تفاصيل السلفة','Advance Details',[
+        '| مبلغ السلفة رقماً وكتابةً | {{input.amount_text}} | Requested Advance Amount |',
+        '| السبب | {{input.reason}} | Reason |',
+        '| آلية السداد | {{input.repayment_plan}} | Proposed Repayment Schedule |',
+      ]),
+      '## الإقرار والتعهد',
+      'أقر أنا الموظف المذكور أعلاه بكامل أهليتي المعتبرة شرعاً وقانوناً، باستلامي مبلغ السلفة المشار إليه حال الموافقة عليه، و الالتزام بالسداد كامل او أجزاء من السلفة في المواعيد المحتسبة عبر الاقتطاع الشهري المباشر من راتبي الإجمالي وفق سياسة الشركة المتبعة في حال انتهاء أو إنهاء خدمتي لأي سبب من الأسباب قبل استيفاء كامل مبلغ السلفة، فإنني لا اعترض عن خصم واقتطاع باقي رصيد السلفة أي مبالغ أو مستحقات مالية قائمة لي لدى الشركة (بما فيها: راتب الخدمة الأخير، بدل الإجازات، مكافأة نهاية الخدمة، أو أي مكافآت وتعويضات أخرى، عمولات)\nفي حال عدم كفاية المستحقات لتغطية المتبقي من السلفة، ألتزم بدفع الفارق فوراً وبدون أي تأخير، وللشركة الحق في اتخاذ الإجراءات النظامية والقانونية المكفولة لإلزامي بالسداد.',
+      'I, the undersigned, being of full legal capacity, hereby acknowledge that upon approval, I shall receive the designated loan amount and commit to fully or partially repaying it on the scheduled due dates via direct monthly deductions from my total salary, in accordance with the established company policy. In the event of the termination or expiration of my service for any reason whatsoever prior to the full settlement of the loan, I irrevocably consent to the deduction and set-off of the remaining loan balance from any funds or financial entitlements due to me from the Company (including, but not limited to, the final salary, leave encashment, end-of-service gratuity, commissions, or any other bonuses and compensations). Should my financial entitlements be insufficient to cover the outstanding balance, I undertake to pay the remaining difference immediately and without delay, and the Company reserves the right to pursue all guaranteed legal and regulatory measures to enforce full payment.',
+      blankSignatureRows(['توقيع الموظف / Employee Signature','الإدارة المالية / Financial Administration','الإدارة العليا / CEO']),
+    ].join('\n\n'),
+  },
 ];
 
 export const companyTemplateDefinitions=Object.freeze(definitions.map(definition=>{

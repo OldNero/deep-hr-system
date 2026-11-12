@@ -6,8 +6,8 @@ import {companyTemplateDefinitions,installCompanyTemplates,syncCompanyTemplates}
 
 const blank=()=>({commencement_type:'new',employee_name:'موظف جديد',identity_number:'1234567890',commencement_date:'2026-11-11'});
 
-test('the installation holds one company form: مباشرة موظف جديد',()=>{
-  assert.equal(companyTemplateDefinitions.length,1);
+test('the commencement form is installed with its corporate identity',()=>{
+  assert.equal(companyTemplateDefinitions.length,2);
   const [template]=companyTemplateDefinitions;
   assert.equal(template.builtinKey,'abu_mahal.work_commencement');
   assert.equal(template.nameAr,'مباشرة موظف جديد');
@@ -66,15 +66,15 @@ test('the form prints the corporate header and footer, and nothing of the applic
   assert.ok(!footer.includes('FICTIONAL-REF'));
 });
 
-test('installation keeps exactly one form and is idempotent',()=>{
+test('installation keeps both forms and is idempotent',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    assert.equal(listRecords(db,'templates').length,1,'no starter drafts are seeded');
+    assert.equal(listRecords(db,'templates').length,2,'no starter drafts are seeded');
     const result=installCompanyTemplates(db,{createRecord,listRecords});
-    assert.equal(result.created.length,0);assert.equal(result.skipped.length,1);
+    assert.equal(result.created.length,0);assert.equal(result.skipped.length,2);
     initBusiness(db);
-    assert.equal(listRecords(db,'templates').length,1);
+    assert.equal(listRecords(db,'templates').length,2);
   }finally{db.close();}
 });
 
@@ -82,15 +82,15 @@ test('a stale draft of the form is refreshed while an approved one is left alone
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    const record=listRecords(db,'templates')[0];
+    const record=listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement');
     updateRecord(db,'templates',record.id,{version:record.version,definitionHash:'0'.repeat(64),content:'Earlier wording'},{internal:true});
     assert.equal(syncCompanyTemplates(db,{updateRecord,listRecords}).updated.length,1);
-    assert.ok(listRecords(db,'templates')[0].content.includes('بيانات مباشرة العمل'));
+    assert.ok(listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement').content.includes('بيانات مباشرة العمل'));
 
-    const approved=listRecords(db,'templates')[0];
+    const approved=listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement');
     updateRecord(db,'templates',approved.id,{version:approved.version,definitionHash:'1'.repeat(64),status:'approved'},{internal:true});
     assert.equal(syncCompanyTemplates(db,{updateRecord,listRecords}).updated.length,0);
-    assert.equal(listRecords(db,'templates')[0].status,'approved');
+    assert.equal(listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement').status,'approved');
   }finally{db.close();}
 });
 
@@ -98,7 +98,7 @@ test('a blank new-hire form previews without any employee record',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    const form=listRecords(db,'templates')[0];
+    const form=listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement');
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
     const preview=previewTemplate(db,form,null,null,{inputs:{...blank(),job_title:'عامل',employee_number:'EMP-9',phone:'0500000000'}},user);
     assert.deepEqual(preview.missing,[],'a new hire needs no existing employee');
@@ -114,7 +114,7 @@ test('the required identity fields cannot be skipped',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    const form=listRecords(db,'templates')[0];
+    const form=listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement');
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
     const preview=previewTemplate(db,form,null,null,{inputs:{commencement_type:'new',employee_name:'بلا هوية',commencement_date:'2026-11-11'}},user);
     assert.ok(preview.missing.includes('input.identity_number'));

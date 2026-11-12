@@ -312,3 +312,15 @@ The commencement form no longer requires an existing employee before it can be u
 The form is now fully input-driven: it no longer reads any `employee.*` autofill variable, so `previewTemplate` and `variables()` learned to work with no employee at all. A test covers the blank preview, the refusal of a missing identity number, and the two modes end to end. Suite: 156/156.
 
 Two dialog defects were fixed after the owner reported that the form could not be applied. The **Issue button still required a selected employee** — left over from when every form was tied to a person — so a blank new-hire form could never be issued; it now enables as soon as the preview has no missing values. The **"related event type" selector** was also rendered on every form although this form references no event data, which made it look like a required step; it now appears only for a template whose content actually uses an event variable.
+
+### Advance request form, fill-and-print, and editor support — 13 November 2026
+
+The owner supplied `نموذج سلفة شركة ابو مهل.docx` and asked for it verbatim, fillable and printable like a Word document.
+
+`abu_mahal.advance_request` was added as a second company form, transcribed exactly: the eight employee and advance rows (employee, identity/employee number, job title, department, receipt date, amount in figures and words, reason, repayment schedule), then the Arabic and English undertaking paragraphs word for word, then the three signature blocks. It carries the same corporate header and footer, is bilingual row by row, is input-driven, and is approved for use.
+
+Filling and printing: the A4 preview in the fill dialog now has a **Print** button that sends the rendered form to the browser's print dialog, so a form can be typed, checked and printed without issuing anything. Choosing an employee prefills the advance form too — the picker now appears for any form that has no new-hire/return choice, and it fills the department name and receipt date as well.
+
+Template builder: a **Row** button inserts an empty table row at the cursor, and the A4 preview area has its own **Print** button, so these table-based forms can be adjusted and proof-printed without leaving the editor.
+
+The installation now holds two forms. Suite: 156/156.

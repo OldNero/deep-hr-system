@@ -153,7 +153,7 @@ explicit match rule, idempotent re-upload, and a rollback. All four are present 
 | 8.5 | Reports scoped by branch/module/permission | **Verified** | `employees.csv` returned 200 for the administrator. |
 | 8.6 | Certified digital signature / DOCX export | **Gap** | Not implemented, and not claimed. |
 | 8.8 | A form can be issued for a real imported record | **Verified** | The commencement form has two modes: a new hire is typed onto a blank form and creates the employee on issue (duplicate identity is refused), while a return from vacation is picked from the existing register and prefilled. Issuance requires approved wording and all required fields. See *Finding 5*. |
-| 8.7 | Company forms are the owner's own documents | **Verified** | The installation now carries a single form, مباشرة موظف جديد / New Employee Commencement, transcribed from the supplied PDF with bilingual rows (English label, value, Arabic label) and the corporate header and footer. The other transcriptions and the 22 generic drafts were removed at the owner's request on 11 November. Exact Word layout is approximated. See *Finding 4*. |
+| 8.7 | Company forms are the owner's own documents | **Verified** | The installation carries مباشرة موظف جديد / New Employee Commencement and نموذج طلب سلفة / Requested Advance, both transcribed from the supplied Word/PDF files with bilingual rows (English label, value, Arabic label) and the corporate header and footer. The other transcriptions and the 22 generic drafts were removed at the owner's request on 11 November. Exact Word layout is approximated. See *Finding 4*. |
 
 ## 9. Saudi compliance and data protection
 
