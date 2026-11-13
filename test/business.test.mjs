@@ -379,3 +379,34 @@ test('manual attendance needs a schedule and rejects invalid calculation inputs 
     assert.equal(getRecord(db,'attendance',saved.id).version,saved.version);
   }finally{db.close();}
 });
+
+test('reviewing several payroll lines at once keeps one policy and one evidence trail',async()=>{
+  const {db,employee,call}=fixture();
+  const second=await call('/api/employees',{number:'0000124',nameEn:'Second Person',joinDate:'2021-03-01',basicSalaryHalala:300000,allowancesHalala:0});
+  const policy=await call('/api/policies',{nameEn:'Bulk reviewed convention',effectiveDate:'2026-01-01'});
+  let payroll=await call('/api/payroll',{period:'2026-11'});
+  payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+  assert.equal(payroll.lines.length,2);
+  assert.equal(payroll.lines.every(l=>l.calculationStatus==='review_required'),true);
+  payroll=await call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,policyId:policy.id,ruleReference:'Article 87 review',evidenceReference:'NOV-2026-TIMESHEET',reason:'Reviewed November basis',lines:[
+    {employeeId:employee.id,earningsDueHalala:500000,additionsHalala:25000,unpaidTimeHalala:0,sickPayAdjustmentHalala:0,employerCostHalala:60000},
+    {employeeId:second.id,earningsDueHalala:300000}
+  ]});
+  assert.equal(payroll.lines.every(l=>l.calculationStatus==='complete'),true);
+  const first=payroll.lines.find(l=>l.employeeId===employee.id);
+  assert.equal(first.wagesDueHalala,525000);assert.equal(first.employerCostHalala,60000);assert.equal(first.reviewedInput.policyVersion,policy.version);
+  const other=payroll.lines.find(l=>l.employeeId===second.id);
+  assert.equal(other.wagesDueHalala,300000);assert.equal(other.employerCostHalala,0);
+  assert.equal(payroll.totals.grossHalala,825000);
+  await assert.rejects(call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,policyId:policy.id,ruleReference:'x',evidenceReference:'y',reason:'z',lines:[{employeeId:employee.id},{employeeId:employee.id}]}),e=>e.status===400);
+  await assert.rejects(call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,policyId:policy.id,ruleReference:'x',evidenceReference:'y',reason:'z',lines:[{employeeId:'missing'}]}),e=>e.status===404);
+  await assert.rejects(call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,lines:[{employeeId:employee.id}]}),e=>e.status===400);
+  const validated=await call(`/api/payroll/${payroll.id}/validate`);
+  assert.equal(validated.status,'validated');
+  await assert.rejects(call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true,reason:'Reconciled against the November timesheet'}),e=>e.code==='RULE_REVIEW_REQUIRED');
+  const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;
+  process.env.HR_FINANCIAL_RULES_REVIEWED='true';
+  try{const approved=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true,reason:'Reconciled against the November timesheet'});assert.equal(approved.status,'approved');assert.equal(approved.approvedBy,'test-admin');}
+  finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+  db.close();
+});
