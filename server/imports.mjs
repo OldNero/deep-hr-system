@@ -11,8 +11,8 @@ export function parseCsv(text){const rows=[];let row=[],cell='',quoted=false;for
 const headerMap={number:['employee number','employee code','number','employee id','رقم الموظف','الرقم الوظيفي'],nameAr:['arabic name','name ar','namear','الاسم العربي','اسم الموظف','الاسم'],nameEn:['english name','name en','nameen','الاسم الانجليزي','الاسم الإنجليزي'],iqamaNumber:['iqama','iqama number','identity number','الهوية','رقم الإقامة','رقم الاقامة'],phone:['phone','mobile','الهاتف','الجوال'],email:['email','البريد الإلكتروني'],joinDate:['joining date','join date','joindate','تاريخ الالتحاق','تاريخ المباشرة'],branchId:['branch','branch id','الفرع'],basicSalary:['basic salary','الراتب الأساسي','الراتب الاساسي'],nationality:['nationality','الجنسية']};
 const digits=s=>String(s??'').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
 const standardDates=new Set(['joinDate','endDate','dateOfBirth','iqamaExpiry','passportExpiry','workPermitExpiry','healthCertificateExpiry','effectiveDate']);
-const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','branchId','nationality','basicSalary','allowances','jobTitle','jobTitleId','departmentId','status','address','iban',...standardDates]);
-Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات']});
+const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','branchId','nationality','basicSalary','totalSalary','allowances','jobTitle','jobTitleId','departmentId','status','address','iban',...standardDates]);
+Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات'],totalSalary:['total salary','gross salary','الراتب الإجمالي','الراتب الاجمالي','اجمالي الراتب']});
 // Literal company headers; percentage-labelled salary columns are custom references,
 // never aliases for operational salary components.
 headerMap.iqamaNumber.push('رقم الهوية','رقم الهوية الوطنية','national id','national id number','national identity number');
@@ -162,6 +162,10 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
         }
         if(['number','phone','iqamaNumber'].includes(field)&&!blank(raw))value=identifier(raw,field,warnings);
         if(standardDates.has(field)&&value){const parsed=dateValue(raw,field,body,context);value=parsed.value;(data.originalDates??={})[field]=parsed.original;if(field==='joinDate')data.originalJoinDate=parsed.original;}
+        if(field==='totalSalary'){
+          if(blank(raw)){if(body.eraseBlanks)data.totalSalaryHalala=0;continue;}
+          value=moneyToHalalas(digits(value));if(value<0)throw new Error('Total salary must be nonnegative');data.totalSalaryHalala=value;continue;
+        }
         if(['basicSalary','allowances'].includes(field)){
           if(blank(raw)){if(body.eraseBlanks)data[field==='basicSalary'?'basicSalaryHalala':'allowancesHalala']=0;continue;}
           value=moneyToHalalas(digits(value));if(value<0)throw new Error('Salary components must be nonnegative');data[field==='basicSalary'?'basicSalaryHalala':'allowancesHalala']=value;continue;

@@ -111,7 +111,15 @@ function history(db,record,old){const now=stamp(),effective=record.effectiveDate
 // The salary columns are fixed shares of the total: basic 65%, housing 25%,
 // transport the remainder. Payroll keeps reading basic + allowances.
 function splitEmployeeSalary(collection,data){
-  if(collection!=='employees'||!data||data.totalSalaryHalala===undefined||data.totalSalaryHalala===null||data.totalSalaryHalala==='')return data;
+  if(collection!=='employees'||!data)return data;
+  const hasTotal=data.totalSalaryHalala!==undefined&&data.totalSalaryHalala!==null&&data.totalSalaryHalala!=='';
+  if(!hasTotal){
+    // An import supplies basic and allowances instead of a total; the total is
+    // their sum so the register shows a salary.
+    const basic=Number(data.basicSalaryHalala||0),allowances=Number(data.allowancesHalala||0);
+    if(basic||allowances)data.totalSalaryHalala=basic+allowances;
+    return data;
+  }
   const total=Math.round(Number(data.totalSalaryHalala));
   if(!Number.isFinite(total)||total<0)return data;
   const basic=Math.round(total*0.65),housing=Math.round(total*0.25),transport=total-basic-housing;
