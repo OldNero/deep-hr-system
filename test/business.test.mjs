@@ -188,9 +188,51 @@ test('dashboard denominator includes assigned staff who have no attendance recor
   const stats=computeStats(db,data,new Date('2026-11-07T18:00:00+03:00'));assert.equal(stats.scheduledToday,1);assert.equal(stats.presentToday,0);assert.equal(stats.attendanceRate,0);assert.equal(stats.absentToday,1);db.close();
 });
 
-test('legal deployment flag cannot finalize incomplete payroll calculations',async()=>{
+test('payroll refuses to finalise a line that has no salary to compute from',async()=>{
   const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;process.env.HR_FINANCIAL_RULES_REVIEWED='true';
-  try{const {db,call}=fixture();await assert.rejects(call('/api/payroll',{period:'2026-10',lines:[{calculationStatus:'complete',netHalala:1}]}),e=>e.status===409);const payroll=await call('/api/payroll',{period:'2026-11'});await call(`/api/payroll/${payroll.id}/validate`);await assert.rejects(call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true}),e=>e.status===409&&e.code==='PAYROLL_CALCULATION_INCOMPLETE');db.close();}finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+  try{
+    const {db,call}=fixture();
+    await assert.rejects(call('/api/payroll',{period:'2026-10',lines:[{calculationStatus:'complete',netHalala:1}]}),e=>e.status===409);
+    await call('/api/employees',{number:'0000124',nameEn:'Unpaid Person',joinDate:'2021-03-01'});
+    let payroll=await call('/api/payroll',{period:'2026-11'});
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    const blank=payroll.lines.find(line=>line.grossHalala===0);
+    assert.ok(blank,'a salary-less employee must still be listed');
+    assert.equal(blank.calculationStatus,'review_required');
+    assert.match(blank.explanation,/No salary is recorded/);
+    assert.equal(payroll.lines.filter(line=>line.grossHalala>0).every(line=>line.calculationStatus==='complete'),true);
+    await call(`/api/payroll/${payroll.id}/validate`);
+    await assert.rejects(call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true}),e=>e.status===409&&e.code==='PAYROLL_CALCULATION_INCOMPLETE');
+    db.close();
+  }finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+});
+
+test('an automatic payroll validates and approves without typing a single figure',async()=>{
+  const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;process.env.HR_FINANCIAL_RULES_REVIEWED='true';
+  const {db,employee,call}=fixture();
+  try{
+    const shift=await call('/api/shifts',{nameEn:'Weekday shift',startTime:'09:00',endTime:'17:00'});
+    await call('/api/shiftAssignments',{employeeId:employee.id,shiftId:shift.id,startDate:'2026-11-01',weekdays:[1,2,3,4,5]});
+    let deduction=await call('/api/deductions',{employeeId:employee.id,period:'2026-11',amountHalala:20000,category:'disciplinary',reason:'Recorded warning'});
+    deduction=await call(`/api/deductions/${deduction.id}/approve`,{reason:'Verified warning issued',legalBasis:'Article 88 internal penalty schedule'});
+    assert.equal(deduction.status,'approved');
+    let payroll=await call('/api/payroll',{period:'2026-11'});
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    const line=payroll.lines[0];
+    assert.equal(line.calculationStatus,'complete');
+    assert.equal(line.autoCalculated,true);
+    assert.ok(line.basis.attendance.scheduledDays>=20);
+    assert.ok(line.unpaidTimeHalala>0);
+    assert.equal(line.deductionHalala,20000);
+    assert.equal(payroll.totals.netHalala,line.netHalala);
+    assert.deepEqual(payroll.warnings,[]);
+    const validated=await call(`/api/payroll/${payroll.id}/validate`);
+    assert.equal(validated.status,'validated');
+    const approved=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true});
+    assert.equal(approved.status,'approved');
+    assert.equal(approved.lines[0].reviewedInput,undefined);
+    db.close();
+  }finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
 });
 
 test('advance schedules are advisory and partial direct repayment reversals reconcile once',async()=>{
@@ -322,37 +364,54 @@ test('deductions reject invalid payroll months on creation and correction',async
   }finally{db.close();}
 });
 
-test('attendance and approved leave changes invalidate a previously reviewed payroll basis',async()=>{
+test('absence, attendance corrections and approved leave move the automatic wages due',async()=>{
   const {db,employee,call}=fixture();
   try{
-    const policy=await call('/api/policies',{nameEn:'Reviewed inputs',effectiveDate:'2026-01-01'});
+    const shift=await call('/api/shifts',{nameEn:'Sunday shift',startTime:'08:00',endTime:'16:00'});
+    await call('/api/shiftAssignments',{employeeId:employee.id,shiftId:shift.id,startDate:'2026-11-01',weekdays:[0]});
+    const sundays=['2026-11-01','2026-11-08','2026-11-15','2026-11-22','2026-11-29'];
     let payroll=await call('/api/payroll',{period:'2026-11'});
-    const review=async()=>{payroll=await call(`/api/payroll/${payroll.id}/review-line`,{version:payroll.version,employeeId:employee.id,earningsDueHalala:500000,policyId:policy.id,ruleReference:'Reviewed earnings basis',evidenceReference:'EVIDENCE-001',reason:'Verified source records'});assert.equal(payroll.lines[0].calculationStatus,'complete');};
-    const recalculate=async()=>{payroll=await call(`/api/payroll/${payroll.id}/calculate`);assert.equal(payroll.lines[0].calculationStatus,'review_required');};
-    await review();
-    const attendance=await call('/api/attendance',{employeeId:employee.id,workDate:'2026-11-07',scheduledStart:'08:00',scheduledEnd:'16:00',checkIn:'08:00',checkOut:'16:00'});
-    await recalculate();await review();
-    await call(`/api/attendance/${attendance.id}`,{version:attendance.version,checkIn:'09:00',reason:'Verified corrected punch'},'PUT');
-    await recalculate();await review();
-    const leave=await call('/api/leave',{employeeId:employee.id,type:'other',startDate:'2026-11-11',endDate:'2026-11-11'});await call(`/api/leave/${leave.id}/approve`);
-    await recalculate();await review();
-    await call(`/api/leave/${leave.id}/cancel`,{reason:'Verified leave correction'});
-    await recalculate();
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    const line=()=>payroll.lines.find(item=>item.employeeId===employee.id);
+    assert.equal(line().calculationStatus,'complete');
+    assert.equal(line().basis.attendance.scheduledDays,sundays.length);
+    assert.equal(line().basis.attendance.absentDays,sundays.length);
+    const daily=line().basis.dailyRateHalala;
+    assert.equal(line().unpaidTimeHalala,daily*sundays.length);
+    assert.equal(line().wagesDueHalala,500000-daily*sundays.length);
+    const attendance=await call('/api/attendance',{employeeId:employee.id,workDate:sundays[0],shiftId:shift.id,checkIn:'08:00',checkOut:'16:00'});
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    assert.equal(line().basis.attendance.absentDays,sundays.length-1);
+    assert.equal(line().unpaidTimeHalala,daily*(sundays.length-1));
+    await call(`/api/attendance/${attendance.id}`,{version:attendance.version,checkIn:'09:30',reason:'Verified late arrival'},'PUT');
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    assert.ok(line().basis.attendance.lateMinutes>=90);
+    assert.ok(line().unpaidTimeHalala>daily*(sundays.length-1));
+    const leave=await call('/api/leave',{employeeId:employee.id,type:'annual',startDate:sundays[1],endDate:sundays[1]});
+    await call(`/api/leave/${leave.id}/approve`);
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    assert.equal(line().basis.attendance.absentDays,sundays.length-2);
+    assert.equal(line().basis.attendance.paidLeaveDays,1);
+    assert.equal(line().calculationStatus,'complete');
   }finally{db.close();}
 });
 
-test('changing an approved payroll month cannot reuse the prior month review to lock',async()=>{
+test('changing an approved payroll month recomputes the new period instead of reusing the review',async()=>{
   const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;process.env.HR_FINANCIAL_RULES_REVIEWED='true';
   const {db,employee,call}=fixture();
   try{
     const policy=await call('/api/policies',{nameEn:'Period-specific review',effectiveDate:'2026-01-01'});
     let payroll=await call('/api/payroll',{period:'2026-11'});
     payroll=await call(`/api/payroll/${payroll.id}/review-line`,{version:payroll.version,employeeId:employee.id,earningsDueHalala:400000,policyId:policy.id,ruleReference:'Reviewed November earnings',evidenceReference:'NOV-EVIDENCE',reason:'November records checked'});
+    assert.equal(payroll.lines[0].reviewedInput.evidenceReference,'NOV-EVIDENCE');
     await call(`/api/payroll/${payroll.id}/validate`);payroll=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true});
     payroll=await call(`/api/payroll/${payroll.id}`,{version:payroll.version,period:'2026-12'},'PUT');
-    await assert.rejects(call(`/api/payroll/${payroll.id}/lock`),e=>e.status===409&&e.code==='PAYROLL_CALCULATION_INCOMPLETE');
     assert.equal(db.prepare("SELECT count(*) n FROM finance_ledger WHERE kind='payroll_prepared'").get().n,0);
-    payroll=await call(`/api/payroll/${payroll.id}/calculate`);assert.equal(payroll.lines[0].calculationStatus,'review_required');
+    payroll=await call(`/api/payroll/${payroll.id}/calculate`);
+    assert.equal(payroll.lines[0].reviewedInput,undefined);
+    assert.equal(payroll.lines[0].autoCalculated,true);
+    assert.equal(payroll.lines[0].basis.periodDays,31);
+    assert.equal(payroll.lines[0].wagesDueHalala,500000);
   }finally{db.close();if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
 });
 
@@ -387,7 +446,8 @@ test('reviewing several payroll lines at once keeps one policy and one evidence 
   let payroll=await call('/api/payroll',{period:'2026-11'});
   payroll=await call(`/api/payroll/${payroll.id}/calculate`);
   assert.equal(payroll.lines.length,2);
-  assert.equal(payroll.lines.every(l=>l.calculationStatus==='review_required'),true);
+  assert.equal(payroll.lines.every(l=>l.calculationStatus==='complete'&&l.autoCalculated===true),true);
+  assert.equal(payroll.lines.find(l=>l.employeeId===employee.id).wagesDueHalala,500000);
   payroll=await call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,policyId:policy.id,ruleReference:'Article 87 review',evidenceReference:'NOV-2026-TIMESHEET',reason:'Reviewed November basis',lines:[
     {employeeId:employee.id,earningsDueHalala:500000,additionsHalala:25000,unpaidTimeHalala:0,sickPayAdjustmentHalala:0,employerCostHalala:60000},
     {employeeId:second.id,earningsDueHalala:300000}

@@ -201,10 +201,137 @@ function reviewedLine(db,line,input){
   return {...line,reviewedInput:input,earningsDueHalala:input.earningsDueHalala,additionsHalala:input.additionsHalala,unpaidTimeHalala:input.unpaidTimeHalala,sickPayAdjustmentHalala:input.sickPayAdjustmentHalala,employerCostHalala:input.employerCostHalala,wagesDueHalala,grossHalala:wagesDueHalala,netHalala:wagesDueHalala-line.deductionHalala,validation:validateEmployeeDeductions(db,line.employeeId,input.period,null,wagesDueHalala),calculationStatus:'complete',explanation:'Reviewer-supplied regular earnings + approved additions − reviewed unpaid time − reviewed sick-pay adjustment = wages due; authorized deductions are subtracted once. Employer cost is separate. No daily wage divisor is inferred.'};
 }
 function payrollTotals(lines){return lines.reduce((t,l)=>({grossHalala:moneySum([t.grossHalala,l.grossHalala]),deductionHalala:moneySum([t.deductionHalala,l.deductionHalala]),netHalala:moneySum([t.netHalala,l.netHalala]),employerCostHalala:moneySum([t.employerCostHalala,l.employerCostHalala||0])}),{grossHalala:0,deductionHalala:0,netHalala:0,employerCostHalala:0});}
+// --- Automatic payroll basis --------------------------------------------------
+// Every line is derived from recorded facts (salary, shifts, attendance, leave,
+// advances, GOSI) so the owner only reviews and applies. The rule set lives in
+// settings.payrollRules and is echoed into each line's basis for audit.
+const PAYROLL_RULES_KEY='payrollRules';
+const defaultPayrollRules=Object.freeze({dayBasis:30,hoursPerDay:8,gosi:true,gosiEmployeeRate:9.75,gosiEmployerRate:11.75,hazardRate:2,overtime:true,overtimeMultiplier:1.5,sickThreeQuarterRate:0.75});
+export function payrollRules(db){
+  const stored=getSetting(db,PAYROLL_RULES_KEY,{})||{},next={...defaultPayrollRules};
+  for(const [key,value] of Object.entries(stored)){
+    if(value===undefined||value===null||value==='')continue;
+    if(key==='gosi'||key==='overtime')next[key]=value!==false&&value!=='false';
+    else if(Number.isFinite(Number(value)))next[key]=Number(value);
+  }
+  return next;
+}
+const halalasToText=value=>((Number(value)||0)/100).toFixed(2);
+function periodBounds(period){
+  const [year,month]=String(period).split('-').map(Number),days=new Date(Date.UTC(year,month,0)).getUTCDate();
+  return {start:String(period)+'-01',end:String(period)+'-'+String(days).padStart(2,'0'),days};
+}
+function dayCount(from,to){return Math.round((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000)+1;}
+function payrollAttendance(db,employee,period){
+  const {start,end}=periodBounds(period);
+  const assignments=listRecords(db,'shiftAssignments').filter(a=>a.employeeId===employee.id);
+  const attendance=listRecords(db,'attendance').filter(a=>a.employeeId===employee.id&&String(a.workDate||'').startsWith(period));
+  const leaves=listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&['approved','completed'].includes(l.status)&&l.startDate<=end&&l.endDate>=start);
+  const scheduled=[];
+  for(const assignment of assignments)for(let day=start;day<=end;day=addDays(day,1))if(assignmentActive(assignment,day)&&!scheduled.includes(day))scheduled.push(day);
+  scheduled.sort();
+  const summary={scheduledDays:scheduled.length,absentDays:0,unpaidLeaveDays:0,sickDays:0,paidLeaveDays:0,lateMinutes:0,overtimeMinutes:0,presentDays:0,days:[]};
+  for(const day of scheduled){
+    const leave=leaves.find(l=>l.startDate<=day&&l.endDate>=day),record=attendance.find(a=>a.workDate===day);
+    if(leave){
+      const type=String(leave.type||'');
+      if(/sick/.test(type))summary.sickDays+=1;
+      else if(/unpaid|without/.test(type))summary.unpaidLeaveDays+=1;
+      else summary.paidLeaveDays+=1;
+      summary.days.push({date:day,state:'leave',type,leaveId:leave.id});continue;
+    }
+    if(!record){summary.absentDays+=1;summary.days.push({date:day,state:'absent',reason:'no attendance record'});continue;}
+    const status=String(record.status||'');
+    if(status==='excused'||record.medicalReportAccepted){summary.paidLeaveDays+=1;summary.days.push({date:day,state:'excused'});continue;}
+    if(status==='on_leave'){summary.paidLeaveDays+=1;summary.days.push({date:day,state:'leave'});continue;}
+    if(status==='absent'||status==='unpaid'){summary.absentDays+=1;summary.days.push({date:day,state:'absent',attendanceId:record.id,status});continue;}
+    const late=Math.max(0,Number(record.policyLateMinutes??record.lateMinutes??0)||0);
+    summary.presentDays+=1;summary.lateMinutes+=late;
+    if(Number.isFinite(record.workedMinutes)&&Number.isFinite(record.scheduledMinutes))summary.overtimeMinutes+=Math.max(0,record.workedMinutes-record.scheduledMinutes);
+    summary.days.push({date:day,state:'worked',lateMinutes:late,attendanceId:record.id});
+  }
+  return summary;
+}
+function sickDaysBefore(db,employee,period){
+  const year=String(period).slice(0,4);
+  return listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&/sick/.test(String(l.type||''))&&['approved','completed'].includes(l.status)&&l.startDate>=''&&l.startDate<period+'-01'&&l.endDate>=year+'-01-01').reduce((days,l)=>days+Math.max(0,Number(l.days)||0),0);
+}
+function autoPayrollLine(db,employee,period,salary,withheld,rules){
+  const bounds=periodBounds(period),attendance=payrollAttendance(db,employee,period);
+  const parts=wageFor(db,employee,period),totalHalala=Math.max(0,Number(salary?.totalSalaryHalala??employee.totalSalaryHalala??0)||0);
+  const partGross=parts.basicSalaryHalala+parts.allowancesHalala,grossHalala=partGross>0?partGross:totalHalala;
+  const from=employee.joinDate&&employee.joinDate>bounds.start?employee.joinDate:bounds.start;
+  const to=employee.endDate&&employee.endDate<bounds.end?employee.endDate:bounds.end;
+  const employedDays=to>=from?Math.min(bounds.days,dayCount(from,to)):0;
+  const dailyRate=Math.floor(grossHalala/bounds.days);
+  const earningsHalala=Math.round(grossHalala*employedDays/bounds.days);
+  const perMinute=dailyRate/(rules.hoursPerDay*60);
+  const absenceHalala=dailyRate*attendance.absentDays;
+  const unpaidLeaveHalala=dailyRate*attendance.unpaidLeaveDays;
+  const latenessHalala=Math.round(perMinute*attendance.lateMinutes);
+  const bands=sickPayBands(sickDaysBefore(db,employee,period),attendance.sickDays);
+  const sickHalala=Math.round(dailyRate*(1-rules.sickThreeQuarterRate))*bands.threeQuarterDays+dailyRate*(bands.unpaidDays+bands.excessDays);
+  const overtimeHalala=rules.overtime?Math.round(perMinute*attendance.overtimeMinutes*rules.overtimeMultiplier):0;
+  const unpaidTimeHalala=absenceHalala+unpaidLeaveHalala+latenessHalala;
+  const wagesDueHalala=Math.max(0,earningsHalala+overtimeHalala-unpaidTimeHalala-sickHalala);
+  const saudi=/السعودية|saudi/i.test(String(employee.nationality||''));
+  const housingHalala=Math.max(0,Number(salary?.housingAllowanceHalala??employee.housingAllowanceHalala??0)||0);
+  const gosiBaseHalala=parts.basicSalaryHalala>0?parts.basicSalaryHalala+Math.min(housingHalala||parts.allowancesHalala,parts.allowancesHalala):grossHalala;
+  const gosiEmployeeHalala=rules.gosi&&saudi?Math.round(gosiBaseHalala*rules.gosiEmployeeRate/100):0;
+  const gosiEmployerHalala=rules.gosi?(saudi?Math.round(gosiBaseHalala*rules.gosiEmployerRate/100):0)+Math.round(gosiBaseHalala*rules.hazardRate/100):0;
+  const repaid=new Set(withheld.map(d=>d.advanceId).filter(Boolean));
+  const advances=listRecords(db,'advances').filter(a=>a.employeeId===employee.id&&['disbursed','partially_repaid'].includes(a.status)&&(a.outstandingHalala||0)>0&&!repaid.has(a.id));
+  const existingLoan=moneySum(withheld.filter(d=>d.category==='employer_loan').map(d=>d.amountHalala));
+  const loanRoom=Math.max(0,Math.floor(wagesDueHalala/10)-existingLoan);
+  const advanceHalala=Math.min(loanRoom,advances.reduce((sum,a)=>{const due=Number(a.installmentHalala||0)>0?Number(a.installmentHalala):Math.floor(wagesDueHalala/10);return sum+Math.min(a.outstandingHalala||0,due);},0));
+  const authorisedHalala=moneySum(withheld.map(d=>d.amountHalala));
+  const statutoryHalala=gosiEmployeeHalala;
+  const deductionHalala=authorisedHalala+statutoryHalala+advanceHalala;
+  const netHalala=wagesDueHalala-deductionHalala;
+  const categorySum=category=>moneySum(withheld.filter(d=>d.category===category).map(d=>d.amountHalala));
+  const limits=validateDeductions({wagesHalalas:wagesDueHalala,loanHalalas:categorySum('employer_loan')+advanceHalala,damageHalalas:categorySum('damage'),otherHalalas:moneySum(withheld.filter(d=>!['employer_loan','damage'].includes(d.category)).map(d=>d.amountHalala)),statutoryHalalas:statutoryHalala,verified:ruleVerification()});
+  const validation={...limits,wage:{basicSalaryHalala:parts.basicSalaryHalala,allowancesHalala:parts.allowancesHalala,grossHalala},wagesDueHalala,provisionalBasis:false};
+  if(netHalala<0){validation.allowed=false;validation.errors=[...validation.errors,'Deductions exceed the wages due in this period'];}
+  const sources=[
+    ...withheld.map(d=>({id:d.id,category:d.category,amountHalala:d.amountHalala,status:d.status,postingReference:d.postingReference,source:'deduction record'})),
+    ...(statutoryHalala>0?[{id:null,category:'gosi',amountHalala:statutoryHalala,status:'derived',source:'GOSI employee share'}]:[]),
+    ...(advanceHalala>0?[{id:null,category:'employer_loan',amountHalala:advanceHalala,status:'derived',source:'advance instalment'}]:[])
+  ];
+  const figures=[];
+  if(attendance.absentDays)figures.push('absence '+attendance.absentDays+'d');
+  if(attendance.unpaidLeaveDays)figures.push('unpaid leave '+attendance.unpaidLeaveDays+'d');
+  if(attendance.sickDays)figures.push('sick '+attendance.sickDays+'d');
+  if(attendance.lateMinutes)figures.push('late '+attendance.lateMinutes+'m');
+  if(attendance.overtimeMinutes)figures.push('overtime '+attendance.overtimeMinutes+'m');
+  if(statutoryHalala)figures.push('GOSI '+halalasToText(statutoryHalala));
+  if(advanceHalala)figures.push('advance '+halalasToText(advanceHalala));
+  const line={employeeId:employee.id,employeeNumber:employee.number,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,
+    basicSalaryHalala:parts.basicSalaryHalala,allowancesHalala:parts.allowancesHalala,grossHalala,
+    earningsDueHalala:earningsHalala,additionsHalala:overtimeHalala,unpaidTimeHalala,sickPayAdjustmentHalala:sickHalala,
+    wagesDueHalala,deductionHalala,netHalala,employerCostHalala:gosiEmployerHalala,
+    autoCalculated:true,calculationStatus:'complete',
+    explanation:figures.length?figures.join(' · '):'full month, no unpaid time',
+    basis:{periodDays:bounds.days,employedDays,salarySource:partGross>0?'components':'totalSalaryHalala',dailyRateHalala:dailyRate,perMinuteHalala:perMinute,
+      attendance:{scheduledDays:attendance.scheduledDays,presentDays:attendance.presentDays,absentDays:attendance.absentDays,unpaidLeaveDays:attendance.unpaidLeaveDays,sickDays:attendance.sickDays,paidLeaveDays:attendance.paidLeaveDays,lateMinutes:attendance.lateMinutes,overtimeMinutes:attendance.overtimeMinutes,days:attendance.days},
+      amounts:{earningsHalala,overtimeHalala,absenceHalala,unpaidLeaveHalala,latenessHalala,sickHalala,statutoryHalala,advanceHalala,authorisedHalala},
+      sickBands:bands,gosi:{applicable:rules.gosi,saudi,baseHalala:gosiBaseHalala,employeeHalala:gosiEmployeeHalala,employerHalala:gosiEmployerHalala},
+      rules:{...rules}},
+    sources,validation};
+  if(grossHalala<=0){line.calculationStatus='review_required';line.explanation='No salary is recorded for this employee in '+period+' — enter the reviewed earnings basis before finalising.';line.basis.blocker='salary-missing';}
+  return line;
+}
 function payrollCalculate(db,record){
   const employees=listRecords(db,'employees').filter(e=>(e.status==='active'||e.endDate?.startsWith(record.period))&&(!record.branchId||e.branchId===record.branchId)&&(!e.joinDate||e.joinDate<=`${record.period}-31`));
-  const lines=employees.map(employee=>{const salary=wageFor(db,employee,record.period),withheld=deductionRecords(db,employee.id,record.period),deductionHalala=moneySum(withheld.map(d=>d.amountHalala)),sourceFingerprint=wageFingerprint(db,employee,salary,withheld,record.period);let line={employeeId:employee.id,employeeNumber:employee.number,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,...salary,wagesDueHalala:salary.grossHalala,deductionHalala,netHalala:salary.grossHalala-deductionHalala,employerCostHalala:0,sources:withheld.map(d=>({id:d.id,category:d.category,amountHalala:d.amountHalala,status:d.status,postingReference:d.postingReference})),validation:validateEmployeeDeductions(db,employee.id,record.period),sourceFingerprint,calculationStatus:'review_required',explanation:'Salary components are reference inputs. A reviewed earnings basis, evidence and policy version are required; no partial-period divisor is guessed.'};const old=record.lines?.find(l=>l.employeeId===employee.id&&l.sourceFingerprint===sourceFingerprint&&l.calculationStatus==='complete'),policy=old?.reviewedInput?getRecord(db,'policies',old.reviewedInput.policyId):null;if(old&&policy?.version===old.reviewedInput.policyVersion)line=reviewedLine(db,line,old.reviewedInput);return line;});
-  return {...record,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'sa-review-2026-11-07',financialRulesVerified:ruleVerification(),warnings:lines.some(l=>l.calculationStatus!=='complete')?['Regular earnings, additions, unpaid-time and sick-pay adjustments require explicit review with a policy and evidence.']:[]};
+  const rules=payrollRules(db);
+  const lines=employees.map(employee=>{
+    const salary=wageFor(db,employee,record.period),withheld=deductionRecords(db,employee.id,record.period),sourceFingerprint=wageFingerprint(db,employee,salary,withheld,record.period),salaryRecord=salaryAsOf(db,employee,record.period+'-31')||employee;
+    let line=autoPayrollLine(db,employee,record.period,salaryRecord,withheld,rules);
+    line.sourceFingerprint=sourceFingerprint;
+    const old=record.lines?.find(l=>l.employeeId===employee.id&&l.sourceFingerprint===sourceFingerprint&&l.calculationStatus==='complete'&&l.reviewedInput),policy=old?.reviewedInput?getRecord(db,'policies',old.reviewedInput.policyId):null;
+    if(old&&policy?.version===old.reviewedInput.policyVersion)line=reviewedLine(db,line,old.reviewedInput);
+    return line;
+  });
+  return {...record,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'sa-review-2026-11-07',financialRulesVerified:ruleVerification(),warnings:lines.filter(l=>l.calculationStatus!=='complete').map(l=>(l.nameAr||l.employeeId)+': reviewed earnings are still required')};
 }
 function reviewPayrollLine(db,record,body,user,audit){
   requireReason(body);if(Number(body.version)!==record.version)fail('Payroll changed; refresh and retry',409);if(!['draft','validated'].includes(record.status))fail('Only an open payroll can accept reviewed inputs',409);required(body.employeeId,'Employee');required(body.earningsDueHalala,'Explicit reviewed earnings amount (zero must be entered)');required(body.policyId,'Effective policy');required(body.ruleReference,'Rule reference');required(body.evidenceReference,'Evidence reference');const policy=getRecord(db,'policies',body.policyId);if(!policy||policy.status==='archived'||policy.effectiveDate>`${record.period}-31`)fail('Choose an applicable effective policy',409);const calculated=payrollCalculate(db,record),index=calculated.lines.findIndex(l=>l.employeeId===body.employeeId);if(index<0)fail('Employee is not in this payroll period',404);const input={employeeId:body.employeeId,period:record.period,policyId:policy.id,policyVersion:policy.version,policySnapshot:policy,ruleReference:String(body.ruleReference),evidenceReference:String(body.evidenceReference),reason:String(body.reason),reviewedBy:user.id,reviewedAt:stamp()};for(const key of ['earningsDueHalala','additionsHalala','unpaidTimeHalala','sickPayAdjustmentHalala','employerCostHalala'])input[key]=exactMoney(body[key]??0,key);calculated.lines[index]=reviewedLine(db,calculated.lines[index],input);calculated.totals=payrollTotals(calculated.lines);calculated.status='draft';calculated.warnings=calculated.lines.some(l=>l.calculationStatus!=='complete')?['Some employee lines still require reviewed earnings inputs.']:[];return updateRecord(db,'payroll',record.id,calculated,{audit,internal:true});
@@ -304,7 +431,7 @@ function payrollAction(db,record,action,body,user,audit){
   if(action==='lock'){
     if(record.status!=='approved')fail('Approve payroll first',409);if(calculated.lines.some(l=>l.sources.some(s=>s.status!=='posted')))fail('Post each separately approved lawful deduction before locking this payroll',409);
     const lockSequence=(record.lockSequence||0)+1,snapshot={...calculated,status:'locked',lockSequence,lockedAt:stamp(),lockedBy:user.id};
-    for(const line of calculated.lines)ledger(db,{employeeId:line.employeeId,entity:'payroll',recordId:record.id,kind:'payroll_prepared',amountHalala:line.netHalala,reference:`payroll:${record.id}:${lockSequence}:${line.employeeId}:prepared`,data:{period:record.period,sourceFingerprint:line.sourceFingerprint,policyId:line.reviewedInput.policyId,policyVersion:line.reviewedInput.policyVersion,manualEvidenceOnly:true,notAWageTransfer:true}});
+    for(const line of calculated.lines)ledger(db,{employeeId:line.employeeId,entity:'payroll',recordId:record.id,kind:'payroll_prepared',amountHalala:line.netHalala,reference:`payroll:${record.id}:${lockSequence}:${line.employeeId}:prepared`,data:{period:record.period,sourceFingerprint:line.sourceFingerprint,policyId:line.reviewedInput?.policyId||null,policyVersion:line.reviewedInput?.policyVersion||null,manualEvidenceOnly:true,notAWageTransfer:true}});
     return updateRecord(db,'payroll',record.id,{...calculated,status:'locked',snapshot,lockSequence,lockedAt:snapshot.lockedAt,lockedBy:user.id},{audit,internal:true});
   }
   fail('Unsupported payroll action',404);

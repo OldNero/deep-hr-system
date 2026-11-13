@@ -126,8 +126,8 @@ export function attendanceSummary(input) {
   const status=results.some(s=>s.status==='invalid_sequence')?'invalid_sequence':results.some(s=>s.status==='missing_punch')?'missing_punch':results.every(s=>s.status==='absent')?'absent':results.some(s=>s.status==='absent')?'exception':sum('lateMinutes')?'late':'present';
   return {scheduledMinutes:sum('scheduledMinutes'),workedMinutes:sum('workedMinutes'),rawLateMinutes:sum('rawLateMinutes'),lateMinutes:sum('lateMinutes'),policyLateMinutes:sum('policyLateMinutes'),earlyDepartureMinutes:sum('earlyDepartureMinutes'),missingPunches:sum('missingPunches'),status,exception:['missing_punch','invalid_sequence','exception'].includes(status),segments:results,automaticDeductionHalalas:0};
 }
-export function validateDeductions({wagesHalalas,loanHalalas=0,damageHalalas=0,otherHalalas=0,damageDailyWageHalalas,verified=false}) {
-  const values=[wagesHalalas,loanHalalas,damageHalalas,otherHalalas]; const errors=[];
+export function validateDeductions({wagesHalalas,loanHalalas=0,damageHalalas=0,otherHalalas=0,statutoryHalalas=0,damageDailyWageHalalas,verified=false}) {
+  const values=[wagesHalalas,loanHalalas,damageHalalas,otherHalalas,statutoryHalalas]; const errors=[];
   if(values.some(v=>!Number.isSafeInteger(v)||v<0)) errors.push('Amounts and wage basis must be nonnegative integer halalas');
   const limits={loanHalalas:Number.isSafeInteger(wagesHalalas)?Math.floor(wagesHalalas/10):0,aggregateHalalas:Number.isSafeInteger(wagesHalalas)?Math.floor(wagesHalalas/2):0,damageHalalas:Number.isSafeInteger(damageDailyWageHalalas)&&damageDailyWageHalalas>0?damageDailyWageHalalas*5:null};
   if(verified!==true) errors.push('Posting blocked: applicable rule version, wage basis and lawful category require review');
@@ -135,7 +135,8 @@ export function validateDeductions({wagesHalalas,loanHalalas=0,damageHalalas=0,o
   if(loanHalalas+damageHalalas+otherHalalas>limits.aggregateHalalas) errors.push('Aggregate deductions exceed the ordinary Article 93 half-wage ceiling');
   if(damageHalalas>0&&limits.damageHalalas==null) errors.push('Article 91 damage daily wage basis is unresolved');
   if(damageHalalas>0&&limits.damageHalalas!=null&&damageHalalas>limits.damageHalalas) errors.push('Article 91 damage recovery exceeds five days wages per month');
-  return {allowed:errors.length===0,errors,limits,totalHalalas:loanHalalas+damageHalalas+otherHalalas,ruleReferences:['SA-LAB-91','SA-LAB-92','SA-LAB-93']};
+  // Statutory shares (GOSI) are not Article 93 deductions: they are excluded from the half-wage ceiling and reported separately.
+  return {allowed:errors.length===0,errors,limits,totalHalalas:loanHalalas+damageHalalas+otherHalalas,statutoryHalalas,ruleReferences:['SA-LAB-91','SA-LAB-92','SA-LAB-93']};
 }
 const hijriFormat=new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura-nu-latn',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
 function hijriParts(epoch){const p=Object.fromEntries(hijriFormat.formatToParts(new Date(epoch)).map(p=>[p.type,p.value]));return [Number(p.year),Number(p.month),Number(p.day)];}
