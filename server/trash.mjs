@@ -48,7 +48,7 @@ export function listTrash(db) {
 function restrictTrash(db,collection,row) {
   const record=jsonRecord(row),status=record.status;
   if(collection==='leave'&&['approved','completed'].includes(status))throw Object.assign(new Error('Cancel approved leave and reverse its balance entry before moving it to trash'),{status:409});
-  if(collection==='advances'&&['disbursed','partially_repaid','repaid'].includes(status))throw Object.assign(new Error('Reverse the advance transactions before moving this record to trash'),{status:409});
+  if(collection==='advances'){const outstanding=Number(record.outstandingHalala||0);if(['disbursed','partially_repaid'].includes(status)||outstanding>0)throw Object.assign(new Error('This advance still has an outstanding balance. Settle or reverse it before moving it to trash'),{status:409});}
   if(collection==='deductions'&&status==='posted')throw Object.assign(new Error('Reverse the posted deduction before moving it to trash'),{status:409});
   if(collection==='payroll'&&['validated','approved','locked','settled','paid'].includes(status))throw Object.assign(new Error('Only draft payroll can be moved to trash'),{status:409});
   if(collection==='attendance'&&record.workDate){
