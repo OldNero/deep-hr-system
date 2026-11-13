@@ -10,9 +10,9 @@ export function csv(rows){return '\ufeff'+rows.map(row=>row.map(exportCell).join
 export function parseCsv(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else if(!quoted&&cell.length)fail('Invalid CSV quote');else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}if(quoted)fail('Unclosed CSV quote');row.push(cell);if(row.some(Boolean))rows.push(row);return rows;}
 const headerMap={number:['employee number','employee code','number','employee id','رقم الموظف','الرقم الوظيفي'],nameAr:['arabic name','name ar','namear','الاسم العربي','اسم الموظف','الاسم'],nameEn:['english name','name en','nameen','الاسم الانجليزي','الاسم الإنجليزي'],iqamaNumber:['iqama','iqama number','identity number','الهوية','رقم الإقامة','رقم الاقامة'],phone:['phone','mobile','الهاتف','الجوال'],email:['email','البريد الإلكتروني'],joinDate:['joining date','join date','joindate','تاريخ الالتحاق','تاريخ المباشرة'],branchId:['branch','branch id','الفرع'],basicSalary:['basic salary','الراتب الأساسي','الراتب الاساسي'],nationality:['nationality','الجنسية']};
 const digits=s=>String(s??'').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
-const standardDates=new Set(['joinDate','endDate','dateOfBirth','iqamaExpiry','passportExpiry','workPermitExpiry','healthCertificateExpiry','effectiveDate']);
-const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','branchId','nationality','basicSalary','totalSalary','allowances','jobTitle','jobTitleId','departmentId','status','address','iban',...standardDates]);
-Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات'],totalSalary:['total salary','gross salary','الراتب الإجمالي','الراتب الاجمالي','اجمالي الراتب']});
+const standardDates=new Set(['joinDate','endDate','dateOfBirth','iqamaExpiry','passportExpiry','workPermitExpiry','healthCertificateExpiry','effectiveDate','contractEndDate']);
+const known=new Set(['number','nameAr','nameEn','iqamaNumber','phone','email','branchId','nationality','basicSalary','totalSalary','housing','transport','allowances','nationalAddress','medicalInsurance','contractEndDate','servicesTransfer','gosiDeduction','iqamaStatus','workerStatus','transferCount','jobTitle','jobTitleId','departmentId','status','address','iban',...standardDates]);
+Object.assign(headerMap,{effectiveDate:['effective date','salary effective date','تاريخ السريان'],dateOfBirth:['date of birth','birth date','تاريخ الميلاد'],iqamaExpiry:['iqama expiry','identity expiry','انتهاء الإقامة','انتهاء الاقامة'],passportExpiry:['passport expiry','انتهاء الجواز'],allowances:['allowances','البدلات'],totalSalary:['total salary','gross salary','الراتب الإجمالي','الراتب الاجمالي','اجمالي الراتب'],basicSalary:[...headerMap.basicSalary,'الأساسي','الأساسي 65%','basic','basic 65%'],housing:['housing','housing allowance','housing 25%','السكن','بدل السكن','السكن 25%'],transport:['transport','transport allowance','transport 10%','النقل','بدل النقل','النقل 10%'],nationalAddress:['national address','العنوان الوطني'],medicalInsurance:['medical insurance','التأمين الطبي','التامين الطبي'],contractEndDate:['contract end','contract expiry','تاريخ انتهاء العقد'],servicesTransfer:['services transfer','نقل الخدمات'],gosiDeduction:['gosi deduction','gosi','استقطاع gosi','استقطاع قوسي'],iqamaStatus:['iqama status','حالة الإقامة','حالة الاقامة'],workerStatus:['worker status','حالة العامل'],transferCount:['transfer count','مرات النقل'],workPermitExpiry:[...(headerMap.workPermitExpiry||[]),'رخصة العمل']});
 // Literal company headers; percentage-labelled salary columns are custom references,
 // never aliases for operational salary components.
 headerMap.iqamaNumber.push('رقم الهوية','رقم الهوية الوطنية','national id','national id number','national identity number');
@@ -161,10 +161,36 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
           const parsed=customValue(raw,definition,field,body,context);(data.customValues??={})[key]=parsed.value;if(parsed.original)(data.originalDates??={})[field]=parsed.original;continue;
         }
         if(['number','phone','iqamaNumber'].includes(field)&&!blank(raw))value=identifier(raw,field,warnings);
-        if(standardDates.has(field)&&value){const parsed=dateValue(raw,field,body,context);value=parsed.value;(data.originalDates??={})[field]=parsed.original;if(field==='joinDate')data.originalJoinDate=parsed.original;}
+        if(standardDates.has(field)&&value){
+          try{const parsed=dateValue(raw,field,body,context);value=parsed.value;(data.originalDates??={})[field]=parsed.original;if(field==='joinDate')data.originalJoinDate=parsed.original;}
+          // a status word in an optional date column must not fail the whole row
+          catch(error){if(field==='joinDate')throw error;warnings.push(`${field}: ${error.message}; left empty`);continue;}
+        }
         if(field==='totalSalary'){
           if(blank(raw)){if(body.eraseBlanks)data.totalSalaryHalala=0;continue;}
           value=moneyToHalalas(digits(value));if(value<0)throw new Error('Total salary must be nonnegative');data.totalSalaryHalala=value;continue;
+        }
+        if(field==='gosiDeduction'){
+          if(blank(raw)){data.gosiDeductionHalala=0;continue;}
+          value=moneyToHalalas(digits(value));if(value<0)throw new Error('GOSI deduction must be nonnegative');data.gosiDeductionHalala=value;continue;
+        }
+        if(field==='transferCount'){
+          if(blank(raw)){data.transferCount=0;continue;}
+          const count=Number(digits(value).replace(/[^0-9.-]/g,''));
+          if(!Number.isFinite(count))throw new Error('Transfer count must be a number');
+          data.transferCount=count;continue;
+        }
+        if(field==='iqamaStatus'||field==='workerStatus'){
+          const word=textOf(raw);
+          if(blank(raw)){continue;}
+          const codes=field==='iqamaStatus'?{valid:'valid',expired:'expired',pending:'pending'}:{active:'active',vacation:'vacation',suspended:'suspended',ended:'ended'};
+          const guess=/ساري|valid|نشط|active/.test(word)?(field==='iqamaStatus'?'valid':'active'):/منته|expired/.test(word)?(field==='iqamaStatus'?'expired':'ended'):/إجاز|اجاز|vacation/.test(word)?'vacation':/موقوف|suspend/.test(word)?'suspended':'pending';
+          data[field]=codes[guess]||guess;continue;
+        }
+        if(['housing','transport'].includes(field)){
+          const target=field==='housing'?'housingAllowanceHalala':'transportAllowanceHalala';
+          if(blank(raw)){data[target]=0;continue;}
+          value=moneyToHalalas(digits(value));if(value<0)throw new Error('Salary components must be nonnegative');data[target]=value;continue;
         }
         if(['basicSalary','allowances'].includes(field)){
           if(blank(raw)){if(body.eraseBlanks)data[field==='basicSalary'?'basicSalaryHalala':'allowancesHalala']=0;continue;}
@@ -178,7 +204,7 @@ export async function makePreview(db,user,body,{listRecords,moneyToHalalas,hijri
           else{const branch=importBranchForName(value),normalized=normalizedBranchName(value);if(!proposedBranchesByName.has(normalized))proposedBranchesByName.set(normalized,branch);value=proposedBranchesByName.get(normalized).provisionalId;}
         }
         if(field==='departmentId'&&value){const match=departments.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(!match)throw new Error('Unknown departmentId: '+value);value=match.id;}
-        if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official)throw new Error('Job title is not an exact HRSD occupation match; add or map it in Settings before importing');const officialMatches=jobs.filter(record=>record.occupationCode===official.code||record.nameAr===official.nameAr);if(officialMatches.length>1)throw new Error('HRSD occupation matches multiple job records; resolve the duplicate in Settings before importing');if(officialMatches.length===1){if(officialMatches[0].status==='archived')throw new Error('The matching HRSD occupation is archived; reactivate it in Settings before importing');value=officialMatches[0].id;}else{let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}}
+        if(field==='jobTitleId'&&value){const match=jobs.find(record=>[record.id,record.nameAr,record.nameEn,record.name].includes(value));if(match)value=match.id;else{const official=occupationByArabicName(value);if(!official){(data.customValues??={});data.jobTitle=value;continue;}const officialMatches=jobs.filter(record=>record.occupationCode===official.code||record.nameAr===official.nameAr);if(officialMatches.length>1)throw new Error('HRSD occupation matches multiple job records; resolve the duplicate in Settings before importing');if(officialMatches.length===1){if(officialMatches[0].status==='archived')throw new Error('The matching HRSD occupation is archived; reactivate it in Settings before importing');value=officialMatches[0].id;}else{let proposal=proposedJobsByCode.get(official.code);if(!proposal){proposal={occupationCode:official.code,nameAr:official.nameAr,nameEn:official.nameEn,occupationGroup:official.group,provisionalId:`occupation:${official.code}`};proposedJobsByCode.set(official.code,proposal);}value=proposal.provisionalId;}}}
         if(field==='iban'&&value){value=normalizeSaudiIban(value);if(!/^SA\d{22}$/.test(value))throw new Error('Saudi IBAN must start with SA and contain 22 digits');}
         data[field]=value;
       }catch(error){errors.push(`${headers[index]||field}: ${error.message}`);}

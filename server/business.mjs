@@ -112,24 +112,14 @@ function history(db,record,old){const now=stamp(),effective=record.effectiveDate
 // transport the remainder. Payroll keeps reading basic + allowances.
 function splitEmployeeSalary(collection,data){
   if(collection!=='employees'||!data)return data;
-  const hasTotal=data.totalSalaryHalala!==undefined&&data.totalSalaryHalala!==null&&data.totalSalaryHalala!=='';
-  if(!hasTotal){
-    // An import supplies basic and allowances instead of a total; the total is
-    // their sum so the register shows a salary.
-    const basic=Number(data.basicSalaryHalala||0),allowances=Number(data.allowancesHalala||0);
-    if(basic||allowances)data.totalSalaryHalala=basic+allowances;
-    return data;
+  for(const key of ['totalSalaryHalala','basicSalaryHalala','housingAllowanceHalala','transportAllowanceHalala']){
+    if(data[key]===undefined||data[key]===null||data[key]==='')data[key]=0;
+    else data[key]=Math.round(Number(data[key])||0);
   }
-  const total=Math.round(Number(data.totalSalaryHalala));
-  if(!Number.isFinite(total)||total<0)return data;
-  const basic=Math.round(total*0.65),housing=Math.round(total*0.25),transport=total-basic-housing;
-  data.basicSalaryHalala=basic;
-  data.housingAllowanceHalala=housing;
-  data.transportAllowanceHalala=transport;
-  data.allowancesHalala=housing+transport;
+  // Stored exactly as supplied; an empty salary cell is a zero, never a guess.
+  data.allowancesHalala=(data.housingAllowanceHalala||0)+(data.transportAllowanceHalala||0);
   return data;
 }
-
 export function createRecord(db,collection,input,{audit,internal=false}={}){if(protectedCollections.has(collection)&&!internal)fail('Use the dedicated workflow',403);const data=splitEmployeeSalary(collection,normalize(db,collection,input)),id=randomUUID();const record=store(db,collection,data,id,1);if(collection==='employees')history(db,record,null);auditEvent(audit,'create',collection,id,null,record,input.reason);return record;}
 export function updateRecord(db,collection,id,input,{audit,internal=false}={}){
 const old=getRecord(db,collection,id);if(!old)fail('السجل غير موجود / Record not found',404);
