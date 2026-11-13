@@ -229,12 +229,15 @@ function hireFromForm(db,preview,user,audit){
   const values=preview.inputs||{};
   const name=String(values.employee_name||'').trim(),identity=String(values.identity_number||'').trim();
   if(!name||!identity)fail('اسم الموظف ورقم الهوية مطلوبان / Employee name and identity number are required',400);
+  const typedJob=String(values.job_title||'').trim();
+  const matchedJob=typedJob?listRecords(db,'jobs').find(job=>job.nameAr===typedJob||job.nameEn===typedJob):null;
   const existing=listRecords(db,'employees').find(employee=>employee.iqamaNumber===identity);
   if(existing)fail('رقم الهوية مسجل بالفعل؛ استخدم «العودة من الإجازة» / This identity already belongs to an employee; use “returning from vacation”',409);
   return createRecord(db,'employees',{
     nameAr:name,nameEn:name,iqamaNumber:identity,
-    number:values.employee_number||undefined,jobTitle:values.job_title||undefined,
+    number:values.employee_number||undefined,jobTitle:values.job_title||undefined,jobTitleId:matchedJob?.id,
     joinDate:values.commencement_date,phone:values.phone||undefined,email:values.email||undefined,
+    nationalAddress:values.national_address||undefined,
     iban:values.bank_account||undefined,status:'active',
   },{audit});
 }
@@ -384,7 +387,7 @@ export function computeStats(db,data,now=new Date()){
 }
 function bootstrap(db,user){const data={};for(const key of Object.keys(collections))data[key]=listRecords(db,key).filter(r=>scopeAllowed(user,r,db));data.employees=data.employees.map(e=>({...e,leaveBalance:leaveBalance(db,e)}));data.company=keyValue(db,'company',{});data.jobHealth=jobHealth(db);data.stats=computeStats(db,data);data.financialRules={verified:ruleVerification(),status:ruleVerification()?'reviewed':'requires_qualified_review',messageAr:'تتطلب التسويات المالية مراجعة سعودية مختصة قبل الإقفال',messageEn:'Financial finalization requires qualified Saudi rule review'};return data;}
 
-export async function handleBusiness({db,user,method,path,body={},query,audit,now=new Date()}){const parts=path.replace(/^\/api\/?/,'').split('/').filter(Boolean),[collection,id,action]=parts;if(id&&isTrashed(db,collection,id))fail('Record is in the recycle bin',404);
+export async function handleBusiness({db,user,method,path,body={},query,audit,now=new Date()}){const parts=path.replace(/^\/api\/?/,'').split('/').filter(Boolean),[collection,id,action]=parts;if(id&&isTrashed(db,collection,id))fail('Record is in the recycle bin',404); if(method==='POST'&&collection==='employees'&&!id)fail('New employees are added through the New Employee Commencement form / يُضاف الموظف الجديد من نموذج «مباشرة موظف جديد»',403);
 if(method==='GET'&&collection==='bootstrap')return {data:bootstrap(db,user)};
 if(collection==='jobs'&&id==='run'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);const attendance=recalculateAttendance(db,{fromDate:addDays(dateOnly(now),-1),toDate:dateOnly(now),now,audit});return {data:{...runReminders(db,{audit,now}),attendance}};}
 if(collection==='jobs'&&id==='health'&&method==='GET')return {data:jobHealth(db)};
