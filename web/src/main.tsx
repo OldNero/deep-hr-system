@@ -359,7 +359,8 @@ function renderField(field:Field){const value=form[field.key]??'';const opts=fie
   const chosen=[...applicable].sort((a:Row,b:Row)=>String(b.effectiveDate||'').localeCompare(String(a.effectiveDate||'')))[0];
   const sar=(v:any)=>(Number(v||0)/100).toFixed(2);
   setError('');
-  setDialog({kind:'payroll-review',record,review:{policyId:chosen?.id||'',ruleReference:'',evidenceReference:'',reason:'',newPolicyOpen:!chosen,newPolicyName:t('سياسة الأجور','Wage policy')+' '+period,newPolicyDate:`${period}-01`,lines:Object.fromEntries(lines.map((l:Row)=>[l.employeeId,{earnings:sar(l.grossHalala),additions:'0.00',unpaid:'0.00',sick:'0.00',employer:'0.00'}]))}});
+  const reviewed=lines.find((l:Row)=>l.reviewedInput)?.reviewedInput;
+  setDialog({kind:'payroll-review',record,review:{policyId:reviewed?.policyId||chosen?.id||'',ruleReference:reviewed?.ruleReference||'',evidenceReference:reviewed?.evidenceReference||'',reason:'',newPolicyOpen:!chosen&&!reviewed,newPolicyName:t('سياسة الأجور','Wage policy')+' '+period,newPolicyDate:`${period}-01`,lines:Object.fromEntries(lines.map((l:Row)=>{const r=l.reviewedInput;return [l.employeeId,{earnings:sar(r?.earningsDueHalala??l.grossHalala),additions:sar(r?.additionsHalala),unpaid:sar(r?.unpaidTimeHalala),sick:sar(r?.sickPayAdjustmentHalala),employer:sar(r?.employerCostHalala)}]}))}});
  }
  function PayrollReview(){
   const record=dialog!.record,review=dialog!.review,lines=safeRows(record.lines);
