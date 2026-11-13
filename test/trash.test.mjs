@@ -22,7 +22,7 @@ async function fixture(t){
   return {db,api,anonymous,makeEmployee,branch:boot.data.branches[0]};
 }
 
-test('moving a branch to trash hides it, restore returns it, and purge requires the exact phrase',async t=>{
+test('moving a branch to trash hides it, restore returns it, and purge removes it',async t=>{
   const {api,anonymous,branch}=await fixture(t);
   assert.equal((await anonymous('/api/trash')).status,401);
   const moved=await api('/api/trash','POST',{collection:'branches',recordId:branch.id,reason:'Fictional branch cleanup'});
@@ -35,8 +35,7 @@ test('moving a branch to trash hides it, restore returns it, and purge requires 
   assert.equal((await api('/api/branches')).data.some(item=>item.id===branch.id),true);
   const movedAgain=await api('/api/trash','POST',{collection:'branches',recordId:branch.id,reason:'Fictional final removal check'});
   assert.equal(movedAgain.status,201);
-  assert.equal((await api(`/api/trash/${movedAgain.data.id}/purge`,'POST',{reason:'Fictional purge check',confirmPhrase:'DELETE'})).status,400);
-  const purged=await api(`/api/trash/${movedAgain.data.id}/purge`,'POST',{reason:'Fictional purge check',confirmPhrase:'احذف نهائياً'});
+  const purged=await api(`/api/trash/${movedAgain.data.id}/purge`,'POST',{reason:'Fictional purge check'});
   assert.equal(purged.status,200,JSON.stringify(purged.data));
   assert.equal(purged.data.deleted,true);
   assert.equal((await api('/api/branches')).data.some(item=>item.id===branch.id),false);
@@ -47,9 +46,10 @@ test('bulk employee removal puts every active employee in the bin and restores i
   const {api,makeEmployee}=await fixture(t);
   await makeEmployee('TRASH-001');await makeEmployee('TRASH-002');
   assert.equal((await api('/api/employees')).data.length,2);
-  assert.equal((await api('/api/employees/trash-all','POST',{expectedCount:1,confirmPhrase:'MOVE ALL EMPLOYEES TO TRASH'})).status,409);
-  assert.equal((await api('/api/employees/trash-all','POST',{expectedCount:2,confirmPhrase:'wrong'})).status,400);
-  const moved=await api('/api/employees/trash-all','POST',{expectedCount:2,confirmPhrase:'MOVE ALL EMPLOYEES TO TRASH',reason:'Fictional bulk check'});
+  const phrase='MOVE ALL EMPLOYEES TO TRASH';
+  assert.equal((await api('/api/employees/trash-all','POST',{expectedCount:1,confirmPhrase:phrase})).status,409,'a stale count is a conflict');
+  assert.equal((await api('/api/employees/trash-all','POST',{expectedCount:2,confirmPhrase:'move all employees to trash'})).status,400,'the phrase is exact');
+  const moved=await api('/api/employees/trash-all','POST',{expectedCount:2,confirmPhrase:phrase,reason:'Fictional bulk check'});
   assert.equal(moved.status,200,JSON.stringify(moved.data));assert.equal(moved.data.trashed,2);
   assert.equal((await api('/api/employees')).data.length,0);
   const trash=(await api('/api/trash')).data.filter(item=>item.collection==='employees');
@@ -66,7 +66,7 @@ test('purging an employee erases their own salary and job history but a linked b
   assert.ok(db.prepare('SELECT COUNT(*) n FROM employment_history WHERE employee_id=?').get(employee.id).n>0);
   const moved=await api('/api/trash','POST',{collection:'employees',recordId:employee.id,reason:'Fictional employee purge check'});
   assert.equal(moved.status,201,JSON.stringify(moved.data));
-  const purged=await api(`/api/trash/${moved.data.id}/purge`,'POST',{reason:'Fictional employee purge',confirmPhrase:'احذف نهائياً'});
+  const purged=await api(`/api/trash/${moved.data.id}/purge`,'POST',{reason:'Fictional employee purge'});
   assert.equal(purged.status,200,JSON.stringify(purged.data));
   assert.equal(purged.data.deleted,true);
   assert.equal(db.prepare('SELECT id FROM employees WHERE id=?').get(employee.id),undefined);
@@ -78,7 +78,7 @@ test('purging an employee erases their own salary and job history but a linked b
   assert.equal(document.status,201,JSON.stringify(document.data));
   const movedLinked=await api('/api/trash','POST',{collection:'employees',recordId:linked.id,reason:'Fictional linked purge check'});
   assert.equal(movedLinked.status,201,JSON.stringify(movedLinked.data));
-  const blocked=await api(`/api/trash/${movedLinked.data.id}/purge`,'POST',{reason:'Fictional linked purge',confirmPhrase:'احذف نهائياً'});
+  const blocked=await api(`/api/trash/${movedLinked.data.id}/purge`,'POST',{reason:'Fictional linked purge'});
   assert.equal(blocked.status,409,JSON.stringify(blocked.data));
   assert.ok(db.prepare('SELECT id FROM employees WHERE id=?').get(linked.id));
 });
@@ -91,7 +91,7 @@ test('purging a trashed attachment removes its encrypted file only after the rec
   const moved=await api('/api/trash','POST',{collection:'files',recordId:upload.data.id,reason:'Fictional attachment cleanup'});
   assert.equal(moved.status,201,JSON.stringify(moved.data));
   assert.equal((await api(`/api/files/${upload.data.id}`)).status,404);
-  const result=await api(`/api/trash/${moved.data.id}/purge`,'POST',{reason:'Fictional encrypted-file purge',confirmPhrase:'احذف نهائياً'});
+  const result=await api(`/api/trash/${moved.data.id}/purge`,'POST',{reason:'Fictional encrypted-file purge'});
   assert.equal(result.status,200,JSON.stringify(result.data));
   assert.equal(db.prepare('SELECT id FROM files WHERE id=?').get(upload.data.id),undefined);
   assert.equal(existsSync(stored.path),false);

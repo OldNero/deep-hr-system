@@ -8,6 +8,27 @@ const importFields = new Set([
 
 export const defaultImportOptions = { dateFormat: 'iso', calendar: 'gregorian' };
 
+/** The importer reads a fixed set of employee columns; these are their display names. */
+const importFieldLabels: Record<string, [string, string]> = {
+  nameAr: ['الاسم', 'Name'], nameEn: ['الاسم الإنجليزي', 'English name'], iqamaNumber: ['رقم الهوية', 'National ID'],
+  branchId: ['الفرع', 'Branch'], nationalAddress: ['العنوان الوطني', 'National address'], jobTitle: ['المسمى الوظيفي', 'Job title'],
+  jobTitleId: ['الوظيفة المسجلة', 'Registered job'], nationality: ['الجنسية', 'Nationality'], dateOfBirth: ['تاريخ الميلاد', 'Date of birth'],
+  joinDate: ['تاريخ المباشرة', 'Start date'], totalSalaryHalala: ['الراتب الإجمالي', 'Total salary'],
+  basicSalaryHalala: ['الأساسي 65%', 'Basic 65%'], housingAllowanceHalala: ['السكن 25%', 'Housing 25%'],
+  transportAllowanceHalala: ['النقل 10%', 'Transport 10%'], iban: ['رقم الآيبان', 'IBAN'], phone: ['رقم الجوال', 'Mobile'],
+  email: ['البريد الإلكتروني', 'Email'], medicalInsurance: ['التأمين الطبي', 'Medical insurance'],
+  contractEndDate: ['تاريخ انتهاء العقد', 'Contract end'], servicesTransfer: ['نقل الخدمات', 'Services transfer'],
+  gosiDeductionHalala: ['استقطاع gosi', 'GOSI deduction'], iqamaStatus: ['حالة الإقامة', 'Iqama status'],
+  workerStatus: ['حالة العامل', 'Worker status'], iqamaExpiry: ['تاريخ انتهاء الإقامة', 'Iqama expiry'],
+  transferCount: ['مرات النقل', 'Transfer count'], workPermitStatus: ['رخصة العمل', 'Work permit'],
+  effectiveDate: ['تاريخ سريان التغيير', 'Effective date'],
+};
+
+export function importFieldLabel(key: string, lang: string): string {
+  const labels = importFieldLabels[key];
+  return labels ? (lang === 'ar' ? labels[0] : labels[1]) : key;
+}
+
 /** Missing punches are allowed, but attendance always needs a working schedule. */
 export function hasAttendanceSchedule(record: {
   shiftId?: string; scheduledStart?: string; scheduledEnd?: string;
@@ -39,7 +60,7 @@ export function canCommitImport(
   preview: { mappingErrors?: unknown[]; alreadyCommitted?: string | null; rows?: { errors?: unknown[] }[] } | null | undefined,
   isAdmin: boolean, busy: boolean, currentOptions: unknown, validatedOptions: string,
 ): boolean {
-  return !!preview && isAdmin && !busy && !preview.alreadyCommitted
+  return !!preview && isAdmin && !busy
     && JSON.stringify(currentOptions) === validatedOptions
     && !preview.mappingErrors?.length
     && !!preview.rows?.some(row => !row.errors?.length);

@@ -79,47 +79,29 @@ test('invalid and duplicate identities are quarantined and formulas outside refe
   assert.throws(() => proposedCompanyEmployeeNumber('123'), /10-digit/);
 });
 
-test('prepared literal CSV previews classified references without creating operational salary or leave balances', async t => {
-  const db = fixture(t), prepared = prepareCompanyEmployeeSnapshot(snapshot()), record = prepared.records[0].record;
-  const keys = Object.keys(record); const result = await preview(db, [keys, keys.map(key => record[key])], { matchBy: 'identity' });
-  assert.equal(result.summary.valid, 1, JSON.stringify(result.rows)); assert.equal(result.rows[0].data.iqamaNumber, '2000000001'); assert.equal(result.rows[0].data.joinDate, '2020-01-01');
-  assert.equal(result.rows[0].data.customValues.company_gross_salary_reference, 100000); assert.equal(result.rows[0].data.basicSalaryHalala, undefined);
-  assert.equal(db.prepare('SELECT count(*) n FROM leave_ledger').get().n, 0); assert.equal(db.prepare('SELECT count(*) n FROM salary_history').get().n, 0);
-  const sourceHeaders = await preview(db, [['رقم الموظف', 'الاسم', 'رقم الهوية', 'الراتب الإجمالي', 'الأساسي 65%'], ['SRC-001', 'اسم خيالي', '2000000002', '1000.00', '650.00']]);
-  assert.equal(sourceHeaders.summary.valid, 1); assert.equal(sourceHeaders.mapping[2], 'iqamaNumber'); assert.equal(sourceHeaders.mapping[3], 'custom.company_gross_salary_reference'); assert.equal(sourceHeaders.mapping[4], 'custom.company_basic_salary_reference');
-});
-
-test('identity matching preserves existing employee numbers and blocks conflicting codes or missing identities', async t => {
+test('an existing employee keeps their employee number when the sheet is imported again', async t => {
   const db = fixture(t);
-  const first = createRecord(db, 'employees', { number: 'EXISTING-001', nameEn: 'Fictional existing employee', iqamaNumber: '2000000001' });
-  createRecord(db, 'employees', { number: 'OTHER-002', nameEn: 'Fictional other employee', iqamaNumber: '2000000002' });
-  const headers = ['number', 'nameAr', 'iqamaNumber'];
-  const exact = await preview(db, [headers, [proposedCompanyEmployeeNumber(first.iqamaNumber), 'اسم خيالي محدث', first.iqamaNumber]], { matchBy: 'identity' });
-  assert.equal(exact.summary.valid, 1); assert.equal(exact.rows[0].existingId, first.id); assert.equal(exact.rows[0].data.number, first.number); assert.ok(exact.rows[0].warnings.some(warning => /existing employee number is retained/.test(warning)));
-  const conflict = await preview(db, [headers, ['OTHER-002', 'اسم خيالي', first.iqamaNumber]], { matchBy: 'identity' }); assert.equal(conflict.summary.valid, 0); assert.ok(conflict.rows[0].errors.some(error => /different records/.test(error)));
-  const missing = await preview(db, [headers, ['NEW-001', 'اسم خيالي', '']], { matchBy: 'identity' }); assert.equal(missing.summary.valid, 0); assert.ok(missing.rows[0].errors.some(error => /exact 10-digit/.test(error)));
-  const ordinary = await preview(db, [headers, ['DIFFERENT-CODE', 'اسم خيالي', first.iqamaNumber]]); assert.equal(ordinary.summary.valid, 1); assert.equal(ordinary.rows[0].data.number, first.number); assert.ok(ordinary.rows[0].warnings.some(warning => /existing employee number is retained/.test(warning)));
-  await assert.rejects(preview(db, [headers, ['X', 'Fictional', '2000000003']], { matchBy: 'guess' }), /matching/);
+  const first = createRecord(db, 'employees', { number: 'EXISTING-001', nameAr: 'اسم خيالي قديم', iqamaNumber: '2000000001' });
+  const headers = ['الاسم', 'رقم الهوية', 'تاريخ المباشرة'];
+  const result = await preview(db, [headers, ['اسم خيالي محدث', '2000000001', '2026-01-01']]);
+  assert.equal(result.summary.valid, 1, JSON.stringify(result.rows[0]?.errors));
+  const row = result.rows[0];
+  assert.equal(row.action, 'update'); assert.equal(row.existingId, first.id);
+  assert.equal(row.data.number, undefined, 'the sheet cannot invent or replace an employee number');
+  assert.equal(row.changes.nameAr.after, 'اسم خيالي محدث');
 });
 
-test('company reference imports fail if an existing definition would weaken the source classification', async t => {
-  const db = fixture(t), field = listRecords(db, 'customFields').find(item => item.key === 'company_gross_salary_reference');
-  updateRecord(db, 'customFields', field.id, { version: field.version, classification: 'general' }, { internal: true });
-  const result = await preview(db, [['number', 'nameAr', field.key], ['SAFE-001', 'اسم خيالي', '1000.00']]);
-  assert.equal(result.summary.valid, 0); assert.ok(result.mappingErrors.some(error => /definition requires review/.test(error)));
-});
-
-test('same-key profile fields with conflicting reference semantics are preserved and blocked from preparation imports', async t => {
-  for (const change of [{ sourceReferenceOnly: undefined }, { sourceReferenceOnly: false }, { companyProfile: undefined }, { companyProfile: 'another-profile' }]) {
-    const db = fixture(t), field = listRecords(db, 'customFields').find(item => item.key === 'company_gross_salary_reference');
+test('installing the company profile refuses to weaken or partially recreate a field', t => {
+  for (const change of [{ classification: 'general' }, { sourceReferenceOnly: undefined }, { sourceReferenceOnly: false }, { companyProfile: undefined }, { companyProfile: 'another-profile' }]) {
+    const db = fixture(t);
+    const field = listRecords(db, 'customFields').find(item => item.key === 'company_gross_salary_reference');
     const data = JSON.parse(db.prepare('SELECT data FROM custom_fields WHERE id=?').get(field.id).data);
     for (const [key, value] of Object.entries(change)) { if (value === undefined) delete data[key]; else data[key] = value; }
-    const before = JSON.stringify(data); db.prepare('UPDATE custom_fields SET data=? WHERE id=?').run(before, field.id);
+    const before = JSON.stringify(data);
+    db.prepare('UPDATE custom_fields SET data=? WHERE id=?').run(before, field.id);
     const installed = installCompanyEmployeeProfile(db, { createRecord, getSetting, setSetting });
-    assert.ok(installed.conflicts.some(item => item.key === field.key && item.reason === 'definition_mismatch'));
+    assert.ok(installed.conflicts.some(item => item.key === field.key), JSON.stringify(installed));
     assert.ok(!installed.installedKeys.includes(field.key));
     assert.equal(db.prepare('SELECT data FROM custom_fields WHERE id=?').get(field.id).data, before);
-    const result = await preview(db, [['number', 'nameAr', field.key], ['SAFE-REFERENCE-001', 'اسم خيالي', '1000.00']]);
-    assert.equal(result.summary.valid, 0); assert.ok(result.mappingErrors.some(error => /definition requires review/.test(error)));
   }
 });

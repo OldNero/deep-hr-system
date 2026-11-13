@@ -89,20 +89,20 @@ test('till shortages create no liability and unreviewed deductions/payroll final
   const payroll=await api('/api/payroll','POST',{period:'2026-11'});assert.equal(payroll.status,201);assert.equal((await api(`/api/payroll/${payroll.data.id}/validate`,'POST',{})).status,200);assert.equal((await api(`/api/payroll/${payroll.data.id}/approve`,'POST',{reviewConfirmed:true})).status,409);
 });
 
-test('CSV import validates before writes, preserves leading zeros and commits/retries once',async t=>{
-  const {api}=await fixture(t);const text='رقم الموظف,الاسم العربي,رقم الإقامة,تاريخ الالتحاق,الراتب الأساسي\n0001,موظف خيالي,0123456789,2020-01-01,3000.10\n0001,مكرر,0123456789,2020-01-01,3000.10\n0002,تاريخ ملتبس,0123456790,01/02/2026,invalid\n';
-  const preview=await api('/api/imports/preview','POST',{filename:'fictional.csv',content:Buffer.from(text).toString('base64'),calendar:'gregorian'});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(preview.data.summary.total,3);assert.equal(preview.data.summary.valid,1);assert.ok(preview.data.rows[1].errors.some(e=>/Duplicate/.test(e)));assert.ok(preview.data.rows[2].errors.length>=2);assert.equal((await api('/api/employees')).data.length,0);
+test('CSV import validates before writes, keeps leading zeros and commits once',async t=>{
+  const {api}=await fixture(t);const text='الاسم,رقم الهوية,تاريخ المباشرة,الأساسي 65%\nموظف خيالي,0123456789,2020-01-01,3000.10\nموظف مكرر,0123456789,2020-01-01,3000.10\nتاريخ ملتبس,0123456790,01/02/2026,\n';
+  const preview=await api('/api/imports/preview','POST',{filename:'fictional.csv',content:Buffer.from(text).toString('base64')});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(preview.data.summary.total,3);assert.equal(preview.data.summary.valid,1);assert.ok(preview.data.rows[1].errors.some(e=>/Duplicate/.test(e)));assert.ok(preview.data.rows[2].errors.some(e=>/YYYY-MM-DD/.test(e)));assert.equal((await api('/api/employees')).data.length,0);
   const committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200,JSON.stringify(committed.data));assert.equal(committed.data.committed,1);
   const repeated=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(repeated.status,200);assert.deepEqual(repeated.data,committed.data);
-  const employees=(await api('/api/employees')).data;assert.equal(employees.length,1);assert.equal(employees[0].number,'0001');assert.equal(employees[0].identityNumber||employees[0].iqamaNumber,'0123456789');assert.equal(employees[0].basicSalaryHalala,300010);
-  const next=await api('/api/imports/preview','POST',{filename:'fictional-repeat.csv',content:Buffer.from(text).toString('base64'),calendar:'gregorian'});assert.equal(next.status,200);assert.equal(next.data.alreadyCommitted,preview.data.id);assert.equal((await api(`/api/imports/${next.data.id}/commit`,'POST',{})).status,409);
+  const employees=(await api('/api/employees')).data;assert.equal(employees.length,1);assert.equal(employees[0].iqamaNumber,'0123456789');assert.equal(employees[0].basicSalaryHalala,300010);
+  const next=await api('/api/imports/preview','POST',{filename:'fictional-repeat.csv',content:Buffer.from(text).toString('base64')});assert.equal(next.status,200);assert.equal(next.data.alreadyCommitted,preview.data.id);
+  assert.equal((await api(`/api/imports/${next.data.id}/commit`,'POST',{})).status,200,'a repeat upload refreshes by identity instead of being rejected');assert.equal((await api('/api/employees')).data.length,1);
 });
-
 test('import rollback blocks employees already used by shift assignments, uploads or privacy requests',async t=>{
   for(const dependency of ['shift','upload','privacy']){
-    const {api}=await fixture(t),content=`Employee number,English name,Identity number\nROLL-${dependency},Fictional rollback ${dependency},2000000001\n`;
-    const preview=await api('/api/imports/preview','POST',{filename:'fictional-rollback.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200);
-    const committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);const employeeId=committed.data.rows[0].id;
+    const {api}=await fixture(t),content=`الاسم,رقم الهوية\nFictional rollback ${dependency},2000000001\n`;
+    const preview=await api('/api/imports/preview','POST',{filename:'fictional-rollback.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200,JSON.stringify(preview.data));
+    const committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200,JSON.stringify(committed.data));const employeeId=committed.data.rows[0].id;
     if(dependency==='shift'){
       const shift=await api('/api/shifts','POST',{nameEn:'Fictional import rollback shift',startTime:'08:00',endTime:'16:00'});assert.equal(shift.status,201);
       assert.equal((await api('/api/shiftAssignments','POST',{employeeId,shiftId:shift.data.id,startDate:'2026-11-07'})).status,201);
@@ -112,17 +112,15 @@ test('import rollback blocks employees already used by shift assignments, upload
     assert.equal((await api(`/api/employees/${employeeId}`)).data.status,'active');assert.equal((await api('/api/imports')).data.find(batch=>batch.id===preview.data.id).status,'committed');
   }
 });
-
 test('unused import rollback archives employees and preserves its final batch status',async t=>{
-  const {api}=await fixture(t),content='Employee number,English name,Identity number\nROLL-UNUSED,Fictional unused rollback employee,2000000001\n';
-  const preview=await api('/api/imports/preview','POST',{filename:'fictional-unused.csv',content:Buffer.from(content).toString('base64')}),committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200);
+  const {api}=await fixture(t),content='الاسم,رقم الهوية\nFictional unused rollback employee,2000000001\n';
+  const preview=await api('/api/imports/preview','POST',{filename:'fictional-unused.csv',content:Buffer.from(content).toString('base64')}),committed=await api(`/api/imports/${preview.data.id}/commit`,'POST',{});assert.equal(committed.status,200,JSON.stringify(committed.data));
   assert.equal((await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Fictional unused batch rollback'})).status,200);
   assert.equal((await api(`/api/employees/${committed.data.rows[0].id}`)).data.status,'archived');
   assert.equal((await api(`/api/imports/${preview.data.id}/commit`,'POST',{})).status,409);
   assert.equal((await api(`/api/imports/${preview.data.id}/rollback`,'POST',{reason:'Repeated rollback'})).status,409);
   assert.equal((await api('/api/imports')).data.find(batch=>batch.id===preview.data.id).status,'rolled_back');
 });
-
 test('reminder retries deduplicate and renewal resolves the obsolete due-date notification',async t=>{
   const {api,makeEmployee}=await fixture(t);const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const employee=await makeEmployee('EXP-001',{iqamaExpiry:today});
@@ -135,12 +133,11 @@ test('reminder retries deduplicate and renewal resolves the obsolete due-date no
 
 test('import flags duplicate identities before commit and XLSX formulas remain data',async t=>{
   const {api}=await fixture(t);
-  const content='Employee number,English name,Identity number\nID-001,Fictional one,0123456789\nID-002,Fictional two,0123456789\n';
-  const preview=await api('/api/imports/preview','POST',{filename:'duplicate-identities.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200);assert.ok(preview.data.rows[1].errors.some(e=>/identity|هوية/i.test(e)),JSON.stringify(preview.data.rows[1]));
-  const ExcelJS=(await import('exceljs')).default;const workbook=new ExcelJS.Workbook();const sheet=workbook.addWorksheet('Fictional');sheet.addRow(['Employee number','English name','Basic salary']);sheet.addRow(['FX-001','Formula must not run',{formula:'1+2',result:3}]);const buffer=await workbook.xlsx.writeBuffer();
+  const content='الاسم,رقم الهوية\nFictional one,0123456789\nFictional two,0123456789\n';
+  const preview=await api('/api/imports/preview','POST',{filename:'duplicate-identities.csv',content:Buffer.from(content).toString('base64')});assert.equal(preview.status,200);assert.ok(preview.data.rows[1].errors.some(e=>/Duplicate/.test(e)),JSON.stringify(preview.data.rows[1]));
+  const ExcelJS=(await import('exceljs')).default;const workbook=new ExcelJS.Workbook();const sheet=workbook.addWorksheet('Fictional');sheet.addRow(['الاسم','الأساسي 65%']);sheet.addRow(['Formula must not run',{formula:'1+2',result:3}]);const buffer=await workbook.xlsx.writeBuffer();
   const excel=await api('/api/imports/preview','POST',{filename:'formula.xlsx',content:Buffer.from(buffer).toString('base64')});assert.equal(excel.status,200,JSON.stringify(excel.data));assert.ok(excel.data.rows[0].errors.some(e=>/formula/i.test(e)));assert.equal((await api('/api/employees')).data.length,0);
 });
-
 test('an as-of annual opening balance replaces prior accrual and is retry safe',async t=>{
   const {db,api,makeEmployee}=await fixture(t);const employee=await makeEmployee('OPEN-001');
   const asOf=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

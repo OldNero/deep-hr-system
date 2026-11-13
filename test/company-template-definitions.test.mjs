@@ -7,7 +7,7 @@ import {companyTemplateDefinitions,installCompanyTemplates,syncCompanyTemplates}
 const blank=()=>({commencement_type:'new',employee_name:'موظف جديد',identity_number:'1234567890',commencement_date:'2026-11-11'});
 
 test('the commencement form is installed with its corporate identity',()=>{
-  assert.equal(companyTemplateDefinitions.length,2);
+  assert.equal(companyTemplateDefinitions.length,3);
   const [template]=companyTemplateDefinitions;
   assert.equal(template.builtinKey,'abu_mahal.work_commencement');
   assert.equal(template.nameAr,'مباشرة موظف جديد');
@@ -66,15 +66,15 @@ test('the form prints the corporate header and footer, and nothing of the applic
   assert.ok(!footer.includes('FICTIONAL-REF'));
 });
 
-test('installation keeps both forms and is idempotent',()=>{
+test('installation keeps all three forms and is idempotent',()=>{
   const db=openDatabase(':memory:');
   try{
     initBusiness(db);
-    assert.equal(listRecords(db,'templates').length,2,'no starter drafts are seeded');
+    assert.equal(listRecords(db,'templates').length,3,'no starter drafts are seeded');
     const result=installCompanyTemplates(db,{createRecord,listRecords});
-    assert.equal(result.created.length,0);assert.equal(result.skipped.length,2);
+    assert.equal(result.created.length,0);assert.equal(result.skipped.length,3);
     initBusiness(db);
-    assert.equal(listRecords(db,'templates').length,2);
+    assert.equal(listRecords(db,'templates').length,3);
   }finally{db.close();}
 });
 

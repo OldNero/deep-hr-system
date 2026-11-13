@@ -6,28 +6,23 @@ import { initBusiness, listRecords } from '../../server/business.mjs';
 import { attendanceSummary, moneyToHalalas, hijriToGregorian } from '../../server/calculations.mjs';
 import { makePreview, csv } from '../../server/imports.mjs';
 
-test('frontend import defaults and remapped duplicate headers reach a valid salary preview', async t => {
+test('the downloadable template imports without any remapping', async t => {
   const db = openDatabase(':memory:');
   initBusiness(db);
   t.after(() => db.close());
-  let mapping = updateImportMapping({ 0: 'number', 1: '', 2: '', 3: '', 4: '', 5: '' }, undefined, 1, 'nameAr');
-  mapping = updateImportMapping(mapping, undefined, 2, 'nameEn');
-  mapping = updateImportMapping(mapping, undefined, 3, importTargetKey('basicSalaryHalala'));
-  mapping = updateImportMapping(mapping, undefined, 4, 'joinDate');
-  mapping = updateImportMapping(mapping, undefined, 5, 'iqamaNumber');
-  const content = Buffer.from(csv([
-    ['Employee number', 'Detail', 'Detail', 'Salary', 'Date', 'Identity number'],
-    ['0001', 'موظف خيالي', 'Fictional employee', '1234.56', '2026-11-07', '2000000001'],
-  ])).toString('base64');
+  const { importTemplateCsv } = await import('../../server/imports.mjs');
   const preview = await makePreview(db, { id: 'fictional-owner', role: 'administrator' }, {
-    filename: 'fictional.csv', content, ...defaultImportOptions, mapping,
-  }, { listRecords, moneyToHalalas, hijriToGregorian });
+    filename: 'template.csv', content: Buffer.from(importTemplateCsv()).toString('base64'), ...defaultImportOptions,
+  }, { listRecords, moneyToHalalas });
   assert.deepEqual(preview.mappingErrors, []);
   assert.equal(preview.summary.valid, 1, JSON.stringify(preview.rows));
-  assert.equal(preview.rows[0].data.number, '0001');
-  assert.equal(preview.rows[0].data.nameAr, 'موظف خيالي');
-  assert.equal(preview.rows[0].data.nameEn, 'Fictional employee');
-  assert.equal(preview.rows[0].data.basicSalaryHalala, 123456);
+  const data = preview.rows[0].data;
+  assert.equal(data.nameAr, 'موظف تجريبي');
+  assert.equal(data.iqamaNumber, '1234567890');
+  assert.equal(data.joinDate, '2026-01-15');
+  assert.equal(data.totalSalaryHalala, 500000);
+  assert.equal(data.basicSalaryHalala, 325000);
+  assert.equal(data.iban, 'SA0380000000608010167519');
   assert.equal(listRecords(db, 'employees').length, 0);
 });
 
@@ -40,11 +35,11 @@ test('employee form fields expose only supported importer targets and money unit
   assert.equal(importTargetKey('photoFileId'), undefined);
 });
 
-test('an already committed workbook cannot be resubmitted from its preview',()=>{
+test('a previously imported file stays committable, while invalid rows and stale options do not',()=>{
   const options={calendar:'gregorian',dateFormat:'iso'},validated=JSON.stringify(options);
   const preview={mappingErrors:[],alreadyCommitted:null,rows:[{errors:[]}]};
   assert.equal(canCommitImport(preview,true,false,options,validated),true);
-  assert.equal(canCommitImport({...preview,alreadyCommitted:'prior-batch'},true,false,options,validated),false);
+  assert.equal(canCommitImport({...preview,alreadyCommitted:'prior-batch'},true,false,options,validated),true,'re-importing refreshes by identity');
   assert.equal(canCommitImport({...preview,rows:[{errors:['invalid']}]},true,false,options,validated),false);
   assert.equal(canCommitImport(preview,true,false,{...options,calendar:'hijri'},validated),false);
   assert.equal(canCommitImport(preview,false,false,options,validated),false);

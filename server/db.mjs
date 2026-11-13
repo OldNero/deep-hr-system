@@ -18,7 +18,8 @@ export function openDatabase(filename = process.env.DATABASE_PATH || 'data/hr.sq
     CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT,'Audit history is append only'); END;
     CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,employee_id TEXT,name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,classification TEXT NOT NULL,path TEXT NOT NULL,sha256 TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS import_batches(id TEXT PRIMARY KEY,filename TEXT NOT NULL,hash TEXT NOT NULL,uploader TEXT NOT NULL,created_at TEXT NOT NULL,mapping TEXT NOT NULL,preview TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'preview',result TEXT);
-    CREATE UNIQUE INDEX IF NOT EXISTS import_committed_hash ON import_batches(hash) WHERE status='committed';
+    DROP INDEX IF EXISTS import_committed_hash;
+    CREATE INDEX IF NOT EXISTS import_batch_hash ON import_batches(hash);
     CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,reset_at INTEGER NOT NULL);
   `);
   return db;
