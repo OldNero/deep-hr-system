@@ -160,9 +160,20 @@ export function createApplication(options={}){
       if(pathname==='/api/trash'&&method==='POST'){
         admin(user);db.exec('BEGIN IMMEDIATE');try{const result=moveToTrash(db,{collection:body.collection,recordId:body.recordId,userId:user.id,reason:body.reason,audit});db.exec('COMMIT');return respond(result,201);}catch(error){db.exec('ROLLBACK');throw error;}
       }
+      if(pathname==='/api/trash/purge'&&method==='POST'){
+        admin(user);
+        const ids=Array.isArray(body.ids)?body.ids.filter(id=>typeof id==='string'):[];
+        if(!ids.length)fail('Select the items to delete',400);
+        const reason=typeof body.reason==='string'&&body.reason.trim()?body.reason.trim():'Permanent deletion from the recycle bin';
+        const results=[];db.exec('BEGIN IMMEDIATE');
+        try{for(const trashId of ids)results.push(permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason,audit}));db.exec('COMMIT');}
+        catch(error){db.exec('ROLLBACK');throw error;}
+        for(const result of results){if(result.cleanupPath){try{unlinkSync(result.cleanupPath);}catch(error){console.error('Unable to remove purged encrypted attachment:',error.code||'unknown');}delete result.cleanupPath;}}
+        return respond({deleted:results.length});
+      }
       const trashAction=pathname.match(/^\/api\/trash\/([^/]+)\/(restore|purge)$/);
       if(trashAction&&method==='POST'){
-        admin(user);const [,trashId,action]=trashAction;if(action==='purge'&&body.confirmPhrase!=='احذف نهائياً')fail('اكتب «احذف نهائياً» حرفياً للتأكيد');db.exec('BEGIN IMMEDIATE');let result;try{result=action==='restore'?restoreFromTrash(db,{id:trashId,userId:user.id,reason:body.reason,audit}):permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason:body.reason,audit});db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}if(result.cleanupPath){try{unlinkSync(result.cleanupPath);}catch(error){console.error('Unable to remove purged encrypted attachment from storage:',error.code||'unknown');}delete result.cleanupPath;}return respond(result);
+        admin(user);const [,trashId,action]=trashAction;const trashReason=typeof body.reason==='string'&&body.reason.trim()?body.reason.trim():'Permanent deletion from the recycle bin';db.exec('BEGIN IMMEDIATE');let result;try{result=action==='restore'?restoreFromTrash(db,{id:trashId,userId:user.id,reason:body.reason,audit}):permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason:trashReason,audit});db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}if(result.cleanupPath){try{unlinkSync(result.cleanupPath);}catch(error){console.error('Unable to remove purged encrypted attachment from storage:',error.code||'unknown');}delete result.cleanupPath;}return respond(result);
       }
       if(pathname==='/api/files'&&method==='POST'){
         const input=z.object({name:z.string().min(1).max(200),mime:z.enum(['application/pdf','image/png','image/jpeg']),content:z.string(),employeeId:z.string().optional(),classification:z.enum(['general','identity','medical','bank']).default('general')}).parse(body);const content=Buffer.from(input.content,'base64');if(!content.length||content.length>5*1024*1024)fail('Upload limit is 5 MB');const valid=input.mime==='application/pdf'?content.subarray(0,5).toString()==='%PDF-':input.mime==='image/png'?content.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):content[0]===255&&content[1]===216&&content[2]===255;if(!valid)fail('File contents do not match the declared file type');if(input.employeeId&&!listRecords(db,'employees').some(e=>e.id===input.employeeId))fail('Employee not found',404);
