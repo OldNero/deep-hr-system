@@ -165,11 +165,14 @@ export function createApplication(options={}){
         const ids=Array.isArray(body.ids)?body.ids.filter(id=>typeof id==='string'):[];
         if(!ids.length)fail('Select the items to delete',400);
         const reason=typeof body.reason==='string'&&body.reason.trim()?body.reason.trim():'Permanent deletion from the recycle bin';
-        const results=[];db.exec('BEGIN IMMEDIATE');
-        try{for(const trashId of ids)results.push(permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason,audit}));db.exec('COMMIT');}
-        catch(error){db.exec('ROLLBACK');throw error;}
+        const results=[],failed=[];
+        for(const trashId of ids){
+          db.exec('BEGIN IMMEDIATE');
+          try{results.push(permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason,audit}));db.exec('COMMIT');}
+          catch(error){db.exec('ROLLBACK');failed.push({id:trashId,message:error.message,status:error.status||400});}
+        }
         for(const result of results){if(result.cleanupPath){try{unlinkSync(result.cleanupPath);}catch(error){console.error('Unable to remove purged encrypted attachment:',error.code||'unknown');}delete result.cleanupPath;}}
-        return respond({deleted:results.length});
+        return respond({deleted:results.length,failed});
       }
       const trashAction=pathname.match(/^\/api\/trash\/([^/]+)\/(restore|purge)$/);
       if(trashAction&&method==='POST'){

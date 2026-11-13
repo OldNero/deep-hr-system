@@ -45,6 +45,27 @@ export function listTrash(db) {
   });
 }
 
+
+/** الجداول التي ما زالت تشير إلى هذا السجل، مع عدد الصفوف. */
+function referencingRows(db, table, id) {
+  const out = [];
+  let tables = [];
+  try { tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name); } catch { return out; }
+  for (const name of tables) {
+    if (name === table || name === 'trash_items' || name.startsWith('sqlite_')) continue;
+    let keys = [];
+    try { keys = db.prepare(`PRAGMA foreign_key_list(${name})`).all(); } catch { continue; }
+    for (const key of keys) {
+      if (key.table !== table) continue;
+      try {
+        const count = db.prepare(`SELECT COUNT(*) n FROM ${name} WHERE ${key.from}=?`).get(id).n;
+        if (count) out.push({ table: name, column: key.from, count });
+      } catch {}
+    }
+  }
+  return out.sort((a, b) => b.count - a.count);
+}
+
 function restrictTrash(db,collection,row) {
   const record=jsonRecord(row),status=record.status;
   if(collection==='leave'&&['approved','completed'].includes(status))throw Object.assign(new Error('Cancel approved leave and reverse its balance entry before moving it to trash'),{status:409});
@@ -120,7 +141,17 @@ export function permanentlyDeleteFromTrash(db,{id,userId,reason,audit}) {
     db.prepare('DELETE FROM trash_items WHERE id=?').run(id);
     audit?.({action:'record.permanently-deleted',entity:item.collection,recordId:item.record_id,reason:reason.trim(),details:{trashId:id,deletedAt:item.deleted_at,deletedBy:userId}});
   }catch(error){
-    if(error.code?.startsWith('SQLITE_CONSTRAINT')||/FOREIGN KEY constraint failed/.test(error.message))throw Object.assign(new Error('Linked records or immutable ledgers prevent permanent deletion. Move or resolve those records first.'),{status:409});
+    if(error.code?.startsWith('SQLITE_CONSTRAINT')||/FOREIGN KEY constraint failed/.test(error.message)){
+      let label=item.collection,ledger=0;
+      try{label=trashLabel(db,item.collection,JSON.parse(item.snapshot||'{}')).label||item.collection;}catch{}
+      try{ledger=db.prepare('SELECT COUNT(*) n FROM finance_ledger WHERE record_id=?').get(item.record_id).n;}catch{}
+      const linked=referencingRows(db,item.collection,item.record_id);
+      const held=[
+        ledger>0?`${ledger} ledger ${ledger===1?'entry':'entries'}`:'',
+        ...linked.map(entry=>`${entry.count} in ${entry.table}`),
+      ].filter(Boolean).join(', ')||'other records';
+      throw Object.assign(new Error(`Cannot permanently delete «${label}» (${item.collection}): still referenced by ${held}. Resolve those first.`),{status:409,blockedBy:label,ledgerEntries:ledger,linked});
+    }
     throw error;
   }
   return {id:item.id,collection:item.collection,recordId:item.record_id,deleted:true,cleanupPath:resolvedFilePath&&existsSync(resolvedFilePath)?resolvedFilePath:null};
