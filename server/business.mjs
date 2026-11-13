@@ -5,7 +5,6 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { attendanceSummary, monthlyLeaveAccrual, sickPayBands, validateDeductions, normalizeSaudiIban } from './calculations.mjs';
 import { installCompanyTemplates, syncCompanyTemplates } from './company-templates.mjs';
-import { installCompanyEmployeeProfile } from './company-employee-profile.mjs';
 import { getSetting, setSetting } from './db.mjs';
 import { escapeTemplateValue } from './template-layout.mjs';
 import { isTrashed } from './trash.mjs';
@@ -144,7 +143,7 @@ const service=leaveServiceStart(db,employee),activeRows=ledgerRows.filter(afterO
 const earnedMilli=earnedLeave(db,service.date,asOf,start),net=activeRows.reduce((sum,row)=>sum+row.days_milli,0),used=activeRows.filter(x=>x.kind==='usage').reduce((s,x)=>s-x.days_milli,0);
 return {earnedDays:earnedMilli/1000,availableDays:(earnedMilli+net)/1000,usedDays:used/1000,reservedDays:0,openingDays:opening?opening.days_milli/1000:0,openingAsOf:opening?.data.asOf,asOf,accrualStartDate:service.date,accrualStartBasis:service.basis,countingBasis:'completed_service_months',accrualConvention:'21-days-yearly-accrued-monthly-30-after-five-years',reviewRequired:false,ledger:ledgerRows};
 }
-export function initBusiness(db){db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));if(!listRecords(db,'reminderRules').length)createRecord(db,'reminderRules',{nameAr:'تذكيرات انتهاء المستندات',nameEn:'Document expiry reminders',thresholds:[90,60,30,14,7,1,0],status:'active'},{internal:true});installCompanyEmployeeProfile(db,{createRecord,getSetting,setSetting});installCompanyTemplates(db,{createRecord,listRecords});syncCompanyTemplates(db,{updateRecord,listRecords});installAttendanceShifts(db,{createRecord,listRecords});}
+export function initBusiness(db){db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));if(!listRecords(db,'reminderRules').length)createRecord(db,'reminderRules',{nameAr:'تذكيرات انتهاء المستندات',nameEn:'Document expiry reminders',thresholds:[90,60,30,14,7,1,0],status:'active'},{internal:true});installCompanyTemplates(db,{createRecord,listRecords});syncCompanyTemplates(db,{updateRecord,listRecords});installAttendanceShifts(db,{createRecord,listRecords});}
 function payrollLocked(db,workDate){return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period===String(workDate).slice(0,7));}
 function payrollRangeLocked(db,startDate,endDate){const startPeriod=String(startDate).slice(0,7),endPeriod=String(endDate).slice(0,7);return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period>=startPeriod&&p.period<=endPeriod);}
 function approvedOverlap(db,record){return listRecords(db,'leave').find(x=>x.id!==record.id&&x.employeeId===record.employeeId&&['approved','completed'].includes(x.status)&&x.startDate<=record.endDate&&x.endDate>=record.startDate);}

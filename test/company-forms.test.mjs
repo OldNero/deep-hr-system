@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openDatabase, setSetting } from '../server/db.mjs';
+import { openDatabase, setSetting, getSetting } from '../server/db.mjs';
 import { initBusiness, createRecord, updateRecord, getRecord, listRecords, handleBusiness, previewTemplate, validateTemplateInputs, runReminders } from '../server/business.mjs';
 import { renderSafeContent } from '../server/template-layout.mjs';
 import { renderIssued } from '../server/printing.mjs';
 import { documentAllowed } from '../server/security.mjs';
+import { installCompanyEmployeeProfile } from '../server/company-employee-profile.mjs';
 
 function fixture(t){
   const db=openDatabase(':memory:');initBusiness(db);t.after(()=>db.close());
@@ -93,7 +94,7 @@ test('changing a declared input schema withdraws prior wording approval',async t
 });
 
 test('optional department and job defaults resolve permitted source data and allow one-off overrides',async t=>{
-  const {db,user,employee,call,template}=fixture(t),form=template({inputFields:[field('department_reference','text',{defaultVariable:'employee.department'}),field('job_title_reference','text',{defaultVariable:'employee.job_title'})],content:'Department: {{input.department_reference}}\nJob: {{input.job_title_reference}}'});
+  const {db,user,employee,call,template}=fixture(t);installCompanyEmployeeProfile(db,{createRecord,getSetting,setSetting});const form=template({inputFields:[field('department_reference','text',{defaultVariable:'employee.department'}),field('job_title_reference','text',{defaultVariable:'employee.job_title'})],content:'Department: {{input.department_reference}}\nJob: {{input.job_title_reference}}'});
   const normal=previewTemplate(db,form,employee,null,{},user);assert.deepEqual(normal.missing,[]);assert.deepEqual(normal.inputs,{});assert.deepEqual(normal.resolvedInputs,{department_reference:'Fictional Department',job_title_reference:'Fictional Job'});
   const manual=previewTemplate(db,form,employee,null,{inputs:{department_reference:'One-off fictional team',job_title_reference:''}},user);assert.deepEqual(manual.missing,[]);assert.deepEqual(manual.inputs,{department_reference:'One-off fictional team',job_title_reference:''});assert.deepEqual(manual.resolvedInputs,{department_reference:'One-off fictional team'});assert.equal(getRecord(db,'employees',employee.id).departmentId,employee.departmentId);
   const sourceEmployee=createRecord(db,'employees',{number:'FORM-SOURCE-02',nameEn:'Fictional source employee',customValues:{company_source_job_title:'Fictional source role'}});
@@ -114,7 +115,7 @@ test('only the versioned company profile expands section headers and bounds tabl
 });
 
 test('reference-only source dates cannot drive reminders through selected keys or legacy rules',async t=>{
-  const {db,employee,call}=fixture(t),sourceKey='company_contract_expiry_reference',due='2026-11-20';
+  const {db,employee,call}=fixture(t);installCompanyEmployeeProfile(db,{createRecord,getSetting,setSetting});const sourceKey='company_contract_expiry_reference',due='2026-11-20';
   await call(`/api/employees/${employee.id}`,{version:employee.version,customValues:{[sourceKey]:due}},'PUT');
   await assert.rejects(call('/api/reminderRules',{nameEn:'Fictional reference date rule',documentTypes:['custom'],customFieldKeys:[sourceKey],thresholds:[30]}),error=>error.status===400);
   const sourceField=listRecords(db,'customFields').find(field=>field.key===sourceKey),rule=listRecords(db,'reminderRules')[0];

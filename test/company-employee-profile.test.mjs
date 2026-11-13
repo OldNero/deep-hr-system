@@ -93,7 +93,7 @@ test('an existing employee keeps their employee number when the sheet is importe
 
 test('installing the company profile refuses to weaken or partially recreate a field', t => {
   for (const change of [{ classification: 'general' }, { sourceReferenceOnly: undefined }, { sourceReferenceOnly: false }, { companyProfile: undefined }, { companyProfile: 'another-profile' }]) {
-    const db = fixture(t);
+    const db = fixture(t);installCompanyEmployeeProfile(db, { createRecord, getSetting, setSetting });
     const field = listRecords(db, 'customFields').find(item => item.key === 'company_gross_salary_reference');
     const data = JSON.parse(db.prepare('SELECT data FROM custom_fields WHERE id=?').get(field.id).data);
     for (const [key, value] of Object.entries(change)) { if (value === undefined) delete data[key]; else data[key] = value; }
