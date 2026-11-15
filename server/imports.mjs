@@ -97,7 +97,7 @@ function parseIdentifier(raw, field, warnings) {
 }
 
 function parseStatus(word, worker) {
-  if (/ساري|سارية|valid|نشط|active|عامل/.test(word)) return worker ? 'active' : 'valid';
+  if (/ساري|سارية|valid|نشط|active|عامل|رأس العمل/.test(word)) return worker ? 'active' : 'valid';
   if (/منته|expired/.test(word)) return worker ? 'ended' : 'expired';
   if (/إجاز|اجاز|vacation/.test(word)) return 'vacation';
   if (/موقوف|suspend/.test(word)) return 'suspended';

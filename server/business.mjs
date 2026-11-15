@@ -481,7 +481,8 @@ export function runReminders(db,{audit,now=new Date()}={}){
         for(const [field,type] of [['iqamaExpiry','iqama'],['passportExpiry','passport'],['workPermitExpiry','work_permit'],['healthCertificateExpiry','health_certificate']])if(employee[field])candidates.push({employeeId:employee.id,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field,type,dueDate:employee[field],classification:type==='health_certificate'?'medical':'general'});
         for(const field of customFields)if(employee.customValues?.[field.key])candidates.push({employeeId:employee.id,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field:field.key,type:'custom',dueDate:employee.customValues[field.key],labelAr:field.labelAr,labelEn:field.labelEn,classification:field.classification==='health'?'medical':field.classification||'general'});
       }
-      for(const contract of listRecords(db,'contracts').filter(c=>c.status==='active'&&c.type!=='indefinite'&&validDate(c.endDate))){
+      const activeEmployeeIds=new Set(listRecords(db,'employees').filter(e=>e.status==='active').map(e=>e.id));
+      for(const contract of listRecords(db,'contracts').filter(c=>c.status==='active'&&c.type!=='indefinite'&&validDate(c.endDate)&&activeEmployeeIds.has(c.employeeId))){
         const base={employeeId:contract.employeeId,sourceId:contract.id,sourceVersion:contract.version,classification:'general'};
         candidates.push({...base,field:'endDate',type:'contract',dueDate:contract.endDate});
         if(Number.isInteger(contract.noticeDays))candidates.push({...base,field:'noticeDeadline',type:'contract_notice',dueDate:addDays(contract.endDate,-contract.noticeDays),contractEndDate:contract.endDate,noticeDays:contract.noticeDays,deadlineBasis:'recorded_contract_term_requires_review'});
