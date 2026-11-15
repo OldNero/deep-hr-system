@@ -14,6 +14,8 @@
     "test": "node --test --test-concurrency=1 test/*.test.mjs web/test/*.test.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "restore": "node --env-file-if-exists=.env scripts/backup.mjs restore",
+    "archive": "node --env-file-if-exists=.env scripts/archive.mjs",
+    "upload:backup": "node --env-file-if-exists=.env scripts/upload-backup.mjs",
     "verify:audit": "node --env-file-if-exists=.env scripts/verify-audit.mjs"
   },
   "dependencies": {
