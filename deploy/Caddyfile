@@ -1,0 +1,32 @@
+# Caddy reverse proxy for Deep HR System on Oracle Cloud Always Free.
+# Replace hr.example.com with the real hostname, then: systemctl reload caddy
+#
+# Caddy obtains and renews the Let's Encrypt certificate automatically, so port
+# 80 and 443 must be open in the Oracle VCN security list and in ufw.
+
+hr.example.com {
+	encode zstd gzip
+
+	# The application itself listens on loopback only.
+	reverse_proxy 127.0.0.1:4310 {
+		header_up X-Real-IP {remote_host}
+	}
+
+	# Matches the application's own 5 MB import limit with headroom.
+	request_body {
+		max_size 10MB
+	}
+
+	# Access logs deliberately exclude request bodies and cookies.
+	log {
+		output file /var/log/caddy/deep-hr-access.log
+		format json
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}

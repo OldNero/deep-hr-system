@@ -19,6 +19,7 @@ Owner decision, 7 November 2026: keep the system local for now. Remote deploymen
 ## Data and configuration
 
 - `data/hr.sqlite`: persistent company database, WAL and relational constraints. Keep it on a **local fixed disk**; SQLite must not run on a network share. The application is designed for one server and modest company workloads, not multiple application replicas.
+- `data/hr-archive.sqlite`: separate register of former employees (retired, resigned, dismissed). `npm run archive -- add <identity>` snapshots the employee, records the departure and archives the working record; `list` and `remove` review or reverse it. Encrypted backups include this database.
 - `data/storage.key`: AES-256-GCM attachment and MFA-secret encryption key. Protect it and back it up; losing it makes encrypted content unreadable.
 - `storage/*.enc`: encrypted private uploads. No public upload directory is served.
 - `.env.example`: configuration template without credentials. Copy to `.env` only when needed. Never commit real secrets or personnel records.

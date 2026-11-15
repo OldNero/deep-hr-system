@@ -1,5 +1,9 @@
 # Deployment, recovery and handover
 
+## Hosting decision update, 15 November 2026
+
+The owner replaced the local-only decision: the system is to be hosted on **Oracle Cloud Always Free** (Ubuntu 24.04, Ampere A1) behind public HTTPS, with a development copy left on the office PC. The database remains SQLite on the instance's own block storage. SQLite has no server component, so a "cloud database" means running the application on the instance rather than pointing a local process at a remote database file or network share. The step-by-step runbook is [deploy/README.md](../deploy/README.md); production gates 1–7 below still apply, in particular the Saudi-region and PDPL conditions.
+
 ## Owner hosting decision, 7 November 2026
 
 The owner selected **keep it local for now**. Continue using this computer at `http://127.0.0.1:4310`, with the server bound to `127.0.0.1`. Remote hosting, cloud accounts and network exposure are deferred. The production gates below apply to a future deployment; this hosting decision does not approve unfinished HR calculations, company policies or retention decisions.

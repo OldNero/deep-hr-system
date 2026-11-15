@@ -1,0 +1,34 @@
+[Unit]
+Description=Deep HR System (HR workspace)
+Documentation=file:///opt/deep-hr-system/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hr
+Group=hr
+WorkingDirectory=/opt/deep-hr-system
+EnvironmentFile=/opt/deep-hr-system/.env
+ExecStart=/usr/bin/node server/index.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+# The app binds 127.0.0.1 only; Caddy terminates TLS in front of it.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=false
+ReadWritePaths=/opt/deep-hr-system/data /opt/deep-hr-system/storage /opt/deep-hr-system/backups
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
