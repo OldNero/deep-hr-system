@@ -200,8 +200,21 @@ export function createApplication(options={}){
         if(body.employeeId&&!employee)fail('Employee not found',404);
         const word=await filledWordFile(db,template,employee,body,user);
         const {docxToPdf}=await import('./word-pdf.mjs');
-        const pdf=await docxToPdf(word);
-        audit({action:'template.pdf-exported',entity:'templates',recordId:id});
+        let pdf;
+        try{
+          pdf=await docxToPdf(word);
+          audit({action:'template.pdf-exported',entity:'templates',recordId:id});
+        }catch(wordError){
+          // Word automation can be refused while Word is busy or showing a dialog
+          // (RPC_E_CALL_REJECTED). Fall back to the same rendered text through
+          // Chromium so printing never fails because of the Office engine.
+          const preview=previewTemplate(db,template,employee,null,body,user),company=getSetting(db,'company')||{};
+          const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const html=`<!doctype html><html dir="${template.language==='en'?'ltr':'rtl'}"><head><meta charset="utf-8"><style>@page{size:A4;margin:18mm}body{font-family:'Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12pt;line-height:2;color:#111}h1{font-size:14pt;text-align:center;margin:0 0 3pt}h2{font-size:12.5pt;text-align:center;margin:0 0 14pt;font-weight:600}.content{white-space:pre-wrap}</style></head><body><h1>${escape(company.nameAr||'')}</h1><h2>${escape(template.nameAr||template.nameEn||'')}</h2><div class="content">${escape(preview.content||'')}</div></body></html>`;
+          const {createPdf}=await import('./printing.mjs');
+          pdf=await createPdf(html);
+          audit({action:'template.pdf-exported',entity:'templates',recordId:id,details:{fallback:'html-to-pdf',wordError:String(wordError.message).slice(0,160)}});
+        }
         return respond(pdf,200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${encodeURIComponent(template.nameAr||template.nameEn||'form')}.pdf"`},true);
       }
       if(/^\/api\/templates\/[^/]+\/word$/.test(pathname)&&method==='POST'){
