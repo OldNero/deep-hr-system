@@ -156,7 +156,7 @@ button.link-button{background:none;border:0;color:var(--brand,#8a1f2b);font-weig
 .dash-card .card-head{padding:18px 20px 14px}
 .dash-card .dash-gaps{padding:0 20px 16px}
 .dash-card .dash-list{padding:0 20px 14px}
-.dash-card .dash-week{padding:14px 20px 18px}
+.dash-card .dash-week{padding:14px 20px 18px;margin-top:18px}
 .dash-gaps button{padding:11px 0}
 .dash-row{padding:10px 0}
 .dash-quick{gap:12px}
@@ -225,3 +225,9 @@ button.link-button{background:none;border:0;color:var(--brand,#8a1f2b);font-weig
 @media(max-width:640px){.stats-card{padding:16px}.stats-split{grid-template-columns:1fr}.stats-mini{grid-template-columns:1fr}.stats-table{font-size:12px}.stats-bar-row>span{font-size:11.5px}}
 .stats-share{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .stats-inline-bar{width:64px;margin-inline-end:0}
+
+/* Card bodies share the head's horizontal padding, and cards no longer stretch
+   a short column to the height of its taller neighbour. */
+.dash-card .dash-quick{padding:0 20px 18px}
+.dash-card .dash-empty{padding:14px 20px}
+.dash-cols,.dash-lower{align-items:start}
