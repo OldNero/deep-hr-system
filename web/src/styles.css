@@ -231,3 +231,7 @@ button.link-button{background:none;border:0;color:var(--brand,#8a1f2b);font-weig
 .dash-card .dash-quick{padding:0 20px 18px}
 .dash-card .dash-empty{padding:14px 20px}
 .dash-cols,.dash-lower{align-items:start}
+/* Employees → In training: a sub-entry nested under the Employees item. */
+.sidebar nav button.nav-sub{padding-inline-start:36px}
+.sidebar nav button.nav-sub svg{width:16px;height:16px;opacity:.85}
+.sidebar nav button.nav-sub span{font-size:13.5px}
