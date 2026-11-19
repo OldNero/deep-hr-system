@@ -235,3 +235,41 @@ button.link-button{background:none;border:0;color:var(--brand,#8a1f2b);font-weig
 .sidebar nav button.nav-sub{padding-inline-start:36px}
 .sidebar nav button.nav-sub svg{width:16px;height:16px;opacity:.85}
 .sidebar nav button.nav-sub span{font-size:13.5px}
+/* Sidebar: collapsible rail and toggleable sub-menus */
+.sidebar nav .nav-group{display:flex;align-items:center;gap:2px;border-radius:6px}
+.sidebar nav .nav-group>button.nav-link{display:flex;align-items:center;gap:11px;flex:1;min-width:0;min-height:41px;border-radius:6px;padding:7px 13px;text-align:start;color:#777e8b;font-size:14px;font-weight:600;transition:background .15s;position:relative}
+.sidebar nav .nav-group>button.nav-link svg{color:#9298a4;flex-shrink:0}
+.sidebar nav .nav-group>button.nav-link:hover{background:#f8f9fb;color:#545b69}
+.sidebar nav .nav-group.active>button.nav-link{background:#fcf0f2;color:#ac1c2d}
+.sidebar nav .nav-group.active>button.nav-link svg{color:#b41e31}
+.sidebar nav .nav-group.active>button.nav-link .active-indicator{inset-inline-start:-14px}
+.sidebar nav .nav-toggle{width:24px;min-width:24px;height:30px;display:grid;place-items:center;border-radius:6px;color:#a8aeb9;transition:background .15s}
+.sidebar nav .nav-toggle:hover{background:#f2f3f6;color:#6b7280}
+.sidebar nav .nav-toggle svg{transition:transform .18s}
+.sidebar nav .nav-toggle svg.open{transform:rotate(180deg)}
+.sidebar .nav-collapse{display:flex;align-items:center;gap:11px;width:100%;min-height:37px;padding:6px 13px;margin-bottom:6px;border-radius:6px;color:#9aa0ab;font-size:13px;font-weight:600}
+.sidebar .nav-collapse:hover{background:#f8f9fb;color:#545b69}
+@media(min-width:801px){
+  .app-shell.collapsed{--sidebar:76px}
+  .app-shell.collapsed .sidebar{padding-inline:8px}
+  .app-shell.collapsed .sidebar .brand>div,
+  .app-shell.collapsed .workspace-label>div,
+  .app-shell.collapsed .workspace-label>svg,
+  .app-shell.collapsed .nav-label,
+  .app-shell.collapsed .private-card,
+  .app-shell.collapsed .sidebar nav span,
+  .app-shell.collapsed .sidebar-bottom span,
+  .app-shell.collapsed .sidebar nav .nav-toggle{display:none}
+  .app-shell.collapsed .sidebar nav>button,
+  .app-shell.collapsed .sidebar nav .nav-group>button.nav-link,
+  .app-shell.collapsed .sidebar .nav-collapse{justify-content:center;padding-inline:0}
+  .app-shell.collapsed .sidebar nav .nav-group{justify-content:center}
+  .app-shell.collapsed .nav-sub{display:none}
+  .app-shell.collapsed .sidebar .brand{height:74px;padding-block:14px;justify-content:center}
+  .app-shell.collapsed .sidebar .brand-logo,.app-shell.collapsed .sidebar .brand-logo img{width:44px;min-width:44px;height:38px}
+  .app-shell.collapsed .workspace-label{justify-content:center;padding-inline:0}
+  .app-shell.collapsed .user-menu{padding-inline:0;justify-content:center;gap:0}
+  .app-shell.collapsed .user-menu>div{display:none}
+  .app-shell.collapsed .user-menu>button{display:none}
+}
+@media(max-width:800px){.sidebar .nav-collapse{display:none}}
