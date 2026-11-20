@@ -328,3 +328,5 @@ select:not(.select-native):disabled{opacity:.55;cursor:not-allowed}
 .select-option{min-height:0;padding:6px 9px}
 
 .workspace-filter .searchable-select input{padding-inline-end:26px}
+html[data-theme=dark]{color-scheme:dark}
+html[data-theme=dark] .theme-button{color:#c9d2e4}
