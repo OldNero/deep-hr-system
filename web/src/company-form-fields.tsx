@@ -1,5 +1,6 @@
 import type { CompanyInputField } from './company-form-utils';
 import './company-forms.css';
+import {Select,setControlLanguage} from './select-control';
 
 type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistration?: string; addressAr?: string; addressEn?: string; email?: string; logo?: string};
 
@@ -34,15 +35,15 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
       return <label key={field.key} className={field.type === 'textarea' ? 'full' : ''}>
         <span>{label}{field.type === 'money' && !/ريال|SAR/i.test(label) && ` (${t('ريال', 'SAR')})`}{field.required && <b className="required"> *</b>}</span>
         {field.type === 'textarea' ? <textarea {...common} rows={3} maxLength={field.maxLength || 10000} dir="auto" value={String(value)} onChange={event => onChange(field.key, event.target.value)} />
-          : field.type === 'boolean' ? <select {...common} value={value === '' ? '' : String(value)} onChange={event => onChange(field.key, event.target.value)}>
+          : field.type === 'boolean' ? <Select {...common} value={value === '' ? '' : String(value)} onChange={event => onChange(field.key, event.target.value)}>
             <option value="">{t('اختر...', 'Select…')}</option><option value="true">{t('نعم', 'Yes')}</option><option value="false">{t('لا', 'No')}</option>
-          </select> : field.type === 'dropdown' ? <select {...common} value={String(value)} onChange={event => onChange(field.key, event.target.value)}>
+          </Select> : field.type === 'dropdown' ? <Select {...common} value={String(value)} onChange={event => onChange(field.key, event.target.value)}>
             <option value="">{t('اختر...', 'Select…')}</option>{(field.options || []).map(option => {
               const stable = typeof option === 'string' ? option : option.value;
               const text = typeof option === 'string' ? option : language === 'ar' ? option.labelAr || option.value : option.labelEn || option.labelAr || option.value;
               return <option key={stable} value={stable}>{text}</option>;
             })}
-          </select> : <input {...common} type={field.type === 'money' ? 'text' : field.type}
+          </Select> : <input {...common} type={field.type === 'money' ? 'text' : field.type}
             inputMode={field.type === 'money' ? 'decimal' : undefined} pattern={field.type === 'money' ? '-?[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?' : undefined}
             min={field.type === 'number' ? field.min : undefined} max={field.type === 'number' ? field.max : undefined}
             step={field.type === 'number' ? 'any' : undefined} maxLength={field.maxLength || 10000}
