@@ -8,13 +8,16 @@ import { DatabaseSync } from 'node:sqlite';
 
 const pattern=/^deep-hr-[0-9TZ-]+-[a-f0-9]{6}\.amhr$/;
 
-const directory=()=>path.resolve(process.env.BACKUP_DIRECTORY||'backups');
 const dataPaths=()=>({
   database:path.resolve(process.env.DATABASE_PATH||'data/hr.sqlite'),
   archive:path.resolve(process.env.ARCHIVE_DATABASE_PATH||'data/hr-archive.sqlite'),
   storage:path.resolve(process.env.STORAGE_PATH||'storage'),
   key:path.resolve(process.env.KEY_PATH||'data/storage.key')
 });
+// Backups default to a folder beside the live database rather than inside the
+// checkout: the deploy resets the code directory, the data directory is the one
+// place that survives it.
+const directory=()=>process.env.BACKUP_DIRECTORY?path.resolve(process.env.BACKUP_DIRECTORY):path.join(path.dirname(dataPaths().database),'backups');
 const marker=()=>path.join(directory(),'pending-restore.json');
 const stamp=()=>new Date().toISOString().replace(/[:.]/g,'-');
 
