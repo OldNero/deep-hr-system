@@ -15,6 +15,7 @@ import {prepareReport,reportDocument} from './reports.mjs';
 import {validateReportRange,inAttendancePeriod} from './company-period.mjs';
 import {initPrivacy,handlePrivacy,listPrivacy} from './privacy.mjs';
 import {listTrash,moveToTrash,restoreFromTrash,permanentlyDeleteFromTrash,isTrashed} from './trash.mjs';
+import {listBackups,backupPath,backupDirectory,createBackupNow,stageRestore,pendingRestore,cancelRestore,applyPendingRestore} from './backups.mjs';
 
 const ROOT=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.woff':'font/woff','.json':'application/json'};
@@ -27,6 +28,9 @@ const admin=(user)=>{if(user?.role!=='administrator')fail('Administrator access 
 const cookie=(token,expired=false)=>`amhr_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${expired?0:28800}${process.env.SECURE_COOKIES==='true'?'; Secure':''}`;
 
 export function createApplication(options={}){
+  // A staged restore is applied here, before the database is opened, so the swap
+  // is a file copy rather than a write under a live connection.
+  if(!options.db)applyPendingRestore(message=>console.log(message));
   const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
@@ -58,7 +62,7 @@ export function createApplication(options={}){
       if(writeMethods.has(method)){
         const origin=req.headers.origin,devOrigins=(process.env.DEV_APP_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN,...devOrigins].filter(Boolean).includes(origin))fail('Origin not allowed',403);
         if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail('JSON request required',415);
-        let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>8*1024*1024)fail('Request exceeds 8 MB',413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
+        let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(bodyLimit>8388608?'Request exceeds 96 MB':'Request exceeds 8 MB',413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
         if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');
       }
       let user=readSession(db,req.headers.cookie);const audit=e=>auditEvent(db,user,e);
@@ -109,6 +113,38 @@ export function createApplication(options={}){
         if(method==='PUT'){admin(user);if(body.payrollRules&&typeof body.payrollRules==='object'){const rules={...getSetting(db,'payrollRules',{}),...body.payrollRules};const clean={};for(const [key,value] of Object.entries(rules)){if(key==='gosi'||key==='overtime')clean[key]=value!==false&&value!=='false';else if(Number.isFinite(Number(value))&&Number(value)>=0)clean[key]=Number(value);}setSetting(db,'payrollRules',clean);audit({action:'settings.payroll-rules',entity:'settings',recordId:'payrollRules',details:clean});return respond({payrollRules:clean});}const old=getSetting(db,'company'),changes=body.company||body;const allowed=['nameAr','nameEn','addressAr','addressEn','commercialRegistration','phone','email','signatory','signatoryTitle','language','shortageLabelAr','shortageLabelEn','retentionDays'];const next={...old,...Object.fromEntries(Object.entries(changes).filter(([k])=>allowed.includes(k)))};setSetting(db,'company',next);audit({action:'settings.updated',entity:'company',before:old,after:next});return respond({company:next});}
       }
       if(pathname==='/api/audit'&&method==='GET'){admin(user);return respond(db.prepare('SELECT audit_events.*,users.name actor_name FROM audit_events LEFT JOIN users ON users.id=audit_events.actor_id ORDER BY audit_events.rowid DESC LIMIT 1000').all().map(r=>({...r,actorId:r.actor_id,actorName:r.actor_name||r.actor_id||'system',recordId:r.record_id,timestamp:r.at,changes:JSON.parse(r.changes)})));}
+      if(pathname==='/api/backups'&&method==='GET'){
+        admin(user);
+        return respond({directory:backupDirectory(),passwordConfigured:!!process.env.BACKUP_PASSWORD,scheduled:!!process.env.BACKUP_PASSWORD&&process.env.JOBS_DISABLED!=='true',items:listBackups(),pending:pendingRestore(),status:getSetting(db,'backupStatus')});
+      }
+      if(pathname==='/api/backups'&&method==='POST'){
+        admin(user);
+        // The passphrase protects the downloaded file. Falling back to
+        // BACKUP_PASSWORD keeps the scheduled job and manual copies identical.
+        const passphrase=String(body.password||'').trim()||String(process.env.BACKUP_PASSWORD||'');
+        if(passphrase.length<16)fail('Enter a backup passphrase of at least 16 characters',400);
+        const created=await createBackupNow(passphrase);
+        audit({action:'backup.created',entity:'backups',recordId:created.name,details:{files:created.files}});
+        return respond({created,items:listBackups()},201);
+      }
+      if(pathname==='/api/backups/download'&&method==='GET'){
+        admin(user);
+        const file=backupPath(url.searchParams.get('name'));
+        const content=readFileSync(file);
+        audit({action:'backup.downloaded',entity:'backups',recordId:path.basename(file)});
+        return respond(content,200,{'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename="${path.basename(file)}"`,'Content-Length':String(content.length)},true);
+      }
+      if(pathname==='/api/backups/restore'&&method==='POST'){
+        admin(user);
+        const inline=typeof body.file==='string'?body.file:'';
+        if(!/^[A-Za-z0-9+/=\r\n]+$/.test(inline))fail('Send the backup file as base64',400);
+        const staged=await stageRestore({buffer:Buffer.from(inline,'base64'),password:String(body.password||process.env.BACKUP_PASSWORD||''),source:typeof body.filename==='string'?body.filename:null});
+        audit({action:'backup.restore-staged',entity:'backups',details:{files:staged.files}});
+        return respond({staged,pending:pendingRestore(),restartRequired:true},201);
+      }
+      if(pathname==='/api/backups/restore'&&method==='DELETE'){
+        admin(user);cancelRestore();audit({action:'backup.restore-cancelled',entity:'backups'});return respond({ok:true});
+      }
       if(pathname==='/api/imports/template.csv'&&method==='GET'){admin(user);const {importTemplateCsv}=await import('./imports.mjs');return respond(importTemplateCsv(),200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="employee-import-template.csv"'},true);}
       if(pathname==='/api/imports/mappings'){
         admin(user);if(method==='GET')return respond(getSetting(db,'importMappings',[]));
