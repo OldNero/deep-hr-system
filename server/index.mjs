@@ -253,6 +253,24 @@ export function createApplication(options={}){
         }
         return respond(pdf,200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${encodeURIComponent(template.nameAr||template.nameEn||'form')}.pdf"`},true);
       }
+      if(/^\/api\/templates\/[^/]+\/print$/.test(pathname)&&method==='POST'){
+        if(!user.permissions.print)fail('Document output permission is required / يتطلب صلاحية إخراج المستند',403);
+        const id=pathname.split('/')[3],template=listRecords(db,'templates').find(record=>record.id===id);
+        if(!template)fail('Template not found',404);
+        const employee=body.employeeId?listRecords(db,'employees').find(record=>record.id===body.employeeId):null;
+        if(body.employeeId&&!employee)fail('Employee not found',404);
+        const preview=previewTemplate(db,template,employee,null,body,user);
+        const {renderIssued}=await import('./printing.mjs');
+        // Printed by the browser the user already has: the server host installs
+        // no Chromium, so building a PDF here would only produce a failure.
+        const printDocument={id:'preview',reference:'',nameAr:template.nameAr,nameEn:template.nameEn,language:template.language||'ar',layoutProfile:template.layoutProfile,content:preview.content,sourceLetterhead:template.sourceLetterhead,issuedAt:new Date().toISOString(),snapshot:{inputs:preview.inputs||{},layoutProfile:template.layoutProfile,template:{sourceLetterhead:template.sourceLetterhead}}};
+        const printable=renderIssued(printDocument,getSetting(db,'company')||{});
+        // Tightened so one form stays on a single A4 page, the way the owner's Word file prints.
+        const sizing='<style>body.company-form{font-size:14px;line-height:1.2;padding-bottom:2.2cm}.company-form header.company-letterhead{padding:0 0 2px}.company-form h1{font-size:19px;margin:6px 0 6px}.company-form .form-table th,.company-form .form-table td{padding:2px 5px}</style>';
+        const html=printable.replace('</head>',sizing+'</head>').replace('</body>','<script>addEventListener(\'load\',function(){setTimeout(function(){print()},250)})</script></body>');
+        audit({action:'template.printed',entity:'templates',recordId:id});
+        return respond(html,200,{'Content-Type':'text/html; charset=utf-8'},true);
+      }
       if(/^\/api\/templates\/[^/]+\/word$/.test(pathname)&&method==='POST'){
         if(!user.permissions.print||!user.permissions.exports)fail('Document output permission is required / يتطلب صلاحية إخراج المستند',403);
         const id=pathname.split('/')[3],template=listRecords(db,'templates').find(record=>record.id===id);
