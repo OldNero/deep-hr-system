@@ -188,10 +188,6 @@ const definitions=[
       input('leave_duration','مدة الإجازة','Duration','text',{required:true,maxLength:120}),
       input('leave_start_date','تاريخ بداية الإجازة','Starting from','date',{required:true}),
       input('alternative_employee','الموظف البديل','Alternative Employee','text',{maxLength:200}),
-      input('cover_agreement','موقف الموظف البديل من التغطية','Covering employee decision','dropdown',{options:[
-        {value:'agree',labelAr:'موافق على تغطية أعمال الموظف لحين عودته / Agree',labelEn:'Agree to cover duties until return'},
-        {value:'disagree',labelAr:'غير موافق / Disagree',labelEn:'Disagree / غير موافق'},
-      ]}),
       input('annual_balance_current','رصيد الموظف حاليا','Current accrued annual leave balance','text',{maxLength:60}),
       input('annual_balance_after','رصيد الموظف بعد الطلب','Employee balance after request','text',{maxLength:60}),
     ],
@@ -213,7 +209,9 @@ const definitions=[
       ]),
       section('الموظف البديل','Alternative Employee',[
         '| الموظف البديل | {{input.alternative_employee}} | Alternative Employee |',
-        '| تغطية أعمال الموظف لحين عودته | {{input.cover_agreement}} | Cover duties until return |',
+        '| تغطية أعمال الموظف لحين عودته | ______ | Cover duties until return |',
+        '| غير موافق | ______ | Disagree / Reject |',
+        '| توقيع الموظف البديل | ______ | Covering Employee Signature |',
       ]),
       section('رصيد الموظف السنوي',"Employee's annual balance",[
         '| رصيد الموظف حاليا | {{input.annual_balance_current}} | Current accrued annual leave balance |',
