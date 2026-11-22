@@ -132,6 +132,8 @@ for (const source of SOURCES) {
 
 root.append(postcss.parse([
   SCOPE + ' .brand-logo{background:#fff;border-radius:12px;padding:3px}',
+  // Bank logos are drawn for white paper, so the chip stays light in dark mode.
+  SCOPE + ' .bank-badge{background:#fff;border-color:#2b3446;color:#5c6675}',
   SCOPE + ' .paper-brand{background:transparent}',
   SCOPE + ' .auth-art{background:linear-gradient(160deg,#18235f 0%,#1e3698 55%,#0f1940 100%)}',
   SCOPE + ' .auth-art h1,' + SCOPE + ' .auth-art h2,' + SCOPE + ' .auth-art p,' + SCOPE + ' .auth-art strong,' + SCOPE + ' .auth-art span,' + SCOPE + ' .auth-art small,' + SCOPE + ' .auth-art b{color:#e9eeff}',

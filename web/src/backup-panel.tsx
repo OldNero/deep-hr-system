@@ -87,14 +87,14 @@ export default function BackupPanel({t,lang}:{t:(ar:string,en:string)=>string;la
     <dl className="backup-facts">
       <div><dt>{t('آخر نسخة ناجحة','Last success')}</dt><dd>{when(data.status?.lastSuccess)}</dd></div>
       <div><dt>{t('آخر محاولة فاشلة','Last failure')}</dt><dd>{when(data.status?.lastFailure)}</dd></div>
-      <div><dt>{t('النسخ التلقائي','Automatic backups')}</dt><dd>{data.scheduled?t('كل ٢٤ ساعة','Every 24 hours'):t('غير مفعّل','Not enabled')}</dd></div>
+      <div><dt>{t('النسخ التلقائي','Automatic backups')}</dt><dd>{data.scheduled?t('كل 24 ساعة','Every 24 hours'):t('غير مفعّل','Not enabled')}</dd></div>
       <div><dt>{t('مجلد النسخ','Backup folder')}</dt><dd className="backup-path">{data.directory}</dd></div>
     </dl>
 
-    {!data.passwordConfigured?<div className="backup-warning"><AlertTriangle size={16}/><span>{t('لا توجد كلمة مرور للنسخ على الخادم. اكتب كلمة مرور هنا (١٦ حرفًا على الأقل) لإنشاء نسخة يمكنك تنزيلها، أو أضف BACKUP_PASSWORD في ملف .env لتفعيل النسخ التلقائي.','No backup passphrase is configured on the server. Type one here (16+ characters) to create a downloadable backup, or add BACKUP_PASSWORD to .env to enable automatic backups.')}</span></div>:null}
+    {!data.passwordConfigured?<div className="backup-warning"><AlertTriangle size={16}/><span>{t('لا توجد كلمة مرور للنسخ على الخادم. اكتب كلمة مرور هنا (16 حرفًا على الأقل) لإنشاء نسخة يمكنك تنزيلها، أو أضف BACKUP_PASSWORD في ملف .env لتفعيل النسخ التلقائي.','No backup passphrase is configured on the server. Type one here (16+ characters) to create a downloadable backup, or add BACKUP_PASSWORD to .env to enable automatic backups.')}</span></div>:null}
 
     <div className="backup-actions">
-      <input className="backup-passphrase" type="password" autoComplete="new-password" value={newPassword} onChange={event=>setNewPassword(event.currentTarget.value)} placeholder={data.passwordConfigured?t('كلمة المرور المستخدمة (اختياري)','Passphrase to use (optional)'):t('كلمة مرور النسخة (١٦ حرفًا على الأقل)','Backup passphrase (16+ characters)')}/>
+      <input className="backup-passphrase" type="password" autoComplete="new-password" value={newPassword} onChange={event=>setNewPassword(event.currentTarget.value)} placeholder={data.passwordConfigured?t('كلمة المرور المستخدمة (اختياري)','Passphrase to use (optional)'):t('كلمة مرور النسخة (16 حرفًا على الأقل)','Backup passphrase (16+ characters)')}/>
       <button className="button primary" type="button" onClick={create} disabled={(newPassword.length<16&&!data.passwordConfigured)||busy==='create'}>
         <HardDriveDownload size={16}/>{busy==='create'?t('جارٍ الإنشاء…','Creating…'):t('إنشاء نسخة الآن','Create a backup now')}
       </button>

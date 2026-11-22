@@ -48,14 +48,14 @@ export function checkNationalId(value: unknown): FieldIssue | null {
     return {
       level: 'error',
       en: `Identity number must be exactly 10 digits (this has ${id.length}).`,
-      ar: `رقم الهوية يجب أن يكون ١٠ أرقام بالضبط (هذا ${id.length}).`,
+      ar: `رقم الهوية يجب أن يكون 10 أرقام بالضبط (هذا ${id.length}).`,
     };
   }
   if (id[0] !== '1' && id[0] !== '2') {
     return {
       level: 'error',
       en: 'Identity number must start with 1 (Saudi citizen) or 2 (resident iqama).',
-      ar: 'رقم الهوية يجب أن يبدأ بـ ١ للمواطن أو ٢ للمقيم (إقامة).',
+      ar: 'رقم الهوية يجب أن يبدأ بـ 1 للمواطن أو 2 للمقيم (إقامة).',
     };
   }
   if (!passesSaudiIdCheckDigit(id)) {
@@ -121,14 +121,14 @@ export function checkIban(value: unknown): FieldIssue | null {
     return {
       level: 'error',
       en: `A Saudi IBAN is 24 characters (this has ${iban.length}).`,
-      ar: `الآيبان السعودي ٢٤ خانة (هذا ${iban.length}).`,
+      ar: `الآيبان السعودي 24 خانة (هذا ${iban.length}).`,
     };
   }
   if (!/^SA\d{2}[A-Z0-9]{20}$/.test(iban)) {
     return {
       level: 'error',
       en: 'IBAN format is wrong: SA, two check digits, then 20 letters or digits.',
-      ar: 'صيغة الآيبان غير صحيحة: SA ثم رقمان للتحقق ثم ٢٠ حرفاً أو رقماً.',
+      ar: 'صيغة الآيبان غير صحيحة: SA ثم رقمان للتحقق ثم 20 حرفاً أو رقماً.',
     };
   }
   if (ibanMod97(iban) !== 1) {

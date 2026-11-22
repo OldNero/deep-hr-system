@@ -85,7 +85,7 @@ export const penaltySchedules = [
 
 export const repetitionLabels = ['أول مرة', 'ثاني مرة', 'ثالث مرة', 'رابع مرة'];
 
-/** الجزاء المحدد لمخالفة معينة عند تكرار معين (١..٤). */
+/** الجزاء المحدد لمخالفة معينة عند تكرار معين (1..4). */
 export function penaltyFor(sectionKey, violationNo, repetition) {
   const section = penaltySchedules.find(item => item.key === sectionKey);
   if (!section) return null;

@@ -3,10 +3,23 @@ export type CompanyInputField = {
   type: 'text' | 'textarea' | 'date' | 'time' | 'number' | 'money' | 'boolean' | 'dropdown';
   required?: boolean; classification?: string; maxLength?: number; min?: number; max?: number;
   defaultVariable?: 'employee.department' | 'employee.job_title' | 'employee.salary';
+  /** Filled in by the app from live data; the owner cannot type into it. */
+  readOnly?: boolean; derived?: string;
   options?: Array<string | { value: string; labelAr?: string; labelEn?: string }>;
 };
 
 /** Convert only declared one-off answers; money drafts are decimal SAR. */
+/** Fields the application fills from live records; templates may also mark them with `derived`. */
+const COMPUTED_KEYS: Record<string, string> = {
+  annual_balance_current: 'leave_balance_current',
+  annual_balance_after: 'leave_balance_after',
+};
+
+/** Returns the derivation rule for a computed field, if it has one. */
+export function computedFieldKind(field: CompanyInputField): string | undefined {
+  return field.derived || COMPUTED_KEYS[field.key];
+}
+
 export function companyInputPayload(fields: CompanyInputField[] = [], drafts: Record<string, unknown> = {}): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const field of fields) {

@@ -1,4 +1,5 @@
 import type { CompanyInputField } from './company-form-utils';
+import { computedFieldKind } from './company-form-utils';
 import './company-forms.css';
 import {Select,setControlLanguage} from './select-control';
 
@@ -19,6 +20,13 @@ export function CompanyPaperFooter({letterhead = {}}: {letterhead?: CompanyLette
   </div>;
 }
 
+/** Fields that hold a count of whole days: digits only, no decimals. */
+const WHOLE_DAY_KEYS = new Set(['leave_duration']);
+const wholeDayValue = (raw: unknown) => String(raw ?? '')
+  .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632))
+  .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776))
+  .replace(/[^0-9]/g, '');
+
 export function CompanyFormFields({ fields, values, onChange, language, disabled = false }: {
   fields: CompanyInputField[]; values: Record<string, unknown>;
   onChange: (key: string, value: string | boolean) => void; language: 'ar' | 'en'; disabled?: boolean;
@@ -31,7 +39,14 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
     <div className="form-grid">{fields.map(field => {
       const value = values[field.key] ?? '';
       const label = language === 'ar' ? field.labelAr : field.labelEn || field.labelAr;
+      const computed = Boolean(field.readOnly) || Boolean(computedFieldKind(field));
       const common = { required: field.required, disabled, 'aria-label': label };
+      if (computed) return <label key={field.key}>
+        <span>{label}</span>
+        <input className="computed-field" type="text" dir="ltr" readOnly aria-readonly="true" tabIndex={-1}
+          value={String(value)} aria-label={label} />
+        <small className="computed-field-note">{t('يُحسب تلقائياً من سجل الموظف', 'Calculated automatically from the employee record')}</small>
+      </label>;
       return <label key={field.key} className={field.type === 'textarea' ? 'full' : ''}>
         <span>{label}{field.type === 'money' && !/ريال|SAR/i.test(label) && ` (${t('ريال', 'SAR')})`}{field.required && <b className="required"> *</b>}</span>
         {field.type === 'textarea' ? <textarea {...common} rows={3} maxLength={field.maxLength || 10000} dir="auto" value={String(value)} onChange={event => onChange(field.key, event.target.value)} />
@@ -44,10 +59,13 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
               return <option key={stable} value={stable}>{text}</option>;
             })}
           </Select> : <input {...common} type={field.type === 'money' ? 'text' : field.type}
-            inputMode={field.type === 'money' ? 'decimal' : undefined} pattern={field.type === 'money' ? '-?[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?' : undefined}
+            inputMode={WHOLE_DAY_KEYS.has(field.key) ? 'numeric' : field.type === 'money' ? 'decimal' : undefined}
+            pattern={WHOLE_DAY_KEYS.has(field.key) ? '[0-9]*' : field.type === 'money' ? '-?[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?' : undefined}
             min={field.type === 'number' ? field.min : undefined} max={field.type === 'number' ? field.max : undefined}
             step={field.type === 'number' ? 'any' : undefined} maxLength={field.maxLength || 10000}
-            dir={['date', 'time', 'money', 'number'].includes(field.type) ? 'ltr' : 'auto'} value={String(value)} onChange={event => onChange(field.key, event.target.value)} />}
+            dir={['date', 'time', 'money', 'number'].includes(field.type) ? 'ltr' : 'auto'}
+            value={WHOLE_DAY_KEYS.has(field.key) ? wholeDayValue(value) : String(value)}
+            onChange={event => onChange(field.key, WHOLE_DAY_KEYS.has(field.key) ? wholeDayValue(event.target.value) : event.target.value)} />}
       </label>;
     })}</div>
   </section>;

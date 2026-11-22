@@ -4,7 +4,7 @@ export function normalizeDigits(value) {
   return String(value).replace(/[٠-٩]/g, c => String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c => String(c.charCodeAt(0)-1776));
 }
 export function normalizeSaudiIban(value) {
-  return normalizeDigits(String(value??'').normalize('NFKC')).replace(/[\s\u200B-\u200D\uFEFF-]/g,'').toUpperCase();
+  return String(normalizeDigits(String(value??'').normalize('NFKC'))).replace(/[\s\u200B-\u200D\uFEFF-]/g,'').toUpperCase();
 }
 export function moneyToHalalas(value) {
   const grouped=normalizeDigits(value).trim().replace(/٫/g,'.').replace(/٬/g,',');

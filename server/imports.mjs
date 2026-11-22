@@ -115,7 +115,7 @@ export async function makePreview(db, user, body, { listRecords, moneyToHalalas 
   const filename = String(body.filename || 'import.csv');
   if (!/\.(csv|xlsx)$/i.test(filename)) fail('Only UTF-8 CSV and XLSX are supported / يدعم CSV و XLSX فقط');
   const buffer = Buffer.from(body.content || '', 'base64');
-  if (!buffer.length || buffer.length > 5 * 1024 * 1024) fail('File limit is 5 MB / الحد الأقصى ٥ ميغابايت');
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) fail('File limit is 5 MB / الحد الأقصى 5 ميغابايت');
 
   let source = [], sheets = [], date1904 = false;
   if (/\.xlsx$/i.test(filename)) {
