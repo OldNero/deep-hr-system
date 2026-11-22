@@ -39,3 +39,9 @@ integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+
 `npm ls exceljs uuid` confirms `exceljs@4.4.0 → uuid@11.1.1 overridden`; the lockfile integrity matches the registry value above. No ExcelJS downgrade was applied.
 
 The new `test/imports.test.mjs` compatibility case writes a non-gradient data-bar rule, which uses ExcelJS's extended conditional-formatting transform and calls its actual `uuid.v4()` path. It verifies a valid v4 identifier, preserved formatting, two XLSX read/write cycles and successful employee import with exact money values. Artifact: `test-output/conditional-formatting-roundtrip.xlsx`. The final complete regression suite passed **68/68**, with no failures or skips. Build verification is tracked separately by the main handover.
+
+## ZKTeco protocol client added — 22 November 2026
+
+`node-zklib@1.3.0` (ISC, pure JavaScript, no install scripts) was added for the MB20-VL attendance pull over TCP 4370. `npm audit --omit=dev` reports **zero vulnerabilities**, and `npm ci --dry-run` accepts the updated lockfile.
+
+The package declares a self-referential `node-zklib: ^1.0.0` dependency; npm dedupes it to the single installed entry (`npm ls node-zklib` shows `node-zklib@1.3.0 deduped`). It is a community implementation of the ZK binary protocol, not a vendor SDK, so it is used narrowly: connect, read the attendance log, disconnect. No user writes, log clearing or device configuration is exposed by the integration.
