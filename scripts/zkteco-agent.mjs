@@ -13,7 +13,6 @@ const deviceIp = String(env.ZKTECO_IP || '');
 const port = Number(env.ZKTECO_PORT || 4370);
 const deviceId = String(env.DEVICE_ID || 'zkteco-mb20-vl');
 const statePath = env.AGENT_STATE_PATH || path.join('data', 'zkteco-agent-state.json');
-const all = process.argv.includes('--all');
 const dryRun = process.argv.includes('--dry-run');
 
 function fail(message) { console.error('agent:', message); process.exit(1); }
@@ -75,10 +74,11 @@ async function post(batch) {
 }
 
 const state = readState();
-const cutoff = !all && state.lastAt ? Date.parse(state.lastAt.replace(' ', 'T')) - 24 * 60 * 60 * 1000 : 0;
+const lookbackDays = Number(env.AGENT_LOOKBACK_DAYS || 60);
 const allPunches = await readDevice();
+const cutoff = process.argv.includes('--all') ? 0 : Date.now() - Math.max(1, lookbackDays) * 24 * 60 * 60 * 1000;
 const punches = cutoff ? allPunches.filter(p => Date.parse(p.at.replace(' ', 'T')) >= cutoff) : allPunches;
-console.log(`device=${deviceIp}:${port} logs=${allPunches.length} to-send=${punches.length}${state.lastAt ? ` since=${state.lastAt}` : ''}`);
+console.log(`device=${deviceIp}:${port} logs=${allPunches.length} to-send=${punches.length} window=${cutoff ? lookbackDays + 'd' : 'all'}${state.lastAt ? ` last=${state.lastAt}` : ''}`);
 if (!punches.length) { console.log('nothing new'); process.exit(0); }
 if (dryRun) { console.log('dry run: not posting'); process.exit(0); }
 

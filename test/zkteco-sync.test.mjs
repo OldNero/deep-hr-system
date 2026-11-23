@@ -99,6 +99,25 @@ test('syncZkteco refreshes an open device record when the checkout arrives', asy
   assert.equal(saved.version, existing.version + 1);
 });
 
+test('syncZkteco merges a delta with existing device punches', async t => {
+  const { db, worker } = fixture(t);
+  const shift = listRecords(db, 'shifts').find(s => s.builtinKey === 'attendance.hq');
+  const existing = createRecord(db, 'attendance', {
+    employeeId: worker.id, workDate: '2026-11-22', shiftId: shift.id,
+    checkIn: '09:55', devicePunches: ['2026-11-22 09:55:00'],
+    source: 'zkteco_device', sourceReference: 'zkteco:device-test:1:2026-11-22',
+  });
+  const result = await syncZkteco({
+    db, ip: 'device-test', sinceDays: 60, now: new Date('2026-11-22T19:00:00'),
+    fetchPunches: async () => [punch('2026-11-22 18:05:00')],
+  });
+  assert.equal(result.refreshed, 1);
+  const saved = listRecords(db, 'attendance').find(a => a.id === existing.id);
+  assert.equal(saved.checkIn, '09:55');
+  assert.equal(saved.checkOut, '18:05');
+  assert.equal(saved.devicePunches.length, 2);
+});
+
 test('syncZkteco skips a locked payroll period', async t => {
   const { db } = fixture(t);
   const payroll = createRecord(db, 'payroll', { period: '2026-10' });

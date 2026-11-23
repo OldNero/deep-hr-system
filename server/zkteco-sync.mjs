@@ -186,8 +186,15 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
     const existing = existingByKey.get(`${row.employeeId}|${row.workDate}`);
     if (!existing) { toCreate.push(row); continue; }
     const canRefresh = existing.source === 'zkteco_device' && row.workDate >= openSince && !existing.manualStatus && !(existing.corrections || []).length;
-    const changed = existing.checkIn !== row.checkIn || existing.checkOut !== row.checkOut || JSON.stringify(existing.devicePunches || []) !== JSON.stringify(row.punches);
-    if (canRefresh && changed) toRefresh.push({ row, existing });
+    const mergedPunches = [...new Set([...(existing.devicePunches || []), ...row.punches])].sort();
+    const next = {
+      ...row,
+      punches: mergedPunches,
+      checkIn: mergedPunches[0]?.slice(11, 16) || row.checkIn,
+      checkOut: mergedPunches.at(-1)?.slice(11, 16) || row.checkOut,
+    };
+    const changed = existing.checkIn !== next.checkIn || existing.checkOut !== next.checkOut || JSON.stringify(existing.devicePunches || []) !== JSON.stringify(next.punches);
+    if (canRefresh && changed) toRefresh.push({ row: next, existing });
     else ignored.existing++;
   }
   const summary = {

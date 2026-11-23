@@ -80,3 +80,7 @@ Run it at **11:00, 13:00, 15:00, 17:00 and 19:00** on workdays. The 19:00 run ca
 | `Invalid punch row` | Device returned an unexpected timestamp/user id shape |
 | Agent cannot connect | Device IP/port, office firewall, device online |
 | Cloud returns 0 created | Employee `zktecoId` mapping or shift assignment missing; inspect `job_runs` kind `zkteco-ingest` |
+
+## Push window
+
+Each run sends the last `AGENT_LOOKBACK_DAYS` (default 60) days of punches, not only new ones. This lets the cloud rebuild an open day from its full set of check-ins and check-outs even if a later run arrives after a check-out. `--all` sends the entire terminal log. The state file records the latest punch for diagnostics; it is not a delta cursor.
