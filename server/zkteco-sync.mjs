@@ -1,7 +1,7 @@
 // Pulls punches from a ZKTeco terminal and creates daily attendance records.
 // Read-only towards the device: it only requests the attendance log.
 import { randomUUID } from 'node:crypto';
-import { createRecord, listRecords, inTransaction } from './business.mjs';
+import { createRecord, listRecords, updateRecord, inTransaction } from './business.mjs';
 
 const pad = n => String(n).padStart(2, '0');
 const dateOnly = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -169,23 +169,33 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
 
   const employees = listRecords(db, 'employees');
   const assignments = listRecords(db, 'shiftAssignments');
-  const existing = new Set(listRecords(db, 'attendance').map(a => `${a.employeeId}|${a.workDate}`));
+  const existingByKey = new Map(listRecords(db, 'attendance').map(a => [`${a.employeeId}|${a.workDate}`, a]));
   const lockedPeriods = new Set(listRecords(db, 'payroll').filter(p => ['locked', 'settled', 'paid'].includes(p.status)).map(p => p.period));
-  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing, lockedPeriods });
+  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing: new Set(), lockedPeriods });
+  const openSince = addDays(dateOnly(now), -1);
+  const toCreate = [], toRefresh = [];
+  for (const row of rows) {
+    const existing = existingByKey.get(`${row.employeeId}|${row.workDate}`);
+    if (!existing) { toCreate.push(row); continue; }
+    const canRefresh = existing.source === 'zkteco_device' && row.workDate >= openSince && !existing.manualStatus && !(existing.corrections || []).length;
+    const changed = existing.checkIn !== row.checkIn || existing.checkOut !== row.checkOut || JSON.stringify(existing.devicePunches || []) !== JSON.stringify(row.punches);
+    if (canRefresh && changed) toRefresh.push({ row, existing });
+    else ignored.existing++;
+  }
   const summary = {
-    sinceDate, fetchedPunches: punches.length, toCreate: rows.length, ignored,
-    employees: [...new Set(rows.map(r => r.employeeName))],
-    sample: rows.slice(0, 5).map(r => `${r.workDate} ${r.employeeName} ${r.checkIn || '-'}→${r.checkOut || '-'}`),
+    sinceDate, fetchedPunches: punches.length, toCreate: toCreate.length, toRefresh: toRefresh.length, ignored,
+    employees: [...new Set([...toCreate, ...toRefresh.map(r => r.row)].map(r => r.employeeName))],
+    sample: [...toCreate, ...toRefresh.map(r => r.row)].slice(0, 5).map(r => `${r.workDate} ${r.employeeName} ${r.checkIn || '-'}→${r.checkOut || '-'}`),
   };
 
   if (dryRun) {
     recordRun(db, startedAt, 'dry-run', { ip, sinceDays, ...summary });
-    return { ...summary, created: 0, rows };
+    return { ...summary, created: 0, refreshed: 0, rows };
   }
 
-  let created = 0;
+  let created = 0, refreshed = 0;
   inTransaction(db, () => {
-    for (const row of rows) {
+    for (const row of toCreate) {
       createRecord(db, 'attendance', {
         employeeId: row.employeeId,
         workDate: row.workDate,
@@ -202,9 +212,20 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
       }, { audit });
       created++;
     }
+    for (const { row, existing } of toRefresh) {
+      updateRecord(db, 'attendance', existing.id, {
+        version: existing.version,
+        checkIn: row.checkIn,
+        checkOut: row.checkOut,
+        devicePunches: row.punches,
+        deviceSyncRefresh: true,
+        reason: 'تحديث مزامنة جهاز البصمة ZKTeco MB20-VL / ZKTeco MB20-VL device sync refresh',
+      }, { audit });
+      refreshed++;
+    }
   });
-  recordRun(db, startedAt, 'success', { ip, sinceDays, ...summary, created });
-  return { ...summary, created };
+  recordRun(db, startedAt, 'success', { ip, sinceDays, ...summary, created, refreshed });
+  return { ...summary, created, refreshed };
 }
 
 function recordRun(db, startedAt, status, data) {
