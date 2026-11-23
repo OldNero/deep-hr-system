@@ -49,3 +49,12 @@ test('an excuse without a number or PDF is refused', t => {
   const { db, employee, branches } = fixture(t);
   assert.throws(() => createRecord(db, 'attendance', manual(employee.id, branches.id, { manualStatus: 'excused' })), /Sehaty/);
 });
+
+test('a pending Sehaty report is recorded as excused until uploaded', t => {
+  const { db, employee, branches } = fixture(t);
+  const record = createRecord(db, 'attendance', manual(employee.id, branches.id, { manualStatus: 'excused', medicalReportPending: true }));
+  assert.equal(record.status, 'excused');
+  assert.equal(record.medicalReportAccepted, false);
+  assert.equal(record.medicalReportPending, true);
+  assert.equal(record.medicalReviewRequired, true);
+});
