@@ -430,3 +430,5 @@ td.backup-path{display:flex;align-items:center;gap:6px}
 .bank-file-warnings ul{margin:6px 0 0;padding-inline-start:18px;max-height:120px;overflow:auto}
 .bank-file-warnings li{margin:2px 0}
 .bank-file-issues{margin-bottom:10px}
+
+.badge-new{background:#eef2ff;color:#4057b4}.badge-supervisor{background:#fbf3e6;color:#9a6f32}.profile-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
