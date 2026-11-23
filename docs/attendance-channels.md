@@ -16,11 +16,19 @@ Three named shift presets are installed without replacing existing shifts. Assig
 
 On Attendance, choose the factory/branch shift and enter an explicit absent/present/excused outcome, a message reference (for example sender/date) and a reason. No WhatsApp connection, automatic chat reading or message sending is performed. Manual records do not invent check-in/out times or worked minutes. Unreported scheduled days remain `pending_manual`, not absent, and are excluded from attendance-rate eligibility until reported. Approved leave conflicts remain visible. Corrections require reasons and preserve record versions; locked payroll periods remain protected.
 
+### Manual late minutes
+
+WhatsApp shifts also accept the **late minutes reported in the message**. The branch shift (16:00–04:00) and factory shift (02:00–14:00) have **zero grace**, so the reported minutes are counted as recorded; the office WhatsApp shift (10:00–18:00) keeps the 15-minute office allowance. The value is stored on the attendance record and used by the dashboard and payroll; no check-in or check-out time is fabricated. The manual late-minutes field is rejected on fingerprint shifts.
+
 ### Sehaty medical evidence
 
-Reported absences remain absent unless HR explicitly accepts a private Sehaty PDF covering the absence date. This applies to HQ and WhatsApp attendance. Upload the employee-specific PDF, open it for review, specify the covered absence day and confirm the review. The system checks employee ownership, PDF type, medical classification and review fields; it does not establish PDF authenticity or contact Sehaty. Upload alone never accepts an excuse. Approved leave keeps its existing separate workflow; accepting attendance evidence does not award sick-leave days, calculate sick pay or post a deduction.
+Reported absences remain absent unless HR explicitly accepts a Sehaty report covering the absence date. HR may either upload the private PDF or enter the **Sehaty report number**; the number is validated, stored as medical data and hidden from viewers without medical access. The PDF remains optional when a number is supplied, and a number is required when no PDF is attached. The system checks employee ownership, PDF type, medical classification and review fields; it does not establish PDF authenticity or contact Sehaty. Upload alone never accepts an excuse. Approved leave keeps its existing separate workflow; accepting attendance evidence does not award sick-leave days, calculate sick pay or post a deduction.
 
 Files use the existing encrypted medical attachment store and download permissions. Medical report fields and related attendance notes/corrections are hidden from viewers without medical access. Accepted excuses can be revoked through a reasoned correction, preserving versions. Older generic manual excuses without accepted evidence are flagged for review and count as absent rather than interrupting recalculation. No live medical documents were used in tests. Final verification: **136 tests passed**, TypeScript/build checks passed; evidence output is ignored `test-output/sehaty-tests.txt`.
+
+### Branch WhatsApp sheet — 21 October to 20 November 2026
+
+The branches and office WhatsApp sheet was imported as exception records only. Blank days were left unreported (`pending_manual`) instead of being invented as present. The import created **54** records: **34 absences** and **20 late days** (1,484 reported minutes), assigned the branch, factory and office WhatsApp shifts to 25 workers, and merged the duplicate عبد العزيز جبران/السحاري row into one employee. Five health-report days are held pending their Sehaty report numbers (عبدالعزيز جبران 2026-10-28، عبدالباري 2026-10-28، محمد أحمد 2026-11-03 and 11-05، مطيع البدوي 2026-11-13). احمد علي غالب's recorded join date (2026-11-16) is later than three reported absences in the sheet, so those records were imported but his join date needs review. The office WhatsApp shift (10:00–18:00, 15-minute allowance) is a fourth company preset; the office remains Friday-off while branches and the factory are assigned all seven days.
 
 ## ZKTeco daily report import
 
