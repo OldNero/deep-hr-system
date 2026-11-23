@@ -42,7 +42,7 @@ The restore process rejects existing targets, checks the database, clears sessio
 
 Administrator and Viewer are login roles, independent of employees. Viewer writes fail on the server. Salary, identity, bank, medical, attachment, report/export and print grants are separate. Branch/module restrictions apply to server reads, detailed records and exports. Auth uses scrypt passwords, opaque hashed sessions, rate limits, strict same-site HttpOnly cookies and origin checks. Administrator TOTP MFA can be enrolled using the account controls/API. Reset tokens are one-time and expire after 30 minutes; an administrator generates them for secure delivery. An owner with local database access can use `node scripts/recover-owner.mjs owner@company.example` if all account access is lost; this does not remove MFA. No email delivery is simulated.
 
-HTTPS with secure cookies, a secret manager, disk encryption, OS file permissions, supervised jobs and approved hosting/retention arrangements are required for production. No wage, Qiwa, WPS, GOSI, POS, attendance-device, SMS or email-provider integration is claimed.
+HTTPS with secure cookies, a secret manager, disk encryption, OS file permissions, supervised jobs and approved hosting/retention arrangements are required for production. No live wage-transfer, Qiwa, GOSI, POS, SMS or email-provider integration is claimed. A local Al Rajhi WPS-format salary file can be exported from a locked payroll for the company to review and upload, and attendance punches can be pulled from the configured ZKTeco terminal on the local network.
 
 ## Validation and guidance
 

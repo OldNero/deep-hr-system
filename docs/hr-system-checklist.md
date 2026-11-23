@@ -140,7 +140,7 @@ explicit match rule, idempotent re-upload, and a rollback. All four are present 
 | 7.6 | Payroll worksheet with reviewed inputs and lock/settle | **Covered** | Every line reviewed; stale inputs invalidate reviews. |
 | 7.7 | Payroll posting/finalization blocked until reviewed | **Covered** | Deployment gate plus per-line review; not a legal override. |
 | 7.8 | Automatic proration / unpaid time / final settlement | **Gap** | Deliberately unfinished; no guessed daily divisor. |
-| 7.9 | WPS / bank transfer / Mudad / GOSI / Qiwa integration | **Gap** | No integration; not claimed anywhere in the UI. |
+| 7.9 | WPS / bank transfer / Mudad / GOSI / Qiwa integration | **Partial** | Local Al Rajhi WPS-format `.sif` export from a locked payroll for manual review and upload; no transmission, Mudad, Qiwa, GOSI or bank connection, and no automatic posting. |
 
 ## 8. Output: forms, documents, reports
 

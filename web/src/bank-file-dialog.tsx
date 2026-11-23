@@ -76,9 +76,12 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
   const blocked: Row[] = preview?.blocked || [];
   const excluded: Row[] = preview?.excluded || [];
   const totalText = Number((preview?.header?.totalNetHalala || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const locked = Boolean(preview?.locked);
+  const downloadable = ok && locked;
   const fileName = `PAYROLL_${(period || 'SALARY').replace(/[^0-9A-Za-z-]/g, '_')}.sif`;
 
   const download = () => {
+    if (!downloadable) return;
     const text = String(preview?.text || '');
     if (!text) return;
     const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
@@ -154,7 +157,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
             {excluded.length > 0 && <span className="bank-file-stat muted"><strong>{excluded.length}</strong> {t('مستبعد (خارج الكفالة)','excluded (not under kafala)')}</span>}
             <span className={'bank-file-state ' + (ok ? 'is-ok' : 'is-bad')}>
               {ok ? <CheckCircle2 size={16}/> : <AlertCircle size={16}/>}
-              {ok ? t('الملف جاهز للتنزيل','Ready to download') : t(`${issues.length} مشكلة تمنع التنزيل`, `${issues.length} issue(s) block the download`)}
+              {ok ? (locked ? t('الملف جاهز للتنزيل','Ready to download') : t('اقفل المسير لتنزيل الملف','Lock the payroll to download')) : t(`${issues.length} مشكلة تمنع التنزيل`, `${issues.length} issue(s) block the download`)}
             </span>
             {loading && <span className="bank-file-state muted">{t('جارٍ الحساب…','Calculating…')}</span>}
           </div>
@@ -169,6 +172,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
           {issues.length > 0 && <div className="notice danger bank-file-issues" role="alert"><AlertCircle size={17}/><span>{issues.slice(0, 4).map((issue, index) => <div key={index}>{issue.message}</div>)}{issues.length > 4 && <div>{t(`و${issues.length - 4} مشكلة أخرى…`, `and ${issues.length - 4} more…`)}</div>}</span></div>}
           {excluded.length > 0 && <details className="bank-file-warnings"><summary>{t(`${excluded.length} موظف مستبعد: خارج كفالة الشركة أو حالتها غير مسجّلة`, `${excluded.length} employee(s) left out: not under this company’s sponsorship, or status unrecorded`)}</summary><ul>{excluded.map((row, index) => <li key={index}>{row.name}{row.reason === 'unknown_sponsorship' ? t(' — حالة الكفالة غير مسجّلة',' — sponsorship status not recorded') : ''}</li>)}</ul></details>}
           {warnings.length > 0 && <details className="bank-file-warnings"><summary>{t(`${warnings.length} تنبيه غير مانع`, `${warnings.length} non-blocking warning(s)`)}</summary><ul>{warnings.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></details>}
+          {ok && !locked && <div className="notice" role="status"><AlertCircle size={16}/><span>{t('هذه معاينة فقط. اقفل مسير الرواتب أولاً قبل تنزيل ملف التحويل.','Preview only. Lock the payroll before downloading the transfer file.')}</span></div>}
 
           <div className="table-wrap bank-file-table">
             <table>
@@ -213,7 +217,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
         <div className="modal-footer">
           <button className="button secondary" onClick={onClose}>{t('إغلاق','Close')}</button>
           <button className="button secondary" onClick={saveCompany} disabled={saving}><Save size={16}/>{t('حفظ بيانات الحساب','Save account details')}</button>
-          <button className="button primary" onClick={download} disabled={!ok}><Download size={16}/>{t('تنزيل .sif','Download .sif')}</button>
+          <button className="button primary" onClick={download} disabled={!downloadable}><Download size={16}/>{t('تنزيل .sif','Download .sif')}</button>
         </div>
       </section>
     </div>

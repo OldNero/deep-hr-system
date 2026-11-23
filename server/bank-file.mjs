@@ -20,9 +20,12 @@ export const SIF_BANK_CODES = Object.freeze({
   '65': 'SIBC',
   '78': 'STC',
   '80': 'RJHI',
+  '90': 'GULB',
   '91': 'D360',
   '92': 'VSN',
-  '95': 'GULB'
+  // SAMA 95 is Emirates NBD (the legacy institution code is EBIL). Confirm the
+  // four-letter SIF code against the bank's own sheet before the first live run.
+  '95': 'ENBD'
 });
 
 const COMPANY_BANK_CODE = 'RJHI';
@@ -31,6 +34,33 @@ const compactIban = value => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').to
 const digitsOnly = value => String(value ?? '').replace(/[^0-9]/g, '');
 const sar = halala => (Math.round(Number(halala) || 0) / 100).toFixed(2);
 const cleanName = value => String(value ?? '').replace(/[,\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+const cleanReference = value => String(value ?? '').replace(/[,\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+const isoDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+const validClock = value => /^([01]\d|2[0-3])[0-5]\d$/.test(value);
+
+/** Saudi identity: ten digits, citizen 1 / resident 2, 10th digit is the check digit. */
+function validSaudiId(id) {
+  if (!/^[12]\d{9}$/.test(id)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    let digit = Number(id[i]);
+    if (i % 2 === 0) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+  }
+  return (10 - (sum % 10)) % 10 === Number(id[9]);
+}
+
+/** ISO 13616 mod-97 over the rearranged Saudi IBAN. */
+function validSaIban(iban) {
+  if (!/^SA\d{2}[A-Z0-9]{20}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const chunk = char >= '0' && char <= '9' ? char : String(char.charCodeAt(0) - 55);
+    for (const digit of chunk) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
 
 /** The app records sponsorship in servicesTransfer; emoji and punctuation are noise. */
 const transferText = employee => String(employee?.servicesTransfer ?? '')
@@ -71,16 +101,16 @@ export function bankFileForPayroll({ payroll, employees = [], options = {}, now 
   const headerIssues = [];
   const employerId = digitsOnly(options.employerId);
   const debitIban = compactIban(options.debitIban);
-  const reference = String(options.reference ?? '').trim();
+  const reference = cleanReference(options.reference);
   const date = String(options.date || clock.date).slice(0, 10);
   const time = String(options.time || clock.time).replace(/[^0-9]/g, '').padEnd(4, '0').slice(0, 4);
 
   if (!employerId) headerIssues.push({ level: 'error', message: 'أدخل رقم المنشأة (الرقم الموحد 700 أو السجل التجاري). / Employer ID (700 or CR) is required.' });
   else if (employerId.length !== 10) headerIssues.push({ level: 'error', message: 'رقم المنشأة يجب أن يكون 10 أرقام. / Employer ID must be 10 digits.' });
   if (!debitIban) headerIssues.push({ level: 'error', message: 'أدخل آيبان حساب الشركة المدينة (24 خانة). / Company debit IBAN (24 chars) is required.' });
-  else if (debitIban.length !== 24 || !debitIban.startsWith('SA')) headerIssues.push({ level: 'error', message: 'آيبان حساب الشركة يجب أن يكون 24 خانة ويبدأ بـ SA. / Company debit IBAN must be 24 characters starting with SA.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) headerIssues.push({ level: 'error', message: 'تاريخ الإنشاء يجب أن يكون بصيغة YYYY-MM-DD. / Creation date must be YYYY-MM-DD.' });
-  if (!/^\d{4}$/.test(time)) headerIssues.push({ level: 'error', message: 'وقت الإنشاء يجب أن يكون HHMM. / Creation time must be HHMM.' });
+  else if (!validSaIban(debitIban)) headerIssues.push({ level: 'error', message: 'آيبان حساب الشركة غير صالح (24 خانة تبدأ بـ SA مع أرقام تحقق صحيحة). / Company debit IBAN is invalid (24 characters starting with SA and valid check digits).' });
+  if (!isoDate(date)) headerIssues.push({ level: 'error', message: 'تاريخ الإنشاء يجب أن يكون تاريخاً ميلادياً صحيحاً YYYY-MM-DD. / Creation date must be a real Gregorian YYYY-MM-DD date.' });
+  if (!validClock(time)) headerIssues.push({ level: 'error', message: 'وقت الإنشاء يجب أن يكون HHMM بين 0000 و2359. / Creation time must be HHMM between 0000 and 2359.' });
   if (!reference) headerIssues.push({ level: 'warning', message: 'بدون مرجع دفعة سيبحث البنك عن الملف برقمه فقط. / Without a payment reference the bank only sees the file number.' });
 
   const byId = new Map(employees.map(employee => [employee.id, employee]));
@@ -102,23 +132,28 @@ export function bankFileForPayroll({ payroll, employees = [], options = {}, now 
     const name = cleanName(employee.nameEn || line.nameEn || employee.nameAr || line.nameAr);
     const idNumber = digitsOnly(employee.nationalId || employee.iqamaNumber || '');
     const iban = compactIban(employee.iban);
+    const additionsHalala = Math.max(0, Number(line.additionsHalala) || 0);
     const basicHalala = Math.max(0, Number(line.basicSalaryHalala) || 0);
     const allowancesHalala = Math.max(0, Number(line.allowancesHalala) || 0);
     const housingHalala = Math.max(0, Math.min(Number(employee.housingAllowanceHalala) || 0, allowancesHalala));
-    const otherHalala = Math.max(0, allowancesHalala - housingHalala);
-    const deductionsHalala = Math.max(0, Number(line.deductionHalala) || 0);
+    const otherBaseHalala = Math.max(0, allowancesHalala - housingHalala) + additionsHalala;
     const netHalala = Number(line.netHalala) || 0;
-    const grossHalala = Math.max(0, Number(line.grossHalala) || basicHalala + allowancesHalala);
+    // WPS validators require Net = Basic + Housing + Other − Deductions on every row.
+    // Unpaid time, sick adjustment, GOSI and advances are therefore inside deductions.
+    const componentsHalala = basicHalala + housingHalala + otherBaseHalala;
+    const deductionsHalala = Math.max(0, componentsHalala - netHalala);
+    const otherHalala = otherBaseHalala + Math.max(0, netHalala - componentsHalala);
+    const grossHalala = componentsHalala;
     const attendance = line.basis?.attendance || {};
     const periodDays = Number(line.basis?.periodDays ?? line.basis?.rules?.dayBasis ?? 30) || 30;
+    const baseDays = Math.max(0, Number(line.basis?.employedDays ?? periodDays) || 0);
     const unpaidDays = (Number(attendance.absentDays) || 0) + (Number(attendance.unpaidLeaveDays) || 0);
-    const workingDays = Math.max(0, Math.round(periodDays - unpaidDays));
+    const workingDays = Math.max(0, Math.round(baseDays - unpaidDays));
 
     if (!idNumber) issues.push({ level: 'error', message: 'رقم الهوية / الإقامة مفقود. / Identity or iqama number is missing.' });
-    else if (idNumber.length !== 10) issues.push({ level: 'error', message: `رقم الهوية ${idNumber} ليس 10 أرقام. / Identity number must be 10 digits.` });
-    else if (!['1', '2'].includes(idNumber[0])) issues.push({ level: 'error', message: 'رقم الهوية يجب أن يبدأ بـ 1 أو 2. / Identity number must start with 1 or 2.' });
+    else if (!validSaudiId(idNumber)) issues.push({ level: 'error', message: `رقم الهوية ${idNumber} غير صالح (10 أرقام تبدأ بـ 1 أو 2 مع رقم تحقق صحيح). / Identity number is invalid (10 digits starting 1 or 2 with a valid check digit).` });
     if (!iban) issues.push({ level: 'error', message: 'الآيبان مفقود. / IBAN is missing.' });
-    else if (iban.length !== 24 || !iban.startsWith('SA')) issues.push({ level: 'error', message: `الآيبان ${iban} غير صالح (24 خانة تبدأ بـ SA). / IBAN must be 24 characters starting with SA.` });
+    else if (!validSaIban(iban)) issues.push({ level: 'error', message: `الآيبان ${iban} غير صالح (24 خانة تبدأ بـ SA مع أرقام تحقق صحيحة). / IBAN is invalid (24 characters starting with SA with valid check digits).` });
     const bankCode = SIF_BANK_CODES[iban.slice(4, 6)] || '';
     if (iban && !bankCode) issues.push({ level: 'error', message: `لا يوجد رمز بنك للآيبان ${iban}. / No bank code for this IBAN prefix.` });
     if (!name) issues.push({ level: 'error', message: 'اسم الموظف مفقود. / Employee name is missing.' });
