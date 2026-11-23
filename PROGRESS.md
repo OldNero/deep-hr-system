@@ -368,3 +368,9 @@ Two recording capabilities were added. WhatsApp shifts now accept **reported lat
 ### Employee badges and removal of the in-training sub-menu — 23 November 2026
 
 The employee form now has an **Employee badge** dropdown: no badge, new employee, branch supervisor, or new + branch supervisor. The selected badges appear next to the employee name in the directory and on the profile, and the dashboard/statistics use the new-employee badge instead of the old training status. The "In training" page, its Employees sub-menu toggle and the "In training" worker-status option were removed; there is no longer a sub-menu under Employees. `test/employee-badges.test.mjs` covers the combined badge, changing it, and rejecting an unknown value. TypeScript and the production build pass.
+
+### Work-PC push agent and cloud ingest — 23 November 2026
+
+The work PC now runs `scripts/zkteco-agent.mjs`, a read-only agent that pulls the MB20-VL over the LAN and posts punches to `POST /api/device/punches` on the Oracle server. The endpoint is disabled unless `DEVICE_INGEST_TOKEN` (24+ characters) is set, compares the token in constant time, rate-limits by source, accepts 1–5,000 validated punches, and applies the same attribution logic as the local pull (employee `zktecoId`, shift assignment, open-record refresh, manual/corrected/locked protection). The cloud never contacts `192.168.2.201`; no device port is exposed and no device write command exists.
+
+The agent sends only new punches with a one-day overlap, retries each batch and keeps its cursor in `data/zkteco-agent-state.json`. Configure it with `.env.agent` (see `device-agent.env.example`) and run `npm run agent:zkteco`, manually or from Task Scheduler at 11:00, 13:00, 15:00, 17:00 and 19:00; the last run catches late check-outs. Deployment and security notes are in [docs/device-agent.md](docs/device-agent.md). Tests: 11 device endpoint/ingest/sync cases pass; the device still only receives read requests.

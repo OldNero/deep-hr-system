@@ -158,15 +158,23 @@ async function fetchFromDevice(ip, port) {
 
 export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = new Date(), audit, dryRun = false, fetchPunches = fetchFromDevice }) {
   const startedAt = new Date().toISOString();
-  const sinceDate = addDays(dateOnly(now), -(Math.max(1, sinceDays) - 1));
   let punches;
   try {
     punches = await fetchPunches(ip, port);
   } catch (error) {
-    recordRun(db, startedAt, 'failed', { ip, sinceDays, error: error.message });
+    recordRun(db, 'zkteco-sync', startedAt, 'failed', { ip, sinceDays, error: error.message });
     throw error;
   }
+  return applyDevicePunches({ db, punches, device: ip, sinceDays, now, audit, dryRun, startedAt, kind: 'zkteco-sync' });
+}
 
+/** Accepts punches already read by a work-PC agent; the cloud never contacts the device. */
+export function ingestDevicePunches({ db, punches, deviceId = 'zkteco-agent', sinceDays = 60, now = new Date(), audit }) {
+  return applyDevicePunches({ db, punches, device: deviceId, sinceDays, now, audit, dryRun: false, startedAt: new Date().toISOString(), kind: 'zkteco-ingest' });
+}
+
+function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun, startedAt, kind }) {
+  const sinceDate = addDays(dateOnly(now), -(Math.max(1, sinceDays) - 1));
   const employees = listRecords(db, 'employees');
   const assignments = listRecords(db, 'shiftAssignments');
   const existingByKey = new Map(listRecords(db, 'attendance').map(a => [`${a.employeeId}|${a.workDate}`, a]));
@@ -189,7 +197,7 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
   };
 
   if (dryRun) {
-    recordRun(db, startedAt, 'dry-run', { ip, sinceDays, ...summary });
+    recordRun(db, kind, startedAt, 'dry-run', { device, sinceDays, ...summary });
     return { ...summary, created: 0, refreshed: 0, rows };
   }
 
@@ -205,9 +213,9 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
         checkIn: row.checkIn,
         checkOut: row.checkOut,
         source: 'zkteco_device',
-        sourceReference: `zkteco:${ip}:${row.employeeId}:${row.workDate}`,
+        sourceReference: `zkteco:${device}:${row.employeeId}:${row.workDate}`,
         devicePunches: row.punches,
-        device: ip,
+        device,
         reason: 'مزامنة جهاز البصمة ZKTeco MB20-VL / ZKTeco MB20-VL device sync',
       }, { audit });
       created++;
@@ -224,13 +232,13 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
       refreshed++;
     }
   });
-  recordRun(db, startedAt, 'success', { ip, sinceDays, ...summary, created, refreshed });
+  recordRun(db, kind, startedAt, 'success', { device, sinceDays, ...summary, created, refreshed });
   return { ...summary, created, refreshed };
 }
 
-function recordRun(db, startedAt, status, data) {
+function recordRun(db, kind, startedAt, status, data) {
   try {
     db.prepare('INSERT INTO job_runs(id,kind,status,started_at,completed_at,data) VALUES(?,?,?,?,?,?)').run(
-      randomUUID(), 'zkteco-sync', status, startedAt, new Date().toISOString(), JSON.stringify(data));
+      randomUUID(), kind, status, startedAt, new Date().toISOString(), JSON.stringify(data));
   } catch {}
 }
