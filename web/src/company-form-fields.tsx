@@ -27,11 +27,15 @@ const wholeDayValue = (raw: unknown) => String(raw ?? '')
   .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776))
   .replace(/[^0-9]/g, '');
 
-export function CompanyFormFields({ fields, values, onChange, language, disabled = false }: {
+export function CompanyFormFields({ fields, values, onChange, language, disabled = false, branchOptions = [] }: {
   fields: CompanyInputField[]; values: Record<string, unknown>;
   onChange: (key: string, value: string | boolean) => void; language: 'ar' | 'en'; disabled?: boolean;
+  branchOptions?: Array<{ value: string; labelAr: string; labelEn: string }>;
 }) {
   const t = (ar: string, en: string) => language === 'ar' ? ar : en;
+  const choicesFor = (field: CompanyInputField) => field.source === 'branches'
+    ? branchOptions.map(option => ({ value: option.value, labelAr: option.labelAr, labelEn: option.labelEn }))
+    : (field.options || []);
   if (!fields.length) return null;
   return <section className="company-form-answers">
     <h3 className="form-section-title">{t('تفاصيل هذه النسخة من النموذج', 'Details for this form')}</h3>
@@ -52,12 +56,17 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
         {field.type === 'textarea' ? <textarea {...common} rows={3} maxLength={field.maxLength || 10000} dir="auto" value={String(value)} onChange={event => onChange(field.key, event.target.value)} />
           : field.type === 'boolean' ? <Select {...common} value={value === '' ? '' : String(value)} onChange={event => onChange(field.key, event.target.value)}>
             <option value="">{t('اختر...', 'Select…')}</option><option value="true">{t('نعم', 'Yes')}</option><option value="false">{t('لا', 'No')}</option>
-          </Select> : field.type === 'dropdown' ? <Select {...common} value={String(value)} onChange={event => onChange(field.key, event.target.value)}>
-            <option value="">{t('اختر...', 'Select…')}</option>{(field.options || []).map(option => {
-              const stable = typeof option === 'string' ? option : option.value;
-              const text = typeof option === 'string' ? option : language === 'ar' ? option.labelAr || option.value : option.labelEn || option.labelAr || option.value;
-              return <option key={stable} value={stable}>{text}</option>;
-            })}
+          </Select> : field.type === 'dropdown' || field.source === 'branches' ? <Select {...common} value={String(value)} onChange={event => onChange(field.key, event.target.value)}>
+            <option value="">{t('اختر...', 'Select…')}</option>{(() => {
+              const choices = choicesFor(field);
+              const known = choices.some(option => (typeof option === 'string' ? option : option.value) === String(value));
+              const extra = String(value) && !known ? [String(value)] : [];
+              return [...extra, ...choices].map(option => {
+                const stable = typeof option === 'string' ? option : option.value;
+                const text = typeof option === 'string' ? option : language === 'ar' ? option.labelAr || option.value : option.labelEn || option.labelAr || option.value;
+                return <option key={stable} value={stable}>{text}</option>;
+              });
+            })()}
           </Select> : <input {...common} type={field.type === 'money' ? 'text' : field.type}
             inputMode={WHOLE_DAY_KEYS.has(field.key) ? 'numeric' : field.type === 'money' ? 'decimal' : undefined}
             pattern={WHOLE_DAY_KEYS.has(field.key) ? '[0-9]*' : field.type === 'money' ? '-?[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?' : undefined}

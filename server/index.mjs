@@ -9,6 +9,7 @@ import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,thro
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
 import { ingestDevicePunches } from './zkteco-sync.mjs';
 import { fillDocx } from './docx-fill.mjs';
+import { docxFillValues } from './docx-values.mjs';
 import { moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri } from './calculations.mjs';
 import { occupationByCode } from './occupations.mjs';
 import { makePreview,csv } from './imports.mjs';
@@ -41,7 +42,7 @@ export function createApplication(options={}){
     const templatePath=path.resolve(ROOT,String(template.wordTemplate));
     if(!existsSync(templatePath))fail('The Word file for this form is missing on the server',409);
     const preview=previewTemplate(db,template,employee,null,body,user);
-    return fillDocx(readFileSync(templatePath),preview.resolvedInputs||{});
+    return fillDocx(readFileSync(templatePath),docxFillValues(template,preview));
   }
   async function route(req,res){
     let pathname='';const method=req.method;
@@ -302,7 +303,7 @@ export function createApplication(options={}){
         const preview=previewTemplate(db,template,employee,null,body,user);
         const templatePath=path.resolve(ROOT,String(template.wordTemplate));
         if(!existsSync(templatePath))fail('The Word file for this form is missing on the server',409);
-        const filled=await fillDocx(readFileSync(templatePath),preview.resolvedInputs||{});
+        const filled=await fillDocx(readFileSync(templatePath),docxFillValues(template,preview));
         audit({action:'template.word-filled',entity:'templates',recordId:id});
         const filename=encodeURIComponent(`${template.nameAr||template.nameEn}.docx`);
         return respond(filled,200,{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':`attachment; filename*=UTF-8''${filename}`},true);

@@ -95,6 +95,76 @@ export function penaltyFor(sectionKey, violationNo, repetition) {
   return { row, section, repetitionLabel: repetitionLabels[index], penalty: row.penalties[index], note: row.note || '' };
 }
 
+// A relative penalty is a share of one day's wage and a day penalty is whole
+// days of wage, so every amount on the violation form is computed from the
+// employee's basic salary instead of being typed. The day is a fixed 30th of the
+// month, the same divisor payroll uses for a daily wage.
+const DAYS_BY_NAME = { 'يوم': 1, 'يومان': 2, 'ثلاثة أيام': 3, 'أربعة أيام': 4, 'خمسة أيام': 5 };
+
+export function dailyWageHalala(employee) {
+  const basic = Number(employee?.basicSalaryHalala) || 0;
+  return Math.round(basic / 30);
+}
+
+/** The deduction a single penalty cell costs, in halalas (0 for warnings and terminations). */
+export function penaltyAmountHalala(value, dailyWage) {
+  const text = String(value ?? '').trim();
+  const percent = text.match(/^(\d{1,3})\s*%$/);
+  if (percent) return Math.round((dailyWage * Number(percent[1])) / 100);
+  const days = DAYS_BY_NAME[text];
+  return days ? dailyWage * days : 0;
+}
+
+/** "10% — 16.67 ر.س." for a monetary penalty, the wording alone otherwise. */
+export function penaltyWithAmount(value, dailyWage, lang = 'ar') {
+  const text = String(value ?? '').trim();
+  const amount = penaltyAmountHalala(text, dailyWage);
+  if (!amount) return text;
+  const money = (amount / 100).toFixed(2);
+  // Figure and currency stay glued, and the separator is a dash rather than
+  // brackets because brackets mirror badly inside a right-to-left table cell.
+  return `${text} — ${money}\u00A0${lang === 'en' ? 'SAR' : 'ر.س.'}`;
+}
+
+/**
+ * What the «الجزاء المعتمد» cell states, in words: a percentage or a day count
+ * says it is a wage deduction, a warning or a termination keeps its own wording.
+ * The amount itself stays on the record.
+ */
+export function approvedPenaltyText(value, lang = 'ar') {
+  const text = String(value ?? '').trim();
+  const dayPenalty = /^\d{1,3}\s*%$/.test(text) || Boolean(DAYS_BY_NAME[text]);
+  if (!dayPenalty) return text;
+  if (lang === 'en') return `Wage deduction ${text}`;
+  // The cell's paragraph runs left to right, so two separate Arabic runs would
+  // print in reverse («يومان خصم أجر»). An RTL embedding keeps the phrase one
+  // right-to-left unit whatever the paragraph direction is, and the marks keep a
+  // percentage glued after its digits («15%», not «%15»). Word renders bidi
+  // isolates (U+2066) as visible boxes, so LRM/U+202B are used instead.
+  return `\u202Bخصم أجر \u200E${text}\u200E\u202C`;
+}
+
+/**
+ * Fills the violation form from the schedule row the user picked. The printed
+ * penalties keep the schedule's own wording: money is a record-side calculation
+ * and never appears on the paper the employee signs.
+ */
+export function violationFill({ employee, violationRow, violationRepeat, lang = 'ar' }) {
+  const [section, rawNo] = String(violationRow || '').split(':');
+  const result = penaltyFor(section, Number(rawNo), violationRepeat);
+  if (!result) return null;
+  const dailyWage = dailyWageHalala(employee);
+  const amountHalala = penaltyAmountHalala(result.penalty, dailyWage);
+  return {
+    dailyWageHalala: dailyWage,
+    amountHalala,
+    amountText: amountHalala ? (amountHalala / 100).toFixed(2) : '',
+    repetitionLabel: result.repetitionLabel,
+    approvedText: approvedPenaltyText(result.penalty, lang),
+    penalties: [...result.row.penalties],
+  };
+}
+
 /** الجزاء بالعربية والإنجليزية، كما يُطبع في النموذج. */
 export const penaltyEnglish = {
   'إنذار كتابي': 'Written warning',

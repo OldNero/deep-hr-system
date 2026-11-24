@@ -5,6 +5,8 @@ export type CompanyInputField = {
   defaultVariable?: 'employee.department' | 'employee.job_title' | 'employee.salary';
   /** Filled in by the app from live data; the owner cannot type into it. */
   readOnly?: boolean; derived?: string;
+  /** The list of choices comes from a live record collection instead of the template. */
+  source?: 'branches';
   options?: Array<string | { value: string; labelAr?: string; labelEn?: string }>;
 };
 

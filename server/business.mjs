@@ -9,6 +9,7 @@ import { getSetting, setSetting } from './db.mjs';
 import { escapeTemplateValue } from './template-layout.mjs';
 import { bankFileForPayroll, bankFileText } from './bank-file.mjs';
 import { isTrashed } from './trash.mjs';
+import { violationFill } from './penalty-schedule.mjs';
 
 export const collections = Object.freeze({branches:'branches',departments:'departments',jobs:'jobs',employees:'employees',customFields:'custom_fields',contracts:'contracts',documents:'documents',shifts:'shifts',shiftAssignments:'shift_assignments',attendance:'attendance',leave:'leave_records',advances:'advances',deductions:'deductions',shortages:'shortages',payroll:'payroll',templates:'templates',issued:'issued_documents',notifications:'notifications',policies:'policies',reminderRules:'reminder_rules'});
 const employeeCollections=new Set(['contracts','attendance','shiftAssignments','leave','advances','deductions','issued']);
@@ -48,6 +49,13 @@ function templateInputFields(fields=[]){
     const labelAr=field.labelAr==null?'':field.labelAr,labelEn=field.labelEn==null?'':field.labelEn;if([labelAr,labelEn].some(label=>typeof label!=='string'||label.length>200)||!String(labelAr||labelEn).trim())fail('Template inputs need a label of at most 200 characters');
     if(field.required!==undefined&&typeof field.required!=='boolean')fail('Template input required must be boolean');
     const normalized={key,type,labelAr,labelEn,classification,required:field.required===true};
+    // Read-only, derived and hidden fields are computed or filled by the server,
+    // so their flags must survive an edit of the wording.
+    if(field.readOnly===true)normalized.readOnly=true;
+    if(typeof field.derived==='string'&&/^[a-z][a-z0-9_]{0,63}$/.test(field.derived))normalized.derived=field.derived;
+    if(field.hidden===true)normalized.hidden=true;
+    // A branch list is read from live records, so the template only names the source.
+    if(field.source==='branches')normalized.source='branches';
     if(field.defaultVariable!==undefined){if(type!=='text'||!['employee.department','employee.job_title','employee.salary'].includes(field.defaultVariable))fail('Only permitted employee department/job/salary text defaults are supported');normalized.defaultVariable=field.defaultVariable;}
     if(['text','textarea'].includes(type)){const maxLength=field.maxLength??(type==='textarea'?5000:500);if(!Number.isInteger(maxLength)||maxLength<1||maxLength>10000)fail('Template input maximum length must be from 1 to 10000');normalized.maxLength=maxLength;}
     if(['number','money'].includes(type)){for(const bound of ['min','max'])if(field[bound]!==undefined){if(typeof field[bound]!=='number'||!Number.isFinite(field[bound])||type==='money'&&!Number.isSafeInteger(field[bound]))fail('Invalid template input numeric bound');normalized[bound]=field[bound];}if(normalized.min!==undefined&&normalized.max!==undefined&&normalized.min>normalized.max)fail('Invalid template input bounds');}
@@ -148,10 +156,19 @@ function postIssuedRecord(db,template,preview,employee,audit){
     }else draft[key]=value;
   }
   // A posted record must carry a real amount: a zero or blank deduction or
-  // advance would silently create a meaningless row.
+  // advance would silently create a meaningless row. A violation that carries a
+  // written warning or a termination has no money to post at all.
   for(const key of Object.keys(draft))if(/Halala$/.test(key)){
     const amount=draft[key];
+    if(collection==='deductions'&&template.builtinKey==='abu_mahal.violation_notice'&&(!amount||amount<=0))return null;
     if(!Number.isSafeInteger(amount)||amount<=0)fail(`${key} must be stated on the form and be greater than zero`,400);
+  }
+  // A posted deduction takes its month and legal basis from the form itself:
+  // the month is the month of the violation and the basis is the schedule row,
+  // so neither is a field the user has to type.
+  if(collection==='deductions'){
+    if(!draft.period)draft.period=String(inputs.violation_date||'').slice(0,7)||dateOnly().slice(0,7);
+    if(!draft.legalBasis)draft.legalBasis=String(inputs.violation_type||'').trim().slice(0,900)||'جدول المخالفات والجزاءات المعتمد';
   }
   if(collection==='deductions'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(draft.period||'')))fail('The deduction month must be entered as YYYY-MM',400);
   return createRecord(db,collection,draft,{audit});
@@ -432,9 +449,46 @@ function hireFromForm(db,preview,user,audit){
 // issued because of that is useless. The employee's name and identity number stay
 // mandatory: a document that cannot identify the person must not be issued.
 const optionalEmployeeVariables=new Set(['employee.number','employee.phone','employee.email','employee.department','employee.branch_name_ar','employee.job_title','employee.job_title_ar']);
+// Computed inputs are produced here, never accepted from the client: the
+// violation form's four penalties and its deduction follow from the schedule row
+// picked in the form and from the employee's basic wage.
+function applyDerivedInputs(template,answers,employee,body,strict){
+  const fields=answers.fields||[];
+  if(!fields.some(field=>field.derived==='violation_penalty'))return;
+  const inputs=body.inputs||{},fill=violationFill({employee,violationRow:inputs.violation_row,violationRepeat:inputs.violation_repeat,lang:template.language==='en'?'en':'ar'});
+  // A preview keeps rendering while the operator is still filling the form, so a
+  // missing schedule row only blocks the actual issuance.
+  if(!fill){if(strict)fail('اختر بند المخالفة ومرة التكرار من الجدول / Choose the violation row and its repetition from the schedule',409);return;}
+  fill.penalties.forEach((text,index)=>{
+    const key=`penalty_${index+1}`;
+    answers.values[key]=text;answers.resolvedInputs[key]=text;answers.formatted[key]=text;
+  });
+  if(fields.some(field=>field.derived==='violation_penalty_amount')){
+    const amountText=fill.amountText||'0.00';
+    answers.values.deduction_amount=amountText;answers.resolvedInputs.deduction_amount=amountText;
+    // The paper names the penalty («خصم أجر 10%») instead of printing the money,
+    // which stays on the record and in the ledger.
+    answers.formatted.deduction_amount=fill.approvedText||amountText;
+  }
+}
 export function previewTemplate(db,template,employee,event,body,user){
 const suppliedInputs=body.inputs===undefined?{}:body.inputs,{map,sourceJobPermission}=variables(db,employee,event,body,user),answers=validateTemplateInputs(template,suppliedInputs,map),missing=[...answers.missing],used={},requiredPermissions=new Set(answers.permissions);
+applyDerivedInputs(template,answers,employee,body,body.post===true);
+// A value the server computed fills the field it belongs to, so it must not be
+// reported as a missing answer; a derived field is never the operator's to fill.
+for(let index=missing.length-1;index>=0;index--){
+  const key=missing[index].slice(6),field=answers.fields.find(entry=>entry.key===key);
+  if(field?.derived||String(answers.formatted[key]??'')!=='')missing.splice(index,1);
+}
 for(const [key,value]of Object.entries(answers.formatted))map[`input.${key}`]=value;
+// A ticked option list is printed from the answer itself: {{input.type__annual}}
+// renders ☑ when that option is chosen and ☐ when it is not, so the Word file
+// needs no drawing and only one option can ever be marked.
+for(const field of answers.fields){
+ if(field.type==='boolean'){map[`input.${field.key}__tick`]=answers.resolvedInputs[field.key]===true?'\u2611':'\u2610';continue;}
+ if(field.type!=='dropdown')continue;
+ for(const option of field.options||[])map[`input.${field.key}__${option.value}`]=answers.resolvedInputs[field.key]===option.value?'\u2611':'\u2610';
+}
 if(sourceJobPermission&&answers.fields.some(field=>field.defaultVariable==='employee.job_title'&&!Object.hasOwn(suppliedInputs,field.key)&&answers.resolvedInputs[field.key]!==undefined))requiredPermissions.add(sourceJobPermission);
 for(const permission of answers.permissions)if(!isAdmin(user)&&!user.permissions?.[permission])fail('لا تملك صلاحية بيانات هذا النموذج / Template contains restricted inputs',403);
 const content=String(template.content).replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g,(all,key)=>{
@@ -447,7 +501,7 @@ if(optionalEmployeeVariables.has(key)&&(map[key]===undefined||map[key]===null||m
 // A missing value prints as an empty cell, so a partly filled form can be
 // printed like a blank paper form; the missing list still blocks issuance.
 if(map[key]===undefined||map[key]===null||map[key]===''){missing.push(key);return '';}used[key]=map[key];return escapeTemplateValue(map[key]);
-});return {content,missing:[...new Set(missing)],variables:used,inputs:answers.values,resolvedInputs:answers.resolvedInputs,requiredPermissions:[...requiredPermissions],language:template.language||'ar',layoutProfile:template.layoutProfile||'default',templateVersion:template.templateVersion};
+});return {content,missing:[...new Set(missing)],variables:used,inputs:answers.values,resolvedInputs:answers.resolvedInputs,formatted:answers.formatted,fields:answers.fields,requiredPermissions:[...requiredPermissions],language:template.language||'ar',layoutProfile:template.layoutProfile||'default',templateVersion:template.templateVersion};
 }
 function payrollAction(db,record,action,body,user,audit){
   if(action==='reopen'){requireReason(body);if(record.status!=='locked')fail('Only locked unpaid payroll can be reopened',409);return updateRecord(db,'payroll',record.id,{status:'draft',reopenReason:body.reason,previousSnapshots:[...(record.previousSnapshots||[]),record.snapshot],snapshot:null},{audit,internal:true});}

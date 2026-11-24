@@ -26,10 +26,30 @@ test('every Word template placeholder has exactly one input field', async () => 
     const parts = await textParts(readFileSync(path.join(root, definition.wordTemplate)));
     const xml = Object.values(parts).join('\n');
     const placeholders = new Set([...xml.matchAll(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g)].map(match => match[1]));
+    // {{leave_type__annual}} prints a tick for one dropdown option; it is derived
+    // from the field of the same prefix rather than being a field of its own.
+    const ticks = new Set([...placeholders].filter(placeholder => placeholder.includes('__')));
     const keys = new Set(definition.inputFields.map(field => field.key));
     assert.ok(placeholders.size > 0, definition.builtinKey + ' has no placeholders');
-    for (const placeholder of placeholders) assert.ok(keys.has(placeholder), definition.builtinKey + ' renders an unknown field ' + placeholder);
-    for (const key of keys) assert.ok(placeholders.has(key), definition.builtinKey + ' has a field with no placeholder: ' + key);
+    for (const placeholder of ticks) {
+      const [base, suffix] = placeholder.split('__');
+      const field = definition.inputFields.find(item => item.key === base);
+      assert.ok(field, definition.builtinKey + ' ticks a field it does not have: ' + placeholder);
+      if (suffix === 'tick') assert.equal(field.type, 'boolean', definition.builtinKey + ' ticks a non-boolean field ' + base);
+      else assert.ok((field.options || []).some(option => option.value === suffix), definition.builtinKey + ' ticks an unknown option ' + placeholder);
+    }
+    for (const placeholder of placeholders) {
+      if (ticks.has(placeholder)) continue;
+      assert.ok(keys.has(placeholder), definition.builtinKey + ' renders an unknown field ' + placeholder);
+    }
+    for (const key of keys) {
+      // A hidden input carries a value the server needs (the violation schedule
+      // row) and is never printed, so it needs no placeholder.
+      const field = definition.inputFields.find(item => item.key === key);
+      if (field?.hidden) continue;
+      const printed = placeholders.has(key) || [...ticks].some(placeholder => placeholder.startsWith(key + '__'));
+      assert.ok(printed, definition.builtinKey + ' has a field with no placeholder: ' + key);
+    }
   }
 });
 
