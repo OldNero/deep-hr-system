@@ -256,12 +256,22 @@ export function createApplication(options={}){
         if(!template)fail('Template not found',404);
         const employee=body.employeeId?listRecords(db,'employees').find(record=>record.id===body.employeeId):null;
         if(body.employeeId&&!employee)fail('Employee not found',404);
+        // While the dialog fills, the same sheet is asked for repeatedly; Word
+        // conversion is slow, so identical answers reuse the last PDF.
+        const wordPdfCache=globalThis.__wordPdfCache||(globalThis.__wordPdfCache=new Map());
+        const isPreview=url.searchParams.get('preview')==='1';
+        const cacheKey=[id,String(template.version||''),String(body.employeeId||''),JSON.stringify(body.inputs||{})].join('|');
+        const cached=wordPdfCache.get(cacheKey);
+        if(cached&&Date.now()-cached.at<120000){
+          if(wordPdfCache.get(cacheKey)!==cached){/* noop */}
+          return respond(cached.pdf,200,{'Content-Type':'application/pdf'},true);
+        }
         const word=await filledWordFile(db,template,employee,body,user);
         const {docxToPdf}=await import('./word-pdf.mjs');
         let pdf;
         try{
           pdf=await docxToPdf(word);
-          audit({action:'template.pdf-exported',entity:'templates',recordId:id});
+          if(!isPreview)audit({action:'template.pdf-exported',entity:'templates',recordId:id});
         }catch(wordError){
           // Word automation can be refused while Word is busy or showing a dialog
           // (RPC_E_CALL_REJECTED). Fall back to the same rendered text through
@@ -273,6 +283,8 @@ export function createApplication(options={}){
           pdf=await createPdf(html);
           audit({action:'template.pdf-exported',entity:'templates',recordId:id,details:{fallback:'html-to-pdf',wordError:String(wordError.message).slice(0,160)}});
         }
+        wordPdfCache.set(cacheKey,{pdf,at:Date.now()});
+        while(wordPdfCache.size>8)wordPdfCache.delete(wordPdfCache.keys().next().value);
         return respond(pdf,200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${encodeURIComponent(template.nameAr||template.nameEn||'form')}.pdf"`},true);
       }
       if(/^\/api\/templates\/[^/]+\/print$/.test(pathname)&&method==='POST'){

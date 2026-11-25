@@ -9,6 +9,11 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 const PRINT_SCALE = 3.5;
 
 export async function renderPdfForPrint(data: ArrayBuffer): Promise<string[]> {
+  return renderPdfPages(data, PRINT_SCALE);
+}
+
+/** Rasterise every page; the scale is in PDF points, so 1.5 is about 108 dpi. */
+export async function renderPdfPages(data: ArrayBuffer, scale: number): Promise<string[]> {
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
   const pdf: PDFDocumentProxy = await pdfjs.getDocument({ data }).promise;
@@ -16,7 +21,7 @@ export async function renderPdfForPrint(data: ArrayBuffer): Promise<string[]> {
   try {
     for (let number = 1; number <= pdf.numPages; number += 1) {
       const page = await pdf.getPage(number);
-      const viewport = page.getViewport({ scale: PRINT_SCALE });
+      const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
