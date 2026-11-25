@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 // values that carried a real employee's details in the sample are variables so
 // issuing the form fills them. It is bilingual row by row: English label, the
 // entered value, then the Arabic label.
-const sourceVersion='2026-11-24.1';
+const sourceVersion='2026-11-25.1';
 const sourceLetterhead={
   nameAr:'شركة أبو مهل للوجبات السريعة',
   nameEn:'ABU MAHAL FAST FOOD . CO',
@@ -32,6 +32,7 @@ const definitions=[
     category:'work_commencement',
     sourceFile:'مباشرة موظف جديد',
     sourceHash:'778bf1aa3db5606cdd8111011d1bcbfed00c2b8be30fba48b3395d9af11ade16',
+    wordTemplate:'forms/word/work-commencement.docx',
     financialEffect:'none',
     inputFields:[
       // The choice comes first: a new hire is typed onto a blank form, while a
@@ -43,7 +44,7 @@ const definitions=[
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
       input('identity_number','رقم الهوية','ID Number','text',{required:true,classification:'identity',maxLength:40}),
       input('job_title','المسمى الوظيفي','Job Title','text',{maxLength:200}),
-      input('employee_number','الرقم الوظيفي','Employee Number','text',{maxLength:60}),
+      input('employee_number','الرقم الوظيفي','Employee Number','text',{maxLength:60,hidden:true}),
       input('commencement_date','تاريخ المباشرة','Joining date','date',{required:true}),
       input('phone','رقم الجوال','Phone number','text',{maxLength:40}),
       input('email','البريد الالكتروني','E-mail','text',{maxLength:200}),

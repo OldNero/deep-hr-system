@@ -266,6 +266,15 @@ export function createApplication(options={}){
           if(wordPdfCache.get(cacheKey)!==cached){/* noop */}
           return respond(cached.pdf,200,{'Content-Type':'application/pdf'},true);
         }
+        // Word automation takes about seven seconds per sheet, so only one runs
+        // at a time; a preview that has already been superseded is dropped.
+        const wordQueue=globalThis.__wordPdfQueue||(globalThis.__wordPdfQueue={busy:false,latest:new Map()});
+        const requestToken={};
+        if(isPreview)wordQueue.latest.set(id,requestToken);
+        while(wordQueue.busy)await new Promise(resolve=>setTimeout(resolve,60));
+        if(isPreview&&wordQueue.latest.get(id)!==requestToken)return respond(Buffer.alloc(0),204,{'Content-Type':'text/plain'},true);
+        wordQueue.busy=true;
+
         const word=await filledWordFile(db,template,employee,body,user);
         const {docxToPdf}=await import('./word-pdf.mjs');
         let pdf;
@@ -282,7 +291,7 @@ export function createApplication(options={}){
           const {createPdf}=await import('./printing.mjs');
           pdf=await createPdf(html);
           audit({action:'template.pdf-exported',entity:'templates',recordId:id,details:{fallback:'html-to-pdf',wordError:String(wordError.message).slice(0,160)}});
-        }
+        }finally{wordQueue.busy=false;}
         wordPdfCache.set(cacheKey,{pdf,at:Date.now()});
         while(wordPdfCache.size>8)wordPdfCache.delete(wordPdfCache.keys().next().value);
         return respond(pdf,200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${encodeURIComponent(template.nameAr||template.nameEn||'form')}.pdf"`},true);
