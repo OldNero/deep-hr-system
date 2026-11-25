@@ -104,7 +104,7 @@ export function ibanMod97(iban: string): number {
 /**
  * Saudi IBAN: 24 characters, SA + 2 check digits, then 20 alphanumerics.
  * Spaces and dashes are ignored, so a value copied from a bank statement or a
- * WhatsApp message with grouping still validates.
+ * a message with grouping still validates.
  */
 export function checkIban(value: unknown): FieldIssue | null {
   const iban = compact(value).toUpperCase();

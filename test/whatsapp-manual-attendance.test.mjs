@@ -31,9 +31,13 @@ test('WhatsApp late minutes are counted with no allowance', t => {
   assert.equal(record.hasCheckIn, false);
 });
 
-test('manual late minutes are rejected on a fingerprint shift', t => {
+test('manual late minutes are accepted on a fingerprint shift as an audited override', t => {
   const { db, employee, hq } = fixture(t);
-  assert.throws(() => createRecord(db, 'attendance', manual(employee.id, hq.id, { manualLateMinutes: 10 })), /WhatsApp/);
+  const record = createRecord(db, 'attendance', manual(employee.id, hq.id, { manualLateMinutes: 10 }));
+  assert.equal(record.status, 'late');
+  assert.equal(record.policyLateMinutes, 10);
+  assert.equal(record.manualOverride, true);
+  assert.equal(record.attendanceMethod, 'fingerprint');
 });
 
 test('a Sehaty report number accepts an excuse without a PDF', t => {
