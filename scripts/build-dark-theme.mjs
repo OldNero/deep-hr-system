@@ -131,13 +131,17 @@ for (const source of SOURCES) {
 }
 
 root.append(postcss.parse([
-  SCOPE + ' .brand-logo{background:#fff;border-radius:12px;padding:3px}',
+  SCOPE + ' .brand-logo{background:transparent;border-radius:0;padding:0}',
+  // The mark is drawn in brand blue, so on the dark rail it is drawn in white
+  // instead of being placed on a white tile.
+  SCOPE + ' .brand-logo img,' + SCOPE + ' .initial-loading>img{filter:brightness(0) invert(1)}',
   // Bank logos are drawn for white paper, so the chip stays light in dark mode.
   SCOPE + ' .bank-badge{background:#fff;border-color:#2b3446;color:#5c6675}',
   SCOPE + ' .paper-brand{background:transparent}',
   SCOPE + ' .auth-art{background:linear-gradient(160deg,#18235f 0%,#1e3698 55%,#0f1940 100%)}',
   SCOPE + ' .auth-art h1,' + SCOPE + ' .auth-art h2,' + SCOPE + ' .auth-art p,' + SCOPE + ' .auth-art strong,' + SCOPE + ' .auth-art span,' + SCOPE + ' .auth-art small,' + SCOPE + ' .auth-art b{color:#e9eeff}',
-  SCOPE + ' .auth-art img,.paper-brand>img{background:#fff;border-radius:12px}',
+  SCOPE + ' .auth-art img{background:transparent;border-radius:0;filter:brightness(0) invert(1)}',
+  SCOPE + ' .paper-brand>img{background:transparent;border-radius:0}',
   SCOPE + ' ::selection{background:#26406b;color:#fff}',
   SCOPE + ' .theme-switch button.active{background:#2b51d6;color:#fff}',
   SCOPE + ' .select-menu{background:#232b3c;border-color:#354054;box-shadow:0 18px 46px #05070b59}',
