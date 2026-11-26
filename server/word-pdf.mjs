@@ -82,6 +82,9 @@ async function convertWithWord(docxPath, folder, timeoutMs) {
 // line ends up against the page edge. Shrinking only the footer runs (the body
 // is untouched) restores the owner's three lines.
 const FOOTER_SCALE = 0.88;
+// A footer that ends closer than this to the paper edge has been pushed there by
+// the extra wrapped line; the owner's own sheet keeps a little more air.
+const FOOTER_EDGE_GAP = 32;
 
 export async function fitFooterType(docxBuffer, scale = FOOTER_SCALE) {
   const { default: JSZip } = await import('jszip');
@@ -169,7 +172,7 @@ export async function docxToPdf(docxBuffer, { timeoutMs = 120000, engine = resol
     // address onto one line more than Word does; convert once more with the
     // footer's own type a little smaller so the sheet matches the original.
     const gap = await bottomTextGap(pdf).catch(() => null);
-    if (gap === null || gap >= 14) return pdf;
+    if (gap === null || gap >= FOOTER_EDGE_GAP) return pdf;
     const shrunk = await fitFooterType(docxBuffer).catch(() => null);
     if (!shrunk) return pdf;
     writeFileSync(docxPath, shrunk);
