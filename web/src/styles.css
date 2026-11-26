@@ -539,3 +539,8 @@ td.backup-path{display:flex;align-items:center;gap:6px}
 .att-clear-confirm{display:flex;align-items:center;gap:8px;font-size:13px;color:#7d8794;margin-inline-start:auto}
 .button.clear-danger{color:#b4433c;border-color:#f0d3d3;background:#fff}
 .button.clear-danger:hover{background:#fdf3f3}
+
+.word-preview-state.is-error{color:#b4433c}
+.word-preview-error{margin:10px 0 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.word-preview-error span{flex:1;min-width:180px}
+.word-preview-error .button{flex:0 0 auto}

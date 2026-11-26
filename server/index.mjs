@@ -59,7 +59,7 @@ export function createApplication(options={}){
         if(!existsSync(file))return respond({error:'Run npm run build, then open this address.'},503);
         const content=readFileSync(file);return respond(method==='HEAD'?'':content,200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream','Cache-Control':pathname.includes('/assets/')?'public,max-age=31536000,immutable':'no-cache'},true);
       }
-      if(pathname==='/api/health')return respond({ok:true,version:'0.1.0',database:!!db.prepare('SELECT 1').get(),bootedAt,jobsDisabled:process.env.JOBS_DISABLED==='true'});
+      if(pathname==='/api/health'){const{resolvePdfEngine}=await import('./word-pdf.mjs');const{word,office,engine}=resolvePdfEngine();return respond({ok:true,version:'0.1.0',database:!!db.prepare('SELECT 1').get(),bootedAt,jobsDisabled:process.env.JOBS_DISABLED==='true',pdf:{engine,word,office}});}
       let body={};
       if(writeMethods.has(method)){
         const origin=req.headers.origin,devOrigins=(process.env.DEV_APP_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN,...devOrigins].filter(Boolean).includes(origin))fail('Origin not allowed',403);
@@ -289,7 +289,13 @@ export function createApplication(options={}){
           const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
           const html=`<!doctype html><html dir="${template.language==='en'?'ltr':'rtl'}"><head><meta charset="utf-8"><style>@page{size:A4;margin:18mm}body{font-family:'Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12pt;line-height:2;color:#111}h1{font-size:14pt;text-align:center;margin:0 0 3pt}h2{font-size:12.5pt;text-align:center;margin:0 0 14pt;font-weight:600}.content{white-space:pre-wrap}</style></head><body><h1>${escape(company.nameAr||'')}</h1><h2>${escape(template.nameAr||template.nameEn||'')}</h2><div class="content">${escape(preview.content||'')}</div></body></html>`;
           const {createPdf}=await import('./printing.mjs');
-          pdf=await createPdf(html);
+          try{
+            pdf=await createPdf(html);
+          }catch(fallbackError){
+            // Neither the Office engine nor a Chromium build answered: say what
+            // the operator has to install instead of a generic failure.
+            throw Object.assign(new Error(`PDF printing is not available on this server. Word conversion failed (${String(wordError.message).slice(0,120)}) and the Chromium fallback failed (${String(fallbackError.message).slice(0,120)}). Install LibreOffice (libreoffice-writer) or set PDF_BROWSER_PATH.`),{status:503,expose:true});
+          }
           audit({action:'template.pdf-exported',entity:'templates',recordId:id,details:{fallback:'html-to-pdf',wordError:String(wordError.message).slice(0,160)}});
         }finally{wordQueue.busy=false;}
         wordPdfCache.set(cacheKey,{pdf,at:Date.now()});
@@ -361,7 +367,7 @@ export function createApplication(options={}){
       fail('Endpoint not found / الصفحة غير موجودة',404);
     }catch(error){
       const status=error instanceof z.ZodError?400:error.status||(/UNIQUE constraint/.test(error.message)?409:500);
-      const message=error instanceof z.ZodError?error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '):status<500?error.message:'Unable to complete this request / تعذر إكمال الطلب';
+      const message=error instanceof z.ZodError?error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '):status<500||error.expose?error.message:'Unable to complete this request / تعذر إكمال الطلب';
       if(status>=500)console.error('Request failed',method,pathname,error.stack);respond({error:message},status);
     }
   }

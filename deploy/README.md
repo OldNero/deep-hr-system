@@ -27,6 +27,9 @@ This file is the runbook. It never contains credentials.
 ```bash
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y curl git ufw chromium-browser fail2ban caddy
+# LibreOffice prints the owner's .docx forms on Linux (Word exists only on
+# Windows) and the fonts keep the Arabic letterhead identical to the office PC.
+sudo apt install -y libreoffice-writer fonts-liberation fonts-dejavu-core fonts-noto-naskh-arabic
 # Node 24 from NodeSource (Ubuntu's default is too old)
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
@@ -70,7 +73,14 @@ BACKUP_DIRECTORY=backups
 BACKUP_UPLOAD_URL=<Oracle Object Storage pre-authenticated request, write access>
 BACKUP_KEEP_LOCAL=14
 PDF_BROWSER_PATH=/usr/bin/chromium
+# Optional: only needed when soffice is not on PATH.
+# SOFFICE_PATH=/usr/bin/soffice
 ```
+
+The Word forms print through Microsoft Word on Windows and through LibreOffice on
+Linux. `/api/health` reports the engine it found: `"pdf":{"engine":"libreoffice"}`.
+If it says `"engine":null`, install LibreOffice (or set `SOFFICE_PATH`) — the
+preview and «طباعة PDF» cannot work without one of the two.
 
 `SECURE_COOKIES=true` requires HTTPS, which is why Caddy must be running first.
 

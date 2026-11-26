@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, RefreshCw, TriangleAlert } from 'lucide-react';
 import { renderPdfPages } from './pdf-print';
 
 // On-screen preview: A4 at about 110 dpi is sharp enough and much cheaper than
@@ -14,17 +14,21 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
 }) {
   const t = (ar: string, en: string) => lang === 'ar' ? ar : en;
   const [images, setImages] = useState<string[]>([]);
-  const [state, setState] = useState<'waiting' | 'working' | 'ready'>('waiting');
+  const [state, setState] = useState<'waiting' | 'working' | 'ready' | 'error'>('waiting');
+  const [problem, setProblem] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const signature = JSON.stringify({ templateId, employeeId: employeeId || '', inputs, refreshKey });
 
   useEffect(() => {
     if (!enabled) {
       setState('waiting');
+      setProblem('');
       return;
     }
     let cancelled = false;
     let controller: AbortController | null = null;
     setState('working');
+    setProblem('');
     const timer = setTimeout(async () => {
       controller = new AbortController();
       try {
@@ -36,7 +40,16 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
         });
         if (cancelled) return;
         if (!response.ok) {
-          setState('waiting');
+          // A 5xx from the server hides its reason, so the operator needs to see
+          // what the server said rather than an endless "waiting".
+          let message = t('تعذر تجهيز المعاينة', 'The preview could not be prepared');
+          try {
+            const payload = await response.json();
+            if (payload?.error) message = String(payload.error);
+          } catch { /* the body was not JSON */ }
+          setImages([]);
+          setProblem(message);
+          setState('error');
           return;
         }
         const pages = await renderPdfPages(await response.arrayBuffer(), PREVIEW_SCALE);
@@ -44,7 +57,10 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
         setImages(pages);
         setState('ready');
       } catch (error) {
-        if (!cancelled && (error as Error).name !== 'AbortError') setState('waiting');
+        if (!cancelled && (error as Error).name !== 'AbortError') {
+          setProblem((error as Error).message);
+          setState('error');
+        }
       }
     }, DEBOUNCE_MS);
     return () => {
@@ -54,23 +70,35 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
     };
     // The signature changes only when the answers or the employee change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, enabled, templateId]);
+  }, [signature, enabled, templateId, attempt]);
 
   return <section className="word-preview">
     <div className="word-preview-head">
       <h3>{t('المعاينة المطابقة للطباعة', 'Preview as printed')}</h3>
       <span className={'word-preview-state is-' + state}>
-        {state === 'ready' ? t('محدَّثة', 'Up to date') : state === 'working' ? t('جارٍ التحديث…', 'Updating…') : t('بانتظار اكتمال البيانات', 'Waiting for the data')}
+        {state === 'ready' ? t('محدَّثة', 'Up to date')
+          : state === 'working' ? t('جارٍ التحديث…', 'Updating…')
+            : state === 'error' ? t('تعذرت المعاينة', 'Preview unavailable')
+              : t('بانتظار اكتمال البيانات', 'Waiting for the data')}
       </span>
     </div>
     <p className="dialog-note">{t('هذه هي الورقة التي ستُطبع من ملف Word الأصلي، وتُحدَّث بعد كل تعديل.', 'This is the sheet that prints from the original Word file; it refreshes after every change.')}</p>
+    {state === 'error' && <div className="notice danger word-preview-error" role="alert">
+      <TriangleAlert size={17} />
+      <span>{problem || t('تعذر تجهيز المعاينة', 'The preview could not be prepared')}</span>
+      <button type="button" className="button" onClick={() => setAttempt(value => value + 1)}>
+        <RefreshCw size={15} /> {t('إعادة المحاولة', 'Try again')}
+      </button>
+    </div>}
     {images.length > 0
       ? <div className={'word-preview-pages' + (state === 'working' ? ' is-working' : '')}>
         {images.map((source, index) => <img key={index} src={source} alt="" />)}
       </div>
       : <div className="word-preview-empty">
         <FileText size={20} />
-        <span>{enabled ? t('جارٍ تجهيز المعاينة…', 'Preparing the preview…') : t('أكمل البيانات المطلوبة أعلاه لتظهر المعاينة.', 'Complete the required data above to see the preview.')}</span>
+        <span>{state === 'error'
+          ? t('لم تُرسم الورقة. أصلح المشكلة أعلاه ثم أعد المحاولة.', 'The sheet was not drawn. Fix the problem above, then try again.')
+          : enabled ? t('جارٍ تجهيز المعاينة…', 'Preparing the preview…') : t('أكمل البيانات المطلوبة أعلاه لتظهر المعاينة.', 'Complete the required data above to see the preview.')}</span>
       </div>}
   </section>;
 }
