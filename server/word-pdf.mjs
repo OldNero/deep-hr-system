@@ -77,6 +77,52 @@ async function convertWithWord(docxPath, folder, timeoutMs) {
   return readFileSync(pdfPath);
 }
 
+// Word lays the owner's tabbed footer out a little narrower than LibreOffice
+// does, so on the Linux engine the address block gains one line and its last
+// line ends up against the page edge. Shrinking only the footer runs (the body
+// is untouched) restores the owner's three lines.
+const FOOTER_SCALE = 0.88;
+
+export async function fitFooterType(docxBuffer, scale = FOOTER_SCALE) {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(docxBuffer);
+  let changed = 0;
+  const shrink = (value) => {
+    const next = Math.max(14, Math.round(Number(value) * scale));
+    if (next !== Number(value)) changed += 1;
+    return String(next);
+  };
+  for (const name of Object.keys(zip.files)) {
+    if (!/^word\/footer\d*\.xml$/.test(name)) continue;
+    const xml = await zip.file(name).async('string');
+    const next = xml
+      .replace(/<w:sz w:val="(\d+)"/g, (match, value) => `<w:sz w:val="${shrink(value)}"`)
+      .replace(/<w:szCs w:val="(\d+)"/g, (match, value) => `<w:szCs w:val="${shrink(value)}"`);
+    if (next !== xml) zip.file(name, next);
+  }
+  if (!changed) return null;
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
+/** Distance in points between the lowest text baseline and the page edge. */
+export async function bottomTextGap(pdfBuffer) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const document = await pdfjs.getDocument({ data: new Uint8Array(pdfBuffer), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
+  try {
+    const page = await document.getPage(document.numPages);
+    const viewport = page.getViewport({ scale: 1 });
+    const content = await page.getTextContent();
+    let lowest = 0;
+    for (const item of content.items) {
+      if (!item.str || !item.str.trim()) continue;
+      lowest = Math.max(lowest, viewport.height - item.transform[5]);
+    }
+    return lowest ? viewport.height - lowest : null;
+  } finally {
+    await document.destroy();
+  }
+}
+
 async function convertWithOffice(office, docxPath, folder, timeoutMs) {
   const outDir = path.join(folder, 'out');
   mkdirSync(outDir, { recursive: true });
@@ -98,7 +144,7 @@ async function convertWithOffice(office, docxPath, folder, timeoutMs) {
  * LibreOffice, so the printed document is the owner's own form rather than a
  * re-created layout.
  */
-export async function docxToPdf(docxBuffer, { timeoutMs = 120000, engine = resolvePdfEngine(), converters = { word: convertWithWord, office: convertWithOffice } } = {}) {
+export async function docxToPdf(docxBuffer, { timeoutMs = 120000, engine = resolvePdfEngine(), converters = { word: convertWithWord, office: convertWithOffice }, fitFooter = true } = {}) {
   if (!engine.word && !engine.office) {
     exposedFail(process.platform === 'win32'
       ? 'Word is not available on this server; install Microsoft Word or LibreOffice (libreoffice-writer)'
@@ -117,6 +163,16 @@ export async function docxToPdf(docxBuffer, { timeoutMs = 120000, engine = resol
         if (!engine.office) throw wordError;
       }
     }
+    const pdf = await converters.office(engine.office, docxPath, folder, timeoutMs);
+    if (engine.engine !== 'libreoffice' || fitFooter === false) return pdf;
+    // When the owner's footer reaches the page edge, LibreOffice has wrapped the
+    // address onto one line more than Word does; convert once more with the
+    // footer's own type a little smaller so the sheet matches the original.
+    const gap = await bottomTextGap(pdf).catch(() => null);
+    if (gap === null || gap >= 14) return pdf;
+    const shrunk = await fitFooterType(docxBuffer).catch(() => null);
+    if (!shrunk) return pdf;
+    writeFileSync(docxPath, shrunk);
     return await converters.office(engine.office, docxPath, folder, timeoutMs);
   } finally {
     try { rmSync(folder, { recursive: true, force: true }); } catch {}

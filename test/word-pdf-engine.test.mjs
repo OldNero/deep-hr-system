@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { docxToPdf, resolvePdfEngine, which } from '../server/word-pdf.mjs';
+import JSZip from 'jszip';
+import { bottomTextGap, docxToPdf, fitFooterType, resolvePdfEngine, which } from '../server/word-pdf.mjs';
 
 // The live server is Linux and has no Microsoft Word, so the conversion engine
 // has to be chosen rather than assumed: Word on Windows, LibreOffice elsewhere.
@@ -49,6 +50,29 @@ test('Word is tried first on Windows and LibreOffice answers when Word refuses',
   });
   assert.deepEqual(order, ['word', 'office']);
   assert.equal(pdf.toString(), '%PDF-fallback');
+});
+
+test('the footer type is the only part shrunk for LibreOffice', async () => {
+  const zip = new JSZip();
+  zip.file('word/document.xml', '<w:document><w:rPr><w:sz w:val="26"/></w:rPr></w:document>');
+  zip.file('word/footer1.xml', '<w:ftr><w:rPr><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:ftr>');
+  zip.file('word/header1.xml', '<w:hdr><w:rPr><w:sz w:val="26"/></w:rPr></w:hdr>');
+  const source = await zip.generateAsync({ type: 'nodebuffer' });
+
+  const shrunk = await fitFooterType(source);
+  assert.ok(shrunk, 'a document with a footer is rewritten');
+  const out = await JSZip.loadAsync(shrunk);
+  assert.match(await out.file('word/footer1.xml').async('string'), /<w:sz w:val="23"\/><w:szCs w:val="23"\/>/);
+  assert.match(await out.file('word/document.xml').async('string'), /<w:sz w:val="26"\/>/);
+  assert.match(await out.file('word/header1.xml').async('string'), /<w:sz w:val="26"\/>/);
+
+  const plain = new JSZip();
+  plain.file('word/document.xml', '<w:document/>');
+  assert.equal(await fitFooterType(await plain.generateAsync({ type: 'nodebuffer' })), null);
+});
+
+test('a PDF that is not readable yields no baseline measurement', async () => {
+  assert.equal(await bottomTextGap(Buffer.from('not a pdf')).catch(() => null), null);
 });
 
 test('a server with neither engine refuses with an actionable message', async () => {
