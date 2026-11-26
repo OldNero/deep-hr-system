@@ -53,7 +53,11 @@ for (const definition of companyTemplateDefinitions) {
     .map(value => value.slice('input.'.length)));
   const fields = (definition.inputFields || []).map(field => {
     const previous = existing.find(item => item.key === field.key);
-    return previous ? { ...previous, ...field } : field;
+    // The definition wins outright: a flag it no longer sets (say `hidden`) must
+    // not survive from the copy that was installed earlier.
+    return previous
+      ? { ...previous, ...field, hidden: field.hidden === true, readOnly: field.readOnly === true, derived: field.derived }
+      : field;
   });
   const known = new Set(fields.map(field => field.key));
   for (const field of existing) if (posted.has(field.key) && !known.has(field.key)) { fields.push(field); known.add(field.key); }

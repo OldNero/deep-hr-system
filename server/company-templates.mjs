@@ -144,7 +144,7 @@ const definitions=[
       input('penalty_2','جزاء ثاني مرة','Second repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
       input('penalty_3','جزاء ثالث مرة','Third repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
       input('penalty_4','جزاء رابع مرة','Fourth repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
-      input('deduction_amount','قيمة الحسم (ريال)','Deduction amount (SAR)','text',{classification:'salary',maxLength:40,readOnly:true,derived:'violation_penalty_amount',hidden:true}),
+      input('deduction_amount','الجزاء المعتمد','Approved penalty','text',{classification:'salary',maxLength:120,readOnly:true,derived:'violation_penalty_amount'}),
     ],
     reviewNotesAr:'الجدول منسوخ من ملف الشركة «جدول المخالفات و العقوبات المحدث 2026». اختر المخالفة ورقم التكرار: تُحسب قيمة الحسم تلقائياً من الأجر الأساسي (الأجر اليومي = الأساسي ÷ 30، والنسبة تُخصم من الأجر اليومي). الحسم المسجل على المسير يُنشأ عند الإصدار بشهر تاريخ المخالفة. هذا النموذج لا يقر جزاءً ولا ينشئ حسمياً تلقائياً.',
     reviewNotesEn:'The schedule is transcribed from the company file. Choosing a violation and its repetition computes the deduction from the basic wage (daily wage = basic ÷ 30; a percentage is taken from that day). Issuance posts the deduction in the month of the violation date. This form approves no penalty on its own.',

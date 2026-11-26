@@ -465,10 +465,12 @@ function applyDerivedInputs(template,answers,employee,body,strict){
   });
   if(fields.some(field=>field.derived==='violation_penalty_amount')){
     const amountText=fill.amountText||'0.00';
-    answers.values.deduction_amount=amountText;answers.resolvedInputs.deduction_amount=amountText;
-    // The paper names the penalty («خصم أجر 10%») instead of printing the money,
-    // which stays on the record and in the ledger.
-    answers.formatted.deduction_amount=fill.approvedText||amountText;
+    // The field and the paper name the penalty («خصم أجر 10%»); the figure itself
+    // stays on the record and in the ledger, never on the signed sheet.
+    const printedText=fill.approvedText||amountText;
+    answers.values.deduction_amount=amountText;
+    answers.resolvedInputs.deduction_amount=printedText;
+    answers.formatted.deduction_amount=printedText;
   }
 }
 export function previewTemplate(db,template,employee,event,body,user){
