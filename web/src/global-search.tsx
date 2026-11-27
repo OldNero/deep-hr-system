@@ -15,6 +15,7 @@ type Props = {
   displayName: (employee: Row) => string;
   branchName: (id: string) => string;
   statusLabel: (value: string) => string;
+  showEmployeeNumber: boolean;
   onOpen: (employee: Row) => void;
 };
 
@@ -54,7 +55,7 @@ function Status({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function GlobalSearch({ employees, lang, t, can, displayName, branchName, statusLabel, onOpen }: Props) {
+export function GlobalSearch({ employees, lang, t, can, displayName, branchName, statusLabel, showEmployeeNumber, onOpen }: Props) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -230,7 +231,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
                         <span>{employee.jobTitle || t('بدون مسمى', 'No job title')}</span>
                         <i />
                         <span>{branchName(employee.branchId)}</span>
-                        {employee.number && (
+                        {showEmployeeNumber && employee.number && (
                           <>
                             <i />
                             <span dir="ltr">{employee.number}</span>
@@ -297,7 +298,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
                           <span className="avatar">{initials(displayName(employee))}</span>
                           <span>
                             <strong>{displayName(employee) || '—'}</strong>
-                            {employee.number && <small dir="ltr">{employee.number}</small>}
+                            {showEmployeeNumber && employee.number && <small dir="ltr">{employee.number}</small>}
                           </span>
                         </div>
                       </td>

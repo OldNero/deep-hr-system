@@ -329,6 +329,10 @@ select:not(.select-native):disabled{opacity:.55;cursor:not-allowed}
 .select-option:disabled{opacity:.45;cursor:not-allowed}
 .select-empty{padding:12px 9px;color:#a3abb8;font-size:12px;text-align:center}
 .form-grid .select-trigger,.settings-form .select-trigger{min-height:39px;font-size:14px}
+.settings-toggle{display:flex;align-items:center;gap:10px;padding:22px 27px 6px;font-size:14px;color:#7c8493;cursor:pointer}
+.settings-toggle input{margin:0}
+.settings-form>.muted{padding:0 27px 24px;font-size:12px;line-height:1.9}
+@media(max-width:640px){.settings-toggle{padding:18px 19px 4px}.settings-form>.muted{padding:0 19px 20px}}
 .select-search{height:32px;padding:0 8px;gap:6px}
 .select-search input{height:auto;min-height:0;line-height:1.9;font-size:12.5px}
 .select-menu{max-height:300px}
