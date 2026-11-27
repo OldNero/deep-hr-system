@@ -131,3 +131,20 @@ npm run restore -- /path/to/file.amhr /tmp/restore-test
 - `npm ci && npm test && npm run build` before deploying a new version
 - Keep `data/storage.key` recoverable: without it, attachments and MFA secrets are
   permanently unreadable
+
+## 9. Automatic deployment from GitHub Actions
+
+`.github/workflows/oracle-build-deploy.yml` runs on every push to `main` and can
+also be started manually from the Actions tab. It SSHes to this instance, syncs
+the source to `/opt/deep-hr-build`, runs `npm ci`, the full test suite and
+`npm run build` there, then copies the server and web build to
+`/opt/deep-hr-system`, restarts `deep-hr` and waits for `/api/health`.
+
+The workflow needs one repository secret, `ORACLE_SSH_KEY`, containing the
+private key whose public half is in `ubuntu`'s `authorized_keys`. The matching
+public key comment is `github-actions-oracle-deploy`. A manual run can build
+without deploying by clearing the `deploy` input.
+
+Each deployment writes a source and `web/dist` snapshot to
+`/opt/deep-hr-system/backups/pre-deploy-<timestamp>.tar.gz`. If the health check
+fails, the workflow restores that snapshot and restarts the service again.
