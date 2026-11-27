@@ -252,19 +252,17 @@ test('advance schedules are advisory and partial direct repayment reversals reco
 });
 
 test('reviewed payroll inputs freeze an exact worksheet and manual settlement retries once',async()=>{
-  const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;delete process.env.HR_FINANCIAL_RULES_REVIEWED;
-  try{
+  {
     const {db,employee,call}=fixture();const policy=await call('/api/policies',{nameEn:'Reviewed wage convention',effectiveDate:'2026-01-01'});let payroll=await call('/api/payroll',{period:'2026-11'});
     payroll=await call(`/api/payroll/${payroll.id}/review-line`,{version:payroll.version,employeeId:employee.id,earningsDueHalala:400000,additionsHalala:10000,unpaidTimeHalala:20000,sickPayAdjustmentHalala:10000,employerCostHalala:50000,policyId:policy.id,ruleReference:'Reviewed purpose-specific wage basis',evidenceReference:'REVIEW-2026-11-001',reason:'Verified company records'});
     assert.equal(payroll.lines[0].wagesDueHalala,380000);assert.equal(payroll.lines[0].employerCostHalala,50000);assert.equal(payroll.lines[0].netHalala,380000);
-    await call(`/api/payroll/${payroll.id}/validate`);await assert.rejects(call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true}),e=>e.code==='RULE_REVIEW_REQUIRED');
-    process.env.HR_FINANCIAL_RULES_REVIEWED='true';await call(`/api/payroll/${payroll.id}/validate`);await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true});payroll=await call(`/api/payroll/${payroll.id}/lock`);
+    await call(`/api/payroll/${payroll.id}/validate`);await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true});payroll=await call(`/api/payroll/${payroll.id}/lock`);
     assert.equal(payroll.snapshot.lines[0].wagesDueHalala,380000);assert.equal(payroll.totals.employerCostHalala,50000);
     await call(`/api/payroll/${payroll.id}/lock`);assert.equal(db.prepare("SELECT count(*) n FROM finance_ledger WHERE kind='payroll_prepared'").get().n,1);
     await call(`/api/employees/${employee.id}`,{version:1,basicSalaryHalala:700000,effectiveDate:'2026-12-01'},'PUT');assert.equal(getRecord(db,'payroll',payroll.id).snapshot.lines[0].wagesDueHalala,380000);
     const settled=await call(`/api/payroll/${payroll.id}/settle`,{reference:'EXTERNAL-PAYMENT-EVIDENCE'});assert.equal(settled.status,'settled');await call(`/api/payroll/${payroll.id}/settle`,{reference:'EXTERNAL-PAYMENT-EVIDENCE'});
     assert.equal(db.prepare("SELECT count(*) n FROM finance_ledger WHERE kind='payroll_settlement_recorded'").get().n,1);db.close();
-  }finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+  }
 });
 
 test('deduction ceilings use reviewed wages after unpaid-time adjustments',async()=>{
@@ -463,10 +461,6 @@ test('reviewing several payroll lines at once keeps one policy and one evidence 
   await assert.rejects(call(`/api/payroll/${payroll.id}/review-lines`,{version:payroll.version,lines:[{employeeId:employee.id}]}),e=>e.status===400);
   const validated=await call(`/api/payroll/${payroll.id}/validate`);
   assert.equal(validated.status,'validated');
-  await assert.rejects(call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true,reason:'Reconciled against the November timesheet'}),e=>e.code==='RULE_REVIEW_REQUIRED');
-  const prior=process.env.HR_FINANCIAL_RULES_REVIEWED;
-  process.env.HR_FINANCIAL_RULES_REVIEWED='true';
-  try{const approved=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true,reason:'Reconciled against the November timesheet'});assert.equal(approved.status,'approved');assert.equal(approved.approvedBy,'test-admin');}
-  finally{if(prior===undefined)delete process.env.HR_FINANCIAL_RULES_REVIEWED;else process.env.HR_FINANCIAL_RULES_REVIEWED=prior;}
+  const approved=await call(`/api/payroll/${payroll.id}/approve`,{reviewConfirmed:true,reason:'Reconciled against the November timesheet'});assert.equal(approved.status,'approved');assert.equal(approved.approvedBy,'test-admin');
   db.close();
 });

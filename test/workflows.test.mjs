@@ -76,7 +76,7 @@ test('advance approval, disbursement, partial repayment and retry reconcile with
   assert.equal(db.prepare('SELECT count(*) count FROM finance_ledger WHERE record_id=?').get(request.data.id).count,3);
 });
 
-test('till shortages create no liability and unreviewed deductions/payroll finalization stay blocked',async t=>{
+test('till shortages create no liability and unreviewed deductions stay blocked',async t=>{
   const {db,api,branch,makeEmployee}=await fixture(t);const employee=await makeEmployee();
   const shortage=await api('/api/shortages','POST',{branchId:branch.id,businessDate:'2026-11-07',till:'TEST-POS-01',employeeIds:[employee.id],expectedHalala:100000,countedHalala:97000});assert.equal(shortage.status,201);assert.equal(shortage.data.shortageHalala,3000);assert.equal(shortage.data.employeeLiabilityHalala,0);
   assert.equal((await api('/api/deductions')).data.length,0);assert.equal(db.prepare('SELECT count(*) count FROM finance_ledger').get().count,0);
@@ -86,7 +86,7 @@ test('till shortages create no liability and unreviewed deductions/payroll final
   assert.equal((await api(`/api/deductions/${deduction.data.id}/approve`,'POST',{})).status,200);
   const blocked=await api(`/api/deductions/${deduction.data.id}/post`,'POST',{});assert.equal(blocked.status,409);assert.match(blocked.data.error,/review|مراجعة/i);
   const policy=await api('/api/policies','POST',{nameEn:'Cannot self-authorize statutory override',effectiveDate:'2026-11-01',financialRulesVerified:true,reviewStatus:'approved'});assert.equal(policy.status,201);assert.equal(policy.data.financialRulesVerified,false);
-  const payroll=await api('/api/payroll','POST',{period:'2026-11'});assert.equal(payroll.status,201);assert.equal((await api(`/api/payroll/${payroll.data.id}/validate`,'POST',{})).status,200);assert.equal((await api(`/api/payroll/${payroll.data.id}/approve`,'POST',{reviewConfirmed:true})).status,409);
+  const payroll=await api('/api/payroll','POST',{period:'2026-11'});assert.equal(payroll.status,201);assert.equal((await api(`/api/payroll/${payroll.data.id}/validate`,'POST',{})).status,200);const approved=await api(`/api/payroll/${payroll.data.id}/approve`,'POST',{reviewConfirmed:true});assert.equal(approved.status,200,JSON.stringify(approved.data));assert.equal(approved.data.status,'approved');
 });
 
 test('CSV import validates before writes, keeps leading zeros and commits once',async t=>{

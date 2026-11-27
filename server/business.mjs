@@ -280,7 +280,7 @@ function reviewedLine(db,line,input){
   const wagesDueHalala=moneySum([input.earningsDueHalala,input.additionsHalala,-input.unpaidTimeHalala,-input.sickPayAdjustmentHalala]);if(wagesDueHalala<0)fail('Reviewed adjustments exceed earnings and additions',409);
   return {...line,reviewedInput:input,earningsDueHalala:input.earningsDueHalala,additionsHalala:input.additionsHalala,unpaidTimeHalala:input.unpaidTimeHalala,sickPayAdjustmentHalala:input.sickPayAdjustmentHalala,employerCostHalala:input.employerCostHalala,wagesDueHalala,grossHalala:wagesDueHalala,netHalala:wagesDueHalala-line.deductionHalala,validation:validateEmployeeDeductions(db,line.employeeId,input.period,null,wagesDueHalala),calculationStatus:'complete',explanation:'Reviewer-supplied regular earnings + approved additions − reviewed unpaid time − reviewed sick-pay adjustment = wages due; authorized deductions are subtracted once. Employer cost is separate. No daily wage divisor is inferred.'};
 }
-function payrollTotals(lines){return lines.reduce((t,l)=>({grossHalala:moneySum([t.grossHalala,l.grossHalala]),deductionHalala:moneySum([t.deductionHalala,l.deductionHalala]),netHalala:moneySum([t.netHalala,l.netHalala]),employerCostHalala:moneySum([t.employerCostHalala,l.employerCostHalala||0])}),{grossHalala:0,deductionHalala:0,netHalala:0,employerCostHalala:0});}
+function payrollTotals(lines){return lines.reduce((t,l)=>({grossHalala:moneySum([t.grossHalala,l.grossHalala]),additionsHalala:moneySum([t.additionsHalala,l.additionsHalala||0]),deductionHalala:moneySum([t.deductionHalala,l.deductionHalala]),totalDeductionHalala:moneySum([t.totalDeductionHalala,(l.deductions?.totalHalala??l.deductionHalala)||0]),netHalala:moneySum([t.netHalala,l.netHalala]),employerCostHalala:moneySum([t.employerCostHalala,l.employerCostHalala||0])}),{grossHalala:0,additionsHalala:0,deductionHalala:0,totalDeductionHalala:0,netHalala:0,employerCostHalala:0});}
 // --- Automatic payroll basis --------------------------------------------------
 // Every line is derived from recorded facts (salary, shifts, attendance, leave,
 // advances, GOSI) so the owner only reviews and applies. The rule set lives in
@@ -354,7 +354,8 @@ function sickDaysBefore(db,employee,period){
   const start=periodBounds(period,payrollRules(db).periodStartDay).start;
   return listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&/sick/.test(String(l.type||''))&&['approved','completed'].includes(l.status)&&l.startDate>=''&&l.startDate<start&&l.endDate>=year+'-01-01').reduce((days,l)=>days+Math.max(0,Number(l.days)||0),0);
 }
-function autoPayrollLine(db,employee,period,salary,withheld,rules){
+function payrollMinutesText(minutes){const total=Math.max(0,Math.round(Number(minutes)||0)),hours=Math.floor(total/60),rest=total%60;return hours?(rest?hours+'h '+rest+'m':hours+'h'):rest+'m';}
+function autoPayrollLine(db,employee,period,salary,withheld,rules,adjustment={}){
   const bounds=periodBounds(period,payrollRules(db).periodStartDay),attendance=payrollAttendance(db,employee,period);
   const parts=wageFor(db,employee,period),totalHalala=Math.max(0,Number(salary?.totalSalaryHalala??employee.totalSalaryHalala??0)||0);
   const partGross=parts.basicSalaryHalala+parts.allowancesHalala,grossHalala=partGross>0?partGross:totalHalala;
@@ -370,8 +371,10 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules){
   const bands=sickPayBands(sickDaysBefore(db,employee,period),attendance.sickDays);
   const sickHalala=Math.round(dailyRate*(1-rules.sickThreeQuarterRate))*bands.threeQuarterDays+dailyRate*(bands.unpaidDays+bands.excessDays);
   const overtimeHalala=rules.overtime?Math.round(perMinute*attendance.overtimeMinutes*rules.overtimeMultiplier):0;
+  const bonusHalala=Math.max(0,Math.round(Number(adjustment?.additionsHalala)||0));
+  const additionsHalala=overtimeHalala+bonusHalala;
   const unpaidTimeHalala=absenceHalala+unpaidLeaveHalala+latenessHalala;
-  const wagesDueHalala=Math.max(0,earningsHalala+overtimeHalala-unpaidTimeHalala-sickHalala);
+  const wagesDueHalala=Math.max(0,earningsHalala+additionsHalala-unpaidTimeHalala-sickHalala);
   const saudi=/السعودية|saudi/i.test(String(employee.nationality||''));
   const housingHalala=Math.max(0,Number(salary?.housingAllowanceHalala??employee.housingAllowanceHalala??0)||0);
   const gosiBaseHalala=parts.basicSalaryHalala>0?parts.basicSalaryHalala+Math.min(housingHalala||parts.allowancesHalala,parts.allowancesHalala):grossHalala;
@@ -384,10 +387,13 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules){
   const advanceHalala=Math.min(loanRoom,advances.reduce((sum,a)=>{const due=Number(a.installmentHalala||0)>0?Number(a.installmentHalala):Math.floor(wagesDueHalala/10);return sum+Math.min(a.outstandingHalala||0,due);},0));
   const authorisedHalala=moneySum(withheld.map(d=>d.amountHalala));
   const statutoryHalala=gosiEmployeeHalala;
+  const violationsHalala=moneySum(withheld.filter(d=>d.category==='disciplinary').map(d=>d.amountHalala));
+  const otherDeductionHalala=authorisedHalala-violationsHalala;
   const deductionHalala=authorisedHalala+statutoryHalala+advanceHalala;
+  const totalDeductionHalala=unpaidTimeHalala+sickHalala+deductionHalala;
   const netHalala=wagesDueHalala-deductionHalala;
   const categorySum=category=>moneySum(withheld.filter(d=>d.category===category).map(d=>d.amountHalala));
-  const limits=validateDeductions({wagesHalalas:wagesDueHalala,loanHalalas:categorySum('employer_loan')+advanceHalala,damageHalalas:categorySum('damage'),otherHalalas:moneySum(withheld.filter(d=>!['employer_loan','damage'].includes(d.category)).map(d=>d.amountHalala)),statutoryHalalas:statutoryHalala,verified:ruleVerification()});
+  const limits=validateDeductions({wagesHalalas:wagesDueHalala,loanHalalas:categorySum('employer_loan')+advanceHalala,damageHalalas:categorySum('damage'),otherHalalas:moneySum(withheld.filter(d=>!['employer_loan','damage'].includes(d.category)).map(d=>d.amountHalala)),statutoryHalalas:statutoryHalala,verified:true});
   const validation={...limits,wage:{basicSalaryHalala:parts.basicSalaryHalala,allowancesHalala:parts.allowancesHalala,grossHalala},wagesDueHalala,provisionalBasis:false};
   if(netHalala<0){validation.allowed=false;validation.errors=[...validation.errors,'Deductions exceed the wages due in this period'];}
   const sources=[
@@ -399,19 +405,25 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules){
   if(attendance.absentDays)figures.push('absence '+attendance.absentDays+'d');
   if(attendance.unpaidLeaveDays)figures.push('unpaid leave '+attendance.unpaidLeaveDays+'d');
   if(attendance.sickDays)figures.push('sick '+attendance.sickDays+'d');
-  if(attendance.lateMinutes)figures.push('late '+attendance.lateMinutes+'m');
+  if(attendance.lateMinutes)figures.push('late '+payrollMinutesText(attendance.lateMinutes));
   if(rules.overtime&&attendance.overtimeMinutes)figures.push('overtime '+attendance.overtimeMinutes+'m');
+  if(bonusHalala)figures.push('bonus '+halalasToText(bonusHalala));
+  if(violationsHalala)figures.push('violation '+halalasToText(violationsHalala));
   if(statutoryHalala)figures.push('GOSI '+halalasToText(statutoryHalala));
   if(advanceHalala)figures.push('advance '+halalasToText(advanceHalala));
   const line={employeeId:employee.id,employeeNumber:employee.number,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,
     basicSalaryHalala:parts.basicSalaryHalala,allowancesHalala:parts.allowancesHalala,grossHalala,
-    earningsDueHalala:earningsHalala,additionsHalala:overtimeHalala,unpaidTimeHalala,sickPayAdjustmentHalala:sickHalala,
+    earningsDueHalala:earningsHalala,additionsHalala,unpaidTimeHalala,sickPayAdjustmentHalala:sickHalala,
     wagesDueHalala,deductionHalala,netHalala,employerCostHalala:gosiEmployerHalala,
+    additions:{overtimeHalala,bonusHalala,totalHalala:additionsHalala},
+    deductions:{absenceHalala,unpaidLeaveHalala,lateHalala:latenessHalala,sickHalala,violationsHalala,otherHalala:otherDeductionHalala,advanceHalala,gosiHalala:statutoryHalala,totalHalala:totalDeductionHalala},
+    lateText:payrollMinutesText(attendance.lateMinutes),overtimeText:payrollMinutesText(attendance.overtimeMinutes),
     autoCalculated:true,calculationStatus:'complete',
     explanation:figures.length?figures.join(' · '):'full month, no unpaid time',
     basis:{periodDays:bounds.days,employedDays,salarySource:partGross>0?'components':'totalSalaryHalala',dailyRateHalala:dailyRate,perMinuteHalala:perMinute,
       attendance:{scheduledDays:attendance.scheduledDays,presentDays:attendance.presentDays,absentDays:attendance.absentDays,unpaidLeaveDays:attendance.unpaidLeaveDays,sickDays:attendance.sickDays,paidLeaveDays:attendance.paidLeaveDays,lateMinutes:attendance.lateMinutes,overtimeMinutes:attendance.overtimeMinutes,days:attendance.days},
-      amounts:{earningsHalala,overtimeHalala,absenceHalala,unpaidLeaveHalala,latenessHalala,sickHalala,statutoryHalala,advanceHalala,authorisedHalala},
+      amounts:{earningsHalala,overtimeHalala,bonusHalala,absenceHalala,unpaidLeaveHalala,latenessHalala,sickHalala,violationsHalala,otherHalala:otherDeductionHalala,statutoryHalala,advanceHalala,authorisedHalala,totalDeductionHalala},
+      adjustment:{additionsHalala:bonusHalala,reason:adjustment?.reason||'',updatedAt:adjustment?.updatedAt||null},
       sickBands:bands,gosi:{applicable:rules.gosi,saudi,baseHalala:gosiBaseHalala,employeeHalala:gosiEmployeeHalala,employerHalala:gosiEmployerHalala},
       rules:{...rules}},
     sources,validation};
@@ -423,13 +435,13 @@ function payrollCalculate(db,record){
   const employees=listRecords(db,'employees').filter(e=>(e.status==='active'||(e.endDate&&e.endDate>=bounds.start&&e.endDate<=bounds.end))&&(!record.branchId||e.branchId===record.branchId)&&(!e.joinDate||e.joinDate<=bounds.end));
   const lines=employees.map(employee=>{
     const salary=wageFor(db,employee,record.period),withheld=deductionRecords(db,employee.id,record.period),sourceFingerprint=wageFingerprint(db,employee,salary,withheld,record.period),salaryRecord=salaryAsOf(db,employee,bounds.end)||employee;
-    let line=autoPayrollLine(db,employee,record.period,salaryRecord,withheld,rules);
+    let line=autoPayrollLine(db,employee,record.period,salaryRecord,withheld,rules,record.adjustments?.[employee.id]);
     line.sourceFingerprint=sourceFingerprint;
     const old=record.lines?.find(l=>l.employeeId===employee.id&&l.sourceFingerprint===sourceFingerprint&&l.calculationStatus==='complete'&&l.reviewedInput),policy=old?.reviewedInput?getRecord(db,'policies',old.reviewedInput.policyId):null;
     if(old&&policy?.version===old.reviewedInput.policyVersion)line=reviewedLine(db,line,old.reviewedInput);
     return line;
   });
-  return {...record,periodStart:bounds.start,periodEnd:bounds.end,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'sa-review-2026-11-07',financialRulesVerified:ruleVerification(),warnings:lines.filter(l=>l.calculationStatus!=='complete').map(l=>(l.nameAr||l.employeeId)+': reviewed earnings are still required')};
+  return {...record,periodStart:bounds.start,periodEnd:bounds.end,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'simple-2026-11',financialRulesVerified:true,warnings:lines.filter(l=>l.calculationStatus!=='complete').map(l=>(l.nameAr||l.employeeId)+': salary is missing')};
 }
 function reviewPayrollLine(db,record,body,user,audit){
   requireReason(body);if(Number(body.version)!==record.version)fail('Payroll changed; refresh and retry',409);if(!['draft','validated'].includes(record.status))fail('Only an open payroll can accept reviewed inputs',409);required(body.employeeId,'Employee');required(body.earningsDueHalala,'Explicit reviewed earnings amount (zero must be entered)');required(body.policyId,'Effective policy');required(body.ruleReference,'Rule reference');required(body.evidenceReference,'Evidence reference');const policy=getRecord(db,'policies',body.policyId);if(!policy||policy.status==='archived'||policy.effectiveDate>periodBounds(record.period,payrollRules(db).periodStartDay).end)fail('Choose an applicable effective policy',409);const calculated=payrollCalculate(db,record),index=calculated.lines.findIndex(l=>l.employeeId===body.employeeId);if(index<0)fail('Employee is not in this payroll period',404);const input={employeeId:body.employeeId,period:record.period,policyId:policy.id,policyVersion:policy.version,policySnapshot:policy,ruleReference:String(body.ruleReference),evidenceReference:String(body.evidenceReference),reason:String(body.reason),reviewedBy:user.id,reviewedAt:stamp()};for(const key of ['earningsDueHalala','additionsHalala','unpaidTimeHalala','sickPayAdjustmentHalala','employerCostHalala'])input[key]=exactMoney(body[key]??0,key);calculated.lines[index]=reviewedLine(db,calculated.lines[index],input);calculated.totals=payrollTotals(calculated.lines);calculated.status='draft';calculated.warnings=calculated.lines.some(l=>l.calculationStatus!=='complete')?['Some employee lines still require reviewed earnings inputs.']:[];return updateRecord(db,'payroll',record.id,calculated,{audit,internal:true});
@@ -557,13 +569,27 @@ function payrollAction(db,record,action,body,user,audit){
     for(const line of record.snapshot?.lines||[])ledger(db,{employeeId:line.employeeId,entity:'payroll',recordId:record.id,kind:'payroll_settlement_recorded',amountHalala:line.netHalala,reference:`payroll:${record.id}:${record.lockSequence}:${line.employeeId}:settled`,data:{reference:body.reference,period:record.period,manualEvidenceOnly:true,notAWageTransfer:true}});
     return updateRecord(db,'payroll',record.id,{status:'settled',settlementReference:body.reference,settledAt:stamp(),settlementNote:'Recorded external settlement evidence; this application did not transfer wages.'},{audit,internal:true});
   }
+  if(action==='adjust-lines'){
+    if(!['draft','calculated','validated'].includes(record.status))fail('Only an unapproved payroll can be adjusted',409);
+    requireReason(body);
+    const items=Array.isArray(body.lines)?body.lines:[];
+    if(!items.length)fail('Provide at least one payroll line adjustment');
+    const current=payrollCalculate(db,record),adjustments={...(record.adjustments||{})};
+    for(const item of items){
+      const line=current.lines.find(l=>l.employeeId===item.employeeId);
+      if(!line)fail('Payroll line not found',404);
+      const amount=Number(item.additionsHalala??0);
+      if(!Number.isSafeInteger(amount)||amount<0)fail('Additions must be a non-negative whole amount in halalas');
+      adjustments[line.employeeId]={additionsHalala:amount,reason:body.reason,updatedBy:user.id,updatedAt:stamp()};
+    }
+    return updateRecord(db,'payroll',record.id,{...payrollCalculate(db,{...record,adjustments}),adjustments,status:'draft'},{audit,internal:true});
+  }
   if(['locked','settled','paid'].includes(record.status)){if(action==='lock'&&record.status==='locked')return record;fail('Payroll is locked',409);}
   const calculated=payrollCalculate(db,record);
   if(action==='calculate')return updateRecord(db,'payroll',record.id,{...calculated,status:'draft'},{audit,internal:true});
   if(action==='validate'){if(calculated.lines.some(l=>l.netHalala<0))fail('Negative payroll net requires correction',409);return updateRecord(db,'payroll',record.id,{...calculated,status:'validated'},{audit,internal:true});}
-  if(!ruleVerification())fail('Finalization blocked pending qualified Saudi rule review',409,'RULE_REVIEW_REQUIRED');
-  if(!calculated.lines.length||calculated.lines.some(line=>line.calculationStatus!=='complete'))fail('Payroll calculations remain incomplete; reviewed earnings, adjustments, policy and evidence are required for every line',409,'PAYROLL_CALCULATION_INCOMPLETE');
-  if(calculated.lines.some(line=>!line.validation.allowed||line.netHalala<0))fail('Reviewed wages-due deduction limits failed; correct the underlying deductions',409,'DEDUCTION_LIMIT');
+  if(!calculated.lines.length||calculated.lines.some(line=>line.calculationStatus!=='complete'))fail('Payroll calculations remain incomplete; enter the missing salary basis for every line',409,'PAYROLL_CALCULATION_INCOMPLETE');
+  if(calculated.lines.some(line=>line.netHalala<0))fail('Payroll net cannot be negative; correct salary, unpaid time or deductions',409,'DEDUCTION_LIMIT');
   if(action==='approve'){if(record.status!=='validated')fail('Validate payroll first',409);if(!body.reviewConfirmed)fail('Explicit payroll reconciliation review required',409);return updateRecord(db,'payroll',record.id,{...calculated,status:'approved',approvedBy:user.id,approvedAt:stamp()},{audit,internal:true});}
   if(action==='lock'){
     if(record.status!=='approved')fail('Approve payroll first',409);if(calculated.lines.some(l=>l.sources.some(s=>s.source==='deduction record'&&s.status!=='posted')))fail('Post each separately approved lawful deduction before locking this payroll',409);
@@ -671,7 +697,7 @@ export function computeStats(db,data,now=new Date()){
     attendanceTrend:Array.from({length:7},(_,i)=>{const date=addDays(today,i-6),daySchedules=schedulesForDate(db,date).filter(s=>employeeIds.has(s.employeeId)),rows=data.attendance.filter(a=>a.workDate===date),dayScheduled=new Set([...daySchedules.map(s=>s.employeeId),...rows.filter(a=>a.scheduleSnapshot||a.scheduledStart).map(a=>a.employeeId)]);return {date,scheduled:dayScheduled.size,present:new Set(rows.filter(a=>(a.hasConfirmedPresence||a.hasCheckIn||a.checkIn||a.segments?.some(s=>s.checkIn))&&dayScheduled.has(a.employeeId)).map(a=>a.employeeId)).size,late:rows.filter(a=>(a.lateMinutes||0)>0).length};})
   };
 }
-function bootstrap(db,user){const data={};for(const key of Object.keys(collections))data[key]=listRecords(db,key).filter(r=>scopeAllowed(user,r,db));data.employees=data.employees.map(e=>({...e,leaveBalance:leaveBalance(db,e)}));data.company=keyValue(db,'company',{});data.payrollRules=payrollRules(db);data.jobHealth=jobHealth(db);data.stats=computeStats(db,data);data.financialRules={verified:ruleVerification(),status:ruleVerification()?'reviewed':'requires_qualified_review',messageAr:'تتطلب التسويات المالية مراجعة سعودية مختصة قبل الإقفال',messageEn:'Financial finalization requires qualified Saudi rule review'};return data;}
+function bootstrap(db,user){const data={};for(const key of Object.keys(collections))data[key]=listRecords(db,key).filter(r=>scopeAllowed(user,r,db));data.employees=data.employees.map(e=>({...e,leaveBalance:leaveBalance(db,e)}));data.company=keyValue(db,'company',{});data.payrollRules=payrollRules(db);data.jobHealth=jobHealth(db);data.stats=computeStats(db,data);data.financialRules={verified:ruleVerification(),status:ruleVerification()?'reviewed':'requires_qualified_review',messageAr:'ترحيل الحسميات يتطلب مراجعة سعودية مختصة',messageEn:'Deduction posting requires qualified Saudi rule review'};return data;}
 
 export async function handleBusiness({db,user,method,path,body={},query,audit,now=new Date()}){const parts=path.replace(/^\/api\/?/,'').split('/').filter(Boolean),[collection,id,action]=parts;if(id&&isTrashed(db,collection,id))fail('Record is in the recycle bin',404);
 if(method==='GET'&&collection==='bootstrap')return {data:bootstrap(db,user)};
@@ -697,7 +723,7 @@ if(collection==='shortages'&&action==='transition')return {data:inTransaction(db
 if(collection==='payroll'&&action==='review-line')return {data:inTransaction(db,()=>reviewPayrollLine(db,old,body,user,audit))};
 if(collection==='payroll'&&action==='review-lines')return {data:inTransaction(db,()=>reviewPayrollLines(db,old,body,user,audit))};
     if(collection==='payroll'&&action==='bank-file'){const file=bankFileForPayroll({payroll:old,employees:listRecords(db,'employees'),options:body});const locked=old.status==='locked';audit({action:'payroll.bank-file',entity:'payroll',recordId:old.id,details:{locked,status:old.status,rows:file.rows.length,totalNetHalala:file.header.totalNetHalala}});return {data:{...file,locked,payrollStatus:old.status,text:locked?bankFileText(file):''}};}
-if(collection==='payroll'&&['calculate','validate','approve','lock','settle','reopen'].includes(action))return {data:inTransaction(db,()=>payrollAction(db,old,action,body,user,audit))};if(collection==='templates'&&action==='approve'){requireReason(body);return {data:inTransaction(db,()=>updateRecord(db,collection,id,{status:'approved',requiresReview:false,approvedBy:user.id,approvedAt:stamp(),approvalReason:body.reason},{audit,internal:true}))};}
+if(collection==='payroll'&&['calculate','validate','approve','lock','settle','reopen','adjust-lines'].includes(action))return {data:inTransaction(db,()=>payrollAction(db,old,action,body,user,audit))};if(collection==='templates'&&action==='approve'){requireReason(body);return {data:inTransaction(db,()=>updateRecord(db,collection,id,{status:'approved',requiresReview:false,approvedBy:user.id,approvedAt:stamp(),approvalReason:body.reason},{audit,internal:true}))};}
 if(collection==='templates'&&['preview','issue'].includes(action)){const employee=body.employeeId?getRecord(db,'employees',body.employeeId):null;if(body.employeeId&&(!employee||!scopeAllowed(user,employee,db)))fail('Employee not found',404);if(!isAdmin(user)&&user.modules?.length&&!user.modules.includes('employees'))fail('Employee module access is required for this preview',403);const eventCollections={leave:'leave',attendance:'attendance',deduction:'deductions',deductions:'deductions',advance:'advances',advances:'advances',contract:'contracts',contracts:'contracts',shortage:'shortages',shortages:'shortages',document:'documents',documents:'documents'};let event=null;if(body.eventType||body.eventId){const eventCollection=eventCollections[body.eventType];if(!eventCollection||!body.eventId)fail('Choose a supported related event');if(!isAdmin(user)&&user.modules?.length&&!user.modules.includes(eventCollection))fail('Related event module access denied',403);event=getRecord(db,eventCollection,body.eventId);if(!event||!scopeAllowed(user,event,db))fail('Related event not found',404);if(event.employeeId&&event.employeeId!==employee.id)fail('Event belongs to another employee',403);}const preview=previewTemplate(db,old,employee,event,body,user);if(action==='preview')return {data:preview};const balanceAfter=Number(preview.inputs?.annual_balance_after);if(Number.isFinite(balanceAfter)&&balanceAfter<0)fail('المدة المطلوبة تتجاوز رصيد الإجازة المتاح / Requested days exceed the available leave balance',409);if(body.version!==undefined&&Number(body.version)!==old.version)fail('Template changed; refresh and review it again / تغير النموذج؛ أعد المعاينة',409);if(old.status!=='approved')fail('Company must approve template wording before official issuance',409);if(preview.missing.length)fail(`Missing variables: ${preview.missing.join(', ')}`,409);const issued=inTransaction(db,()=>{const newHire=(old.inputFields||[]).some(field=>field.key==='commencement_type')&&preview.inputs?.commencement_type==='new';if(!employee&&!newHire)fail('اختر الموظف الذي يخصه هذا النموذج / Choose the employee this form is for',400);const target=employee||hireFromForm(db,preview,user,audit);const reference=`AM-${dateOnly().replaceAll('-','')}-${randomUUID().slice(0,8).toUpperCase()}`;const issuedRecord=createRecord(db,'issued',{employeeId:target.id,templateId:old.id,templateVersion:old.templateVersion,nameAr:old.nameAr,nameEn:old.nameEn,content:preview.content,language:old.language,layoutProfile:preview.layoutProfile,sourceLetterhead:old.sourceLetterhead,requiredPermissions:preview.requiredPermissions,reference,status:'issued',issuedAt:stamp(),issuedBy:user.id,snapshot:{employee:target,template:old,event,inputs:preview.inputs,resolvedInputs:preview.resolvedInputs,layoutProfile:preview.layoutProfile,variables:preview.variables,company:keyValue(db,'company',{})},html:`<article dir="${old.language==='en'?'ltr':'rtl'}"><h1>${escapeHtml(old.nameAr||old.nameEn)}</h1><p>${escapeHtml(preview.content).replaceAll('\n','<br>')}</p><p>${escapeHtml(reference)}</p></article>`},{audit,internal:true});if(body.post&&old.builtinKey==='abu_mahal.work_commencement'&&preview.inputs?.commencement_type==='vacation'){const fresh=getRecord(db,'employees',target.id);updateRecord(db,'employees',target.id,{status:'active',workerStatus:'active',version:fresh.version,reason:'Return from vacation recorded by the commencement form'},{audit,internal:true});}if(body.post){const created=postIssuedRecord(db,old,preview,target,audit);if(created)return updateRecord(db,'issued',issuedRecord.id,{relatedCollection:old.postsTo,relatedRecordId:created.id,version:issuedRecord.version},{audit,internal:true});}return issuedRecord;});
         await captureIssuedSheet(db,issued,old,preview,audit);
         return {status:201,data:issued};}
