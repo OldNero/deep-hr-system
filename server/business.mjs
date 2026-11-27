@@ -286,7 +286,7 @@ function payrollTotals(lines){return lines.reduce((t,l)=>({grossHalala:moneySum(
 // advances, GOSI) so the owner only reviews and applies. The rule set lives in
 // settings.payrollRules and is echoed into each line's basis for audit.
 const PAYROLL_RULES_KEY='payrollRules';
-const defaultPayrollRules=Object.freeze({dayBasis:30,hoursPerDay:8,gosi:true,gosiEmployeeRate:9.75,gosiEmployerRate:11.75,hazardRate:2,overtime:true,overtimeMultiplier:1.5,sickThreeQuarterRate:0.75,periodStartDay:1});
+const defaultPayrollRules=Object.freeze({dayBasis:30,hoursPerDay:8,gosi:true,gosiEmployeeRate:9.75,gosiEmployerRate:11.75,hazardRate:2,overtime:false,overtimeMultiplier:1.5,sickThreeQuarterRate:0.75,periodStartDay:1});
 export function payrollRules(db){
   const stored=getSetting(db,PAYROLL_RULES_KEY,{})||{},next={...defaultPayrollRules};
   for(const [key,value] of Object.entries(stored)){
@@ -400,7 +400,7 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules){
   if(attendance.unpaidLeaveDays)figures.push('unpaid leave '+attendance.unpaidLeaveDays+'d');
   if(attendance.sickDays)figures.push('sick '+attendance.sickDays+'d');
   if(attendance.lateMinutes)figures.push('late '+attendance.lateMinutes+'m');
-  if(attendance.overtimeMinutes)figures.push('overtime '+attendance.overtimeMinutes+'m');
+  if(rules.overtime&&attendance.overtimeMinutes)figures.push('overtime '+attendance.overtimeMinutes+'m');
   if(statutoryHalala)figures.push('GOSI '+halalasToText(statutoryHalala));
   if(advanceHalala)figures.push('advance '+halalasToText(advanceHalala));
   const line={employeeId:employee.id,employeeNumber:employee.number,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,
