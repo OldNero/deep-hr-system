@@ -1,0 +1,106 @@
+name: Oracle build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the built revision to production
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H 84.8.115.58 >> ~/.ssh/known_hosts
+
+      - name: Upload source to Oracle
+        run: |
+          rsync -az --delete \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude 'data' \
+            --exclude 'storage' \
+            --exclude 'backups' \
+            --exclude '.env*' \
+            --exclude 'web/dist' \
+            --exclude 'test-output' \
+            --exclude 'forms/archive' \
+            ./ ubuntu@84.8.115.58:/opt/deep-hr-build/
+
+      - name: Test and build on Oracle
+        run: |
+          ssh ubuntu@84.8.115.58 'bash -s' <<'ENDSSH'
+          set -euo pipefail
+          cd /opt/deep-hr-build
+          npm ci --no-audit --no-fund
+          mkdir -p test-output
+          npm test
+          npm run build
+          ENDSSH
+
+      - name: Deploy to production
+        if: github.event_name == 'push' || inputs.deploy == true
+        run: |
+          ssh ubuntu@84.8.115.58 'bash -s' <<'ENDSSH'
+          set -euo pipefail
+          TS=$(date +%Y%m%d-%H%M%S)
+          BACKUP="/opt/deep-hr-system/backups/pre-deploy-$TS.tar.gz"
+          sudo mkdir -p /opt/deep-hr-system/backups
+          sudo tar -czf "$BACKUP" -C /opt/deep-hr-system \
+            server web/src web/dist package.json package-lock.json
+
+          sudo rsync -a --delete --chown=hr:hr \
+            --exclude data \
+            --exclude storage \
+            --exclude backups \
+            --exclude '.env*' \
+            --exclude node_modules \
+            --exclude web/dist \
+            --exclude .git \
+            --exclude .ssh \
+            --exclude .cache \
+            --exclude .config \
+            --exclude test-output \
+            --exclude forms/archive \
+            /opt/deep-hr-build/ /opt/deep-hr-system/
+
+          sudo rsync -a --delete --chown=hr:hr \
+            /opt/deep-hr-build/web/dist/ /opt/deep-hr-system/web/dist/
+
+          sudo -u hr bash -lc 'cd /opt/deep-hr-system && npm ci --omit=dev --no-audit --no-fund'
+          sudo systemctl restart deep-hr
+
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:4310/api/health >/dev/null; then
+              echo "Deployment healthy"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Health check failed; restoring the previous build"
+          sudo tar -xzf "$BACKUP" -C /opt/deep-hr-system
+          sudo chown -R hr:hr /opt/deep-hr-system/server /opt/deep-hr-system/web
+          sudo systemctl restart deep-hr
+          exit 1
+          ENDSSH
