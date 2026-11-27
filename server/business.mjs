@@ -222,8 +222,9 @@ const earnedMilli=earnedLeave(db,service.date,asOf,start),net=activeRows.reduce(
 return {earnedDays:earnedMilli/1000,availableDays:(earnedMilli+net)/1000,usedDays:used/1000,reservedDays:0,openingDays:opening?opening.days_milli/1000:0,openingAsOf:opening?.data.asOf,asOf,accrualStartDate:service.date,accrualStartBasis:service.basis,countingBasis:'completed_service_months',accrualConvention:'21-days-yearly-accrued-monthly-30-after-five-years',reviewRequired:false,ledger:ledgerRows};
 }
 export function initBusiness(db){db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));if(!listRecords(db,'reminderRules').length)createRecord(db,'reminderRules',{nameAr:'تذكيرات انتهاء المستندات',nameEn:'Document expiry reminders',thresholds:[90,60,30,14,7,1,0],status:'active'},{internal:true});installCompanyTemplates(db,{createRecord,listRecords});syncCompanyTemplates(db,{updateRecord,listRecords});installAttendanceShifts(db,{createRecord,listRecords,updateRecord});}
-function payrollLocked(db,workDate){return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period===String(workDate).slice(0,7));}
-function payrollRangeLocked(db,startDate,endDate){const startPeriod=String(startDate).slice(0,7),endPeriod=String(endDate).slice(0,7);return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period>=startPeriod&&p.period<=endPeriod);}
+function payrollPeriodIsLocked(db,period){return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period===String(period));}
+function payrollLocked(db,workDate){if(!workDate)return false;return payrollPeriodIsLocked(db,payrollPeriodForDate(workDate,payrollRules(db).periodStartDay));}
+function payrollRangeLocked(db,startDate,endDate){const startDay=payrollRules(db).periodStartDay,startPeriod=payrollPeriodForDate(startDate,startDay),endPeriod=payrollPeriodForDate(endDate,startDay);return listRecords(db,'payroll').some(p=>['locked','settled','paid'].includes(p.status)&&p.period>=startPeriod&&p.period<=endPeriod);}
 function approvedOverlap(db,record){return listRecords(db,'leave').find(x=>x.id!==record.id&&x.employeeId===record.employeeId&&['approved','completed'].includes(x.status)&&x.startDate<=record.endDate&&x.endDate>=record.startDate);}
 function nextYear(date){const [year,month,day]=date.split('-').map(Number),last=new Date(Date.UTC(year+1,month,0)).getUTCDate();return `${year+1}-${String(month).padStart(2,'0')}-${String(Math.min(day,last)).padStart(2,'0')}`;}
 function sickLeaveBreakdown(db,record){
@@ -251,16 +252,17 @@ function advanceReschedule(db,advance,body,user,audit){
 requireReason(body);if(Number(body.version)!==advance.version)fail('Record changed; refresh and retry',409);if(!['disbursed','partially_repaid'].includes(advance.status)||advance.outstandingHalala<=0)fail('Only an outstanding disbursed advance may be rescheduled',409);if(!Array.isArray(body.installments)||!body.installments.length||body.installments.length>120)fail('Provide one to 120 installments');const dates=new Set();const installments=body.installments.map(i=>{if(!validDate(i.dueDate))fail('Each installment requires an explicit Gregorian due date');if(dates.has(i.dueDate))fail('Installment due dates must be unique');dates.add(i.dueDate);exactMoney(i.amountHalala,'Installment amount');if(!i.amountHalala)fail('Installments must be positive');return {id:randomUUID(),dueDate:i.dueDate,amountHalala:i.amountHalala,status:'scheduled'};}).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));if(moneySum(installments.map(i=>i.amountHalala))!==advance.outstandingHalala)fail('Installments must equal the actual outstanding balance exactly',409);return updateRecord(db,'advances',advance.id,{installments,scheduleNeedsReview:false,rescheduleHistory:[...(advance.rescheduleHistory||[]),{at:stamp(),actor:user.id,reason:body.reason,previousInstallments:advance.installments||[],outstandingHalala:advance.outstandingHalala}],scheduleNote:'Administrative repayment plan only; no recovery is posted by scheduling.',reason:body.reason},{audit,internal:true});
 }
 function reverseDirectRepayment(db,advance,body,user,audit){
-requireReason(body);required(body.reference,'Original repayment reference');required(body.reversalReference,'Unique reversal reference');const original=db.prepare("SELECT * FROM finance_ledger WHERE entity='advances' AND record_id=? AND kind='direct_repayment' AND reference=?").get(advance.id,`advance:${advance.id}:repay:${body.reference}`);if(!original)fail('Original direct repayment not found',404);const details=JSON.parse(original.data),reference=`advance:${advance.id}:repay-reversal:${body.reversalReference}`,prior=db.prepare('SELECT * FROM finance_ledger WHERE reference=?').get(reference),alreadyReversed=db.prepare("SELECT COALESCE(sum(amount_halala),0) amount FROM finance_ledger WHERE kind='direct_repayment_reversal' AND json_extract(data,'$.reversesLedgerId')=?").get(original.id).amount,remaining=-original.amount_halala-alreadyReversed,amount=body.amountHalala??(prior?prior.amount_halala:remaining);exactMoney(amount,'Reversal amount');if(prior){if(prior.amount_halala!==amount||JSON.parse(prior.data).reversesLedgerId!==original.id)fail('Reversal reference was used for different data',409);return advance;}if(amount<=0||amount>remaining||amount>advance.repaidHalala)fail('Reversal exceeds the un-reversed original repayment',409);if(details.period&&payrollLocked(db,`${details.period}-01`))fail('A payroll-linked repayment in a locked period needs a reviewed correction in an open period',409);ledger(db,{employeeId:advance.employeeId,entity:'advances',recordId:advance.id,kind:'direct_repayment_reversal',amountHalala:amount,reference,data:{reversesLedgerId:original.id,originalReference:body.reference,reversalReference:body.reversalReference,reason:body.reason,actor:user.id}});const outstanding=advance.outstandingHalala+amount;return updateRecord(db,'advances',advance.id,{outstandingHalala:outstanding,repaidHalala:advance.repaidHalala-amount,status:outstanding===advance.disbursedHalala?'disbursed':'partially_repaid',scheduleNeedsReview:!!advance.installments?.length,transactions:[...(advance.transactions||[]),{id:randomUUID(),type:'direct_repayment_reversal',amountHalala:amount,originalReference:body.reference,reference:body.reversalReference,reason:body.reason,at:stamp()}]},{audit,internal:true});
+requireReason(body);required(body.reference,'Original repayment reference');required(body.reversalReference,'Unique reversal reference');const original=db.prepare("SELECT * FROM finance_ledger WHERE entity='advances' AND record_id=? AND kind='direct_repayment' AND reference=?").get(advance.id,`advance:${advance.id}:repay:${body.reference}`);if(!original)fail('Original direct repayment not found',404);const details=JSON.parse(original.data),reference=`advance:${advance.id}:repay-reversal:${body.reversalReference}`,prior=db.prepare('SELECT * FROM finance_ledger WHERE reference=?').get(reference),alreadyReversed=db.prepare("SELECT COALESCE(sum(amount_halala),0) amount FROM finance_ledger WHERE kind='direct_repayment_reversal' AND json_extract(data,'$.reversesLedgerId')=?").get(original.id).amount,remaining=-original.amount_halala-alreadyReversed,amount=body.amountHalala??(prior?prior.amount_halala:remaining);exactMoney(amount,'Reversal amount');if(prior){if(prior.amount_halala!==amount||JSON.parse(prior.data).reversesLedgerId!==original.id)fail('Reversal reference was used for different data',409);return advance;}if(amount<=0||amount>remaining||amount>advance.repaidHalala)fail('Reversal exceeds the un-reversed original repayment',409);if(details.period&&payrollPeriodIsLocked(db,details.period))fail('A payroll-linked repayment in a locked period needs a reviewed correction in an open period',409);ledger(db,{employeeId:advance.employeeId,entity:'advances',recordId:advance.id,kind:'direct_repayment_reversal',amountHalala:amount,reference,data:{reversesLedgerId:original.id,originalReference:body.reference,reversalReference:body.reversalReference,reason:body.reason,actor:user.id}});const outstanding=advance.outstandingHalala+amount;return updateRecord(db,'advances',advance.id,{outstandingHalala:outstanding,repaidHalala:advance.repaidHalala-amount,status:outstanding===advance.disbursedHalala?'disbursed':'partially_repaid',scheduleNeedsReview:!!advance.installments?.length,transactions:[...(advance.transactions||[]),{id:randomUUID(),type:'direct_repayment_reversal',amountHalala:amount,originalReference:body.reference,reference:body.reversalReference,reason:body.reason,at:stamp()}]},{audit,internal:true});
 }
 function ruleVerification(){return process.env.HR_FINANCIAL_RULES_REVIEWED==='true';}
 function salaryAsOf(db,employee,effectiveDate){const row=db.prepare('SELECT data FROM salary_history WHERE employee_id=? AND effective_date<=? ORDER BY effective_date DESC,created_at DESC,rowid DESC LIMIT 1').get(employee.id,effectiveDate);return row?JSON.parse(row.data):null;}
-function wageFor(db,employee,period){const salary=salaryAsOf(db,employee,`${period}-31`)||employee;return {basicSalaryHalala:salary.basicSalaryHalala||0,allowancesHalala:salary.allowancesHalala||0,grossHalala:(salary.basicSalaryHalala||0)+(salary.allowancesHalala||0)};}
+function wageFor(db,employee,period){const bounds=periodBounds(period,payrollRules(db).periodStartDay);const salary=salaryAsOf(db,employee,bounds.end)||employee;return {basicSalaryHalala:salary.basicSalaryHalala||0,allowancesHalala:salary.allowancesHalala||0,grossHalala:(salary.basicSalaryHalala||0)+(salary.allowancesHalala||0)};}
 function deductionRecords(db,employeeId,period,extra=null){const rows=listRecords(db,'deductions').filter(d=>d.employeeId===employeeId&&d.period===period&&['approved','posted'].includes(d.status)&&d.id!==extra?.id);if(extra)rows.push(extra);return rows.sort((a,b)=>a.id.localeCompare(b.id));}
 function wageFingerprint(db,employee,salary,deductions,period){
   // A reviewed earnings basis must be reconsidered after its time or leave sources change.
-  const attendance=listRecords(db,'attendance').filter(a=>a.employeeId===employee.id&&a.workDate?.startsWith(period)).map(a=>({id:a.id,version:a.version})).sort((a,b)=>a.id.localeCompare(b.id));
-  const leave=listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&['approved','completed'].includes(l.status)&&l.startDate<=`${period}-31`&&l.endDate>=`${period}-01`).map(l=>({id:l.id,version:l.version})).sort((a,b)=>a.id.localeCompare(b.id));
+  const bounds=periodBounds(period,payrollRules(db).periodStartDay);
+  const attendance=listRecords(db,'attendance').filter(a=>a.employeeId===employee.id&&a.workDate>=bounds.start&&a.workDate<=bounds.end).map(a=>({id:a.id,version:a.version})).sort((a,b)=>a.id.localeCompare(b.id));
+  const leave=listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&['approved','completed'].includes(l.status)&&l.startDate<=bounds.end&&l.endDate>=bounds.start).map(l=>({id:l.id,version:l.version})).sort((a,b)=>a.id.localeCompare(b.id));
   return createHash('sha256').update(JSON.stringify({period,employeeId:employee.id,joinDate:employee.joinDate,endDate:employee.endDate,branchId:employee.branchId,status:employee.status,salary,attendance,leave,deductions:deductions.map(d=>({id:d.id,category:d.category,amountHalala:d.amountHalala,legalBasis:d.legalBasis,advanceId:d.advanceId}))})).digest('hex');
 }
 function validateEmployeeDeductions(db,employeeId,period,extra=null,wagesOverride){
@@ -284,7 +286,7 @@ function payrollTotals(lines){return lines.reduce((t,l)=>({grossHalala:moneySum(
 // advances, GOSI) so the owner only reviews and applies. The rule set lives in
 // settings.payrollRules and is echoed into each line's basis for audit.
 const PAYROLL_RULES_KEY='payrollRules';
-const defaultPayrollRules=Object.freeze({dayBasis:30,hoursPerDay:8,gosi:true,gosiEmployeeRate:9.75,gosiEmployerRate:11.75,hazardRate:2,overtime:true,overtimeMultiplier:1.5,sickThreeQuarterRate:0.75});
+const defaultPayrollRules=Object.freeze({dayBasis:30,hoursPerDay:8,gosi:true,gosiEmployeeRate:9.75,gosiEmployerRate:11.75,hazardRate:2,overtime:true,overtimeMultiplier:1.5,sickThreeQuarterRate:0.75,periodStartDay:1});
 export function payrollRules(db){
   const stored=getSetting(db,PAYROLL_RULES_KEY,{})||{},next={...defaultPayrollRules};
   for(const [key,value] of Object.entries(stored)){
@@ -295,15 +297,32 @@ export function payrollRules(db){
   return next;
 }
 const halalasToText=value=>((Number(value)||0)/100).toFixed(2);
-function periodBounds(period){
-  const [year,month]=String(period).split('-').map(Number),days=new Date(Date.UTC(year,month,0)).getUTCDate();
-  return {start:String(period)+'-01',end:String(period)+'-'+String(days).padStart(2,'0'),days};
+function clampStartDay(value){const day=Math.round(Number(value));return Number.isFinite(day)&&day>=1&&day<=28?day:1;}
+// A payroll period carries the name of its closing month. With a cycle start day
+// of 21 the November payroll covers 21 October through 20 November, so the
+// attendance, leave and salary bases follow the pay cycle, not the calendar month.
+function periodBounds(period,startDayRaw){
+  const startDay=clampStartDay(startDayRaw),[year,month]=String(period).split('-').map(Number);
+  if(!Number.isFinite(year)||!Number.isFinite(month)||month<1||month>12)return {start:String(period)+'-01',end:String(period)+'-01',days:1,startDay,period};
+  if(startDay===1){const days=new Date(Date.UTC(year,month,0)).getUTCDate();return {start:String(period)+'-01',end:String(period)+'-'+String(days).padStart(2,'0'),days,startDay,period};}
+  const iso=(y,monthIndex,day)=>new Date(Date.UTC(y,monthIndex,day)).toISOString().slice(0,10);
+  const start=iso(year,month-2,startDay),end=iso(year,month-1,startDay-1);
+  return {start,end,days:dayCount(start,end),startDay,period};
+}
+// The inverse mapping: which labelled payroll period contains a given work date.
+function payrollPeriodForDate(date,startDayRaw){
+  const text=String(date||'').slice(0,10),startDay=clampStartDay(startDayRaw),[year,month,day]=text.split('-').map(Number);
+  if(!Number.isFinite(year)||!Number.isFinite(month)||!Number.isFinite(day))return text.slice(0,7);
+  if(startDay===1)return text.slice(0,7);
+  let nextYear=year,nextMonth=month;
+  if(day>=startDay){nextMonth+=1;if(nextMonth>12){nextMonth=1;nextYear+=1;}}
+  return nextYear+'-'+String(nextMonth).padStart(2,'0');
 }
 function dayCount(from,to){return Math.round((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000)+1;}
 function payrollAttendance(db,employee,period){
-  const {start,end}=periodBounds(period);
+  const {start,end}=periodBounds(period,payrollRules(db).periodStartDay);
   const assignments=listRecords(db,'shiftAssignments').filter(a=>a.employeeId===employee.id);
-  const attendance=listRecords(db,'attendance').filter(a=>a.employeeId===employee.id&&String(a.workDate||'').startsWith(period));
+  const attendance=listRecords(db,'attendance').filter(a=>a.employeeId===employee.id&&String(a.workDate||'')>=start&&String(a.workDate||'')<=end);
   const leaves=listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&['approved','completed'].includes(l.status)&&l.startDate<=end&&l.endDate>=start);
   const scheduled=[];
   for(const assignment of assignments)for(let day=start;day<=end;day=addDays(day,1))if(assignmentActive(assignment,day)&&!scheduled.includes(day))scheduled.push(day);
@@ -332,10 +351,11 @@ function payrollAttendance(db,employee,period){
 }
 function sickDaysBefore(db,employee,period){
   const year=String(period).slice(0,4);
-  return listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&/sick/.test(String(l.type||''))&&['approved','completed'].includes(l.status)&&l.startDate>=''&&l.startDate<period+'-01'&&l.endDate>=year+'-01-01').reduce((days,l)=>days+Math.max(0,Number(l.days)||0),0);
+  const start=periodBounds(period,payrollRules(db).periodStartDay).start;
+  return listRecords(db,'leave').filter(l=>l.employeeId===employee.id&&/sick/.test(String(l.type||''))&&['approved','completed'].includes(l.status)&&l.startDate>=''&&l.startDate<start&&l.endDate>=year+'-01-01').reduce((days,l)=>days+Math.max(0,Number(l.days)||0),0);
 }
 function autoPayrollLine(db,employee,period,salary,withheld,rules){
-  const bounds=periodBounds(period),attendance=payrollAttendance(db,employee,period);
+  const bounds=periodBounds(period,payrollRules(db).periodStartDay),attendance=payrollAttendance(db,employee,period);
   const parts=wageFor(db,employee,period),totalHalala=Math.max(0,Number(salary?.totalSalaryHalala??employee.totalSalaryHalala??0)||0);
   const partGross=parts.basicSalaryHalala+parts.allowancesHalala,grossHalala=partGross>0?partGross:totalHalala;
   const from=employee.joinDate&&employee.joinDate>bounds.start?employee.joinDate:bounds.start;
@@ -399,27 +419,27 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules){
   return line;
 }
 function payrollCalculate(db,record){
-  const employees=listRecords(db,'employees').filter(e=>(e.status==='active'||e.endDate?.startsWith(record.period))&&(!record.branchId||e.branchId===record.branchId)&&(!e.joinDate||e.joinDate<=`${record.period}-31`));
-  const rules=payrollRules(db);
+  const rules=payrollRules(db),bounds=periodBounds(record.period,rules.periodStartDay);
+  const employees=listRecords(db,'employees').filter(e=>(e.status==='active'||(e.endDate&&e.endDate>=bounds.start&&e.endDate<=bounds.end))&&(!record.branchId||e.branchId===record.branchId)&&(!e.joinDate||e.joinDate<=bounds.end));
   const lines=employees.map(employee=>{
-    const salary=wageFor(db,employee,record.period),withheld=deductionRecords(db,employee.id,record.period),sourceFingerprint=wageFingerprint(db,employee,salary,withheld,record.period),salaryRecord=salaryAsOf(db,employee,record.period+'-31')||employee;
+    const salary=wageFor(db,employee,record.period),withheld=deductionRecords(db,employee.id,record.period),sourceFingerprint=wageFingerprint(db,employee,salary,withheld,record.period),salaryRecord=salaryAsOf(db,employee,bounds.end)||employee;
     let line=autoPayrollLine(db,employee,record.period,salaryRecord,withheld,rules);
     line.sourceFingerprint=sourceFingerprint;
     const old=record.lines?.find(l=>l.employeeId===employee.id&&l.sourceFingerprint===sourceFingerprint&&l.calculationStatus==='complete'&&l.reviewedInput),policy=old?.reviewedInput?getRecord(db,'policies',old.reviewedInput.policyId):null;
     if(old&&policy?.version===old.reviewedInput.policyVersion)line=reviewedLine(db,line,old.reviewedInput);
     return line;
   });
-  return {...record,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'sa-review-2026-11-07',financialRulesVerified:ruleVerification(),warnings:lines.filter(l=>l.calculationStatus!=='complete').map(l=>(l.nameAr||l.employeeId)+': reviewed earnings are still required')};
+  return {...record,periodStart:bounds.start,periodEnd:bounds.end,lines,totals:payrollTotals(lines),calculatedAt:stamp(),ruleVersion:'sa-review-2026-11-07',financialRulesVerified:ruleVerification(),warnings:lines.filter(l=>l.calculationStatus!=='complete').map(l=>(l.nameAr||l.employeeId)+': reviewed earnings are still required')};
 }
 function reviewPayrollLine(db,record,body,user,audit){
-  requireReason(body);if(Number(body.version)!==record.version)fail('Payroll changed; refresh and retry',409);if(!['draft','validated'].includes(record.status))fail('Only an open payroll can accept reviewed inputs',409);required(body.employeeId,'Employee');required(body.earningsDueHalala,'Explicit reviewed earnings amount (zero must be entered)');required(body.policyId,'Effective policy');required(body.ruleReference,'Rule reference');required(body.evidenceReference,'Evidence reference');const policy=getRecord(db,'policies',body.policyId);if(!policy||policy.status==='archived'||policy.effectiveDate>`${record.period}-31`)fail('Choose an applicable effective policy',409);const calculated=payrollCalculate(db,record),index=calculated.lines.findIndex(l=>l.employeeId===body.employeeId);if(index<0)fail('Employee is not in this payroll period',404);const input={employeeId:body.employeeId,period:record.period,policyId:policy.id,policyVersion:policy.version,policySnapshot:policy,ruleReference:String(body.ruleReference),evidenceReference:String(body.evidenceReference),reason:String(body.reason),reviewedBy:user.id,reviewedAt:stamp()};for(const key of ['earningsDueHalala','additionsHalala','unpaidTimeHalala','sickPayAdjustmentHalala','employerCostHalala'])input[key]=exactMoney(body[key]??0,key);calculated.lines[index]=reviewedLine(db,calculated.lines[index],input);calculated.totals=payrollTotals(calculated.lines);calculated.status='draft';calculated.warnings=calculated.lines.some(l=>l.calculationStatus!=='complete')?['Some employee lines still require reviewed earnings inputs.']:[];return updateRecord(db,'payroll',record.id,calculated,{audit,internal:true});
+  requireReason(body);if(Number(body.version)!==record.version)fail('Payroll changed; refresh and retry',409);if(!['draft','validated'].includes(record.status))fail('Only an open payroll can accept reviewed inputs',409);required(body.employeeId,'Employee');required(body.earningsDueHalala,'Explicit reviewed earnings amount (zero must be entered)');required(body.policyId,'Effective policy');required(body.ruleReference,'Rule reference');required(body.evidenceReference,'Evidence reference');const policy=getRecord(db,'policies',body.policyId);if(!policy||policy.status==='archived'||policy.effectiveDate>periodBounds(record.period,payrollRules(db).periodStartDay).end)fail('Choose an applicable effective policy',409);const calculated=payrollCalculate(db,record),index=calculated.lines.findIndex(l=>l.employeeId===body.employeeId);if(index<0)fail('Employee is not in this payroll period',404);const input={employeeId:body.employeeId,period:record.period,policyId:policy.id,policyVersion:policy.version,policySnapshot:policy,ruleReference:String(body.ruleReference),evidenceReference:String(body.evidenceReference),reason:String(body.reason),reviewedBy:user.id,reviewedAt:stamp()};for(const key of ['earningsDueHalala','additionsHalala','unpaidTimeHalala','sickPayAdjustmentHalala','employerCostHalala'])input[key]=exactMoney(body[key]??0,key);calculated.lines[index]=reviewedLine(db,calculated.lines[index],input);calculated.totals=payrollTotals(calculated.lines);calculated.status='draft';calculated.warnings=calculated.lines.some(l=>l.calculationStatus!=='complete')?['Some employee lines still require reviewed earnings inputs.']:[];return updateRecord(db,'payroll',record.id,calculated,{audit,internal:true});
 }
 function reviewPayrollLines(db,record,body,user,audit){
   requireReason(body);
   if(Number(body.version)!==record.version)fail('Payroll changed; refresh and retry',409);
   if(!['draft','validated'].includes(record.status))fail('Only an open payroll can accept reviewed inputs',409);
   required(body.policyId,'Effective policy');const policy=getRecord(db,'policies',body.policyId);
-  if(!policy||policy.status==='archived'||policy.effectiveDate>`${record.period}-31`)fail('Choose an applicable effective policy',409);
+  if(!policy||policy.status==='archived'||policy.effectiveDate>periodBounds(record.period,payrollRules(db).periodStartDay).end)fail('Choose an applicable effective policy',409);
   required(body.ruleReference,'Rule reference');required(body.evidenceReference,'Evidence reference');
   const inputs=Array.isArray(body.lines)?body.lines:[];
   if(!inputs.length)fail('احسب المسير ثم أرسل البنود للمراجعة / Calculate the payroll first, then send the lines to review',400);
@@ -651,7 +671,7 @@ export function computeStats(db,data,now=new Date()){
     attendanceTrend:Array.from({length:7},(_,i)=>{const date=addDays(today,i-6),daySchedules=schedulesForDate(db,date).filter(s=>employeeIds.has(s.employeeId)),rows=data.attendance.filter(a=>a.workDate===date),dayScheduled=new Set([...daySchedules.map(s=>s.employeeId),...rows.filter(a=>a.scheduleSnapshot||a.scheduledStart).map(a=>a.employeeId)]);return {date,scheduled:dayScheduled.size,present:new Set(rows.filter(a=>(a.hasConfirmedPresence||a.hasCheckIn||a.checkIn||a.segments?.some(s=>s.checkIn))&&dayScheduled.has(a.employeeId)).map(a=>a.employeeId)).size,late:rows.filter(a=>(a.lateMinutes||0)>0).length};})
   };
 }
-function bootstrap(db,user){const data={};for(const key of Object.keys(collections))data[key]=listRecords(db,key).filter(r=>scopeAllowed(user,r,db));data.employees=data.employees.map(e=>({...e,leaveBalance:leaveBalance(db,e)}));data.company=keyValue(db,'company',{});data.jobHealth=jobHealth(db);data.stats=computeStats(db,data);data.financialRules={verified:ruleVerification(),status:ruleVerification()?'reviewed':'requires_qualified_review',messageAr:'تتطلب التسويات المالية مراجعة سعودية مختصة قبل الإقفال',messageEn:'Financial finalization requires qualified Saudi rule review'};return data;}
+function bootstrap(db,user){const data={};for(const key of Object.keys(collections))data[key]=listRecords(db,key).filter(r=>scopeAllowed(user,r,db));data.employees=data.employees.map(e=>({...e,leaveBalance:leaveBalance(db,e)}));data.company=keyValue(db,'company',{});data.payrollRules=payrollRules(db);data.jobHealth=jobHealth(db);data.stats=computeStats(db,data);data.financialRules={verified:ruleVerification(),status:ruleVerification()?'reviewed':'requires_qualified_review',messageAr:'تتطلب التسويات المالية مراجعة سعودية مختصة قبل الإقفال',messageEn:'Financial finalization requires qualified Saudi rule review'};return data;}
 
 export async function handleBusiness({db,user,method,path,body={},query,audit,now=new Date()}){const parts=path.replace(/^\/api\/?/,'').split('/').filter(Boolean),[collection,id,action]=parts;if(id&&isTrashed(db,collection,id))fail('Record is in the recycle bin',404);
 if(method==='GET'&&collection==='bootstrap')return {data:bootstrap(db,user)};
