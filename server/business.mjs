@@ -631,6 +631,26 @@ return inTransaction(db,()=>{for(let date=fromDate;date<=toDate;date=addDays(dat
 for(const record of existing.filter(r=>!seen.has(r.id)&&!schedules.some(s=>s.employeeId===r.employeeId&&s.shiftId===r.shiftId))){if(!record.scheduledStart&&!record.scheduleSnapshot)continue;const leave=listRecords(db,'leave').find(l=>l.employeeId===record.employeeId&&['approved','completed'].includes(l.status)&&l.startDate<=date&&l.endDate>=date);const calculated=attendanceCalculation(record,{approvedLeave:!!leave,leaveId:leave?.id},now);if(Object.entries(calculated).some(([k,v])=>JSON.stringify(record[k])!==JSON.stringify(v))){updateRecord(db,'attendance',record.id,{...calculated,lastCalculatedAt:stamp()},{audit,internal:true});outcome.updated++;}else outcome.unchanged++;}
 }return outcome;});
 }
+const REMINDER_LABELS={iqama:{ar:'إقامة',en:'Iqama'},passport:{ar:'جواز سفر',en:'Passport'},work_permit:{ar:'رخصة عمل',en:'Work permit'},health_certificate:{ar:'شهادة صحية',en:'Health certificate'},contract:{ar:'عقد',en:'Contract'},contract_notice:{ar:'مهلة إشعار عقد',en:'Contract notice'},document:{ar:'مستند',en:'Document'},custom:{ar:'موعد',en:'Deadline'}};
+const REMINDER_FEMININE=new Set(['iqama','work_permit','health_certificate']);
+function reminderLabel(candidate,lang){
+  if(candidate.type==='custom')return lang==='ar'?candidate.labelAr||REMINDER_LABELS.custom.ar:candidate.labelEn||REMINDER_LABELS.custom.en;
+  if(candidate.type==='document'&&candidate.documentSubtype&&REMINDER_LABELS[candidate.documentSubtype])return REMINDER_LABELS[candidate.documentSubtype][lang];
+  return REMINDER_LABELS[candidate.type]?.[lang]||REMINDER_LABELS.document[lang];
+}
+function reminderTitle(candidate,days,lang){
+  const name=lang==='ar'?candidate.employeeNameAr||candidate.employeeNameEn||'الموظف':candidate.employeeNameEn||candidate.employeeNameAr||'Employee';
+  const label=reminderLabel(candidate,lang),feminine=REMINDER_FEMININE.has(candidate.type)||candidate.type==='contract_notice'||(candidate.type==='document'&&REMINDER_FEMININE.has(candidate.documentSubtype));
+  const remaining=Math.abs(days),amount=remaining===1?'1 day':`${remaining} days`;
+  if(lang==='ar'){
+    if(days<0)return `${label} ${name} ${feminine?'انتهت':'انتهى'} منذ ${remaining} يوم`;
+    if(days===0)return `${label} ${name} ${feminine?'تنتهي':'ينتهي'} اليوم`;
+    return `${label} ${name} ${feminine?'تنتهي':'ينتهي'} خلال ${days} يوم`;
+  }
+  if(days<0)return `${label} for ${name} expired ${amount} ago`;
+  if(days===0)return `${label} for ${name} expires today`;
+  return `${label} for ${name} expires in ${days===1?'1 day':`${days} days`}`;
+}
 export function runReminders(db,{audit,now=new Date()}={}){
   const runId=randomUUID(),started=stamp(),today=dateOnly(now);
   db.prepare('INSERT INTO job_runs(id,kind,status,started_at,data) VALUES(?,?,?,?,?)').run(runId,'expiry-reminders','running',started,'{}');
@@ -641,17 +661,18 @@ export function runReminders(db,{audit,now=new Date()}={}){
       const selectedCustomKeys=new Set(rules.flatMap(r=>r.customFieldKeys||[]));
       const allCustomFields=listRecords(db,'customFields'),referenceOnlyKeys=new Set(allCustomFields.filter(field=>field.sourceReferenceOnly===true).map(field=>field.key));
       const customFields=allCustomFields.filter(f=>f.sourceReferenceOnly!==true&&f.type==='date'&&f.status!=='archived'&&(f.reminders||selectedCustomKeys.has(f.key)));
-      for(const employee of listRecords(db,'employees').filter(e=>e.status==='active')){
-        for(const [field,type] of [['iqamaExpiry','iqama'],['passportExpiry','passport'],['workPermitExpiry','work_permit'],['healthCertificateExpiry','health_certificate']])if(employee[field])candidates.push({employeeId:employee.id,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field,type,dueDate:employee[field],classification:type==='health_certificate'?'medical':'general'});
-        for(const field of customFields)if(employee.customValues?.[field.key])candidates.push({employeeId:employee.id,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field:field.key,type:'custom',dueDate:employee.customValues[field.key],labelAr:field.labelAr,labelEn:field.labelEn,classification:field.classification==='health'?'medical':field.classification||'general'});
+      const activeEmployees=listRecords(db,'employees').filter(e=>e.status==='active'),employeesById=new Map(activeEmployees.map(e=>[e.id,e]));
+      for(const employee of activeEmployees){
+        for(const [field,type] of [['iqamaExpiry','iqama'],['passportExpiry','passport'],['workPermitExpiry','work_permit'],['healthCertificateExpiry','health_certificate']])if(employee[field])candidates.push({employeeId:employee.id,employeeNameAr:employee.nameAr,employeeNameEn:employee.nameEn,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field,type,dueDate:employee[field],classification:type==='health_certificate'?'medical':'general'});
+        for(const field of customFields)if(employee.customValues?.[field.key])candidates.push({employeeId:employee.id,employeeNameAr:employee.nameAr,employeeNameEn:employee.nameEn,branchId:employee.branchId,sourceId:employee.id,sourceVersion:employee.version,field:field.key,type:'custom',dueDate:employee.customValues[field.key],labelAr:field.labelAr,labelEn:field.labelEn,classification:field.classification==='health'?'medical':field.classification||'general'});
       }
-      const activeEmployeeIds=new Set(listRecords(db,'employees').filter(e=>e.status==='active').map(e=>e.id));
+      const activeEmployeeIds=new Set(activeEmployees.map(e=>e.id));
       for(const contract of listRecords(db,'contracts').filter(c=>c.status==='active'&&c.type!=='indefinite'&&validDate(c.endDate)&&activeEmployeeIds.has(c.employeeId))){
-        const base={employeeId:contract.employeeId,sourceId:contract.id,sourceVersion:contract.version,classification:'general'};
+        const employee=employeesById.get(contract.employeeId)||{},base={employeeId:contract.employeeId,employeeNameAr:employee.nameAr,employeeNameEn:employee.nameEn,branchId:employee.branchId,sourceId:contract.id,sourceVersion:contract.version,classification:'general'};
         candidates.push({...base,field:'endDate',type:'contract',dueDate:contract.endDate});
         if(Number.isInteger(contract.noticeDays))candidates.push({...base,field:'noticeDeadline',type:'contract_notice',dueDate:addDays(contract.endDate,-contract.noticeDays),contractEndDate:contract.endDate,noticeDays:contract.noticeDays,deadlineBasis:'recorded_contract_term_requires_review'});
       }
-      for(const document of listRecords(db,'documents').filter(d=>d.status==='active'&&validDate(d.expiryDate))){const type=['iqama','passport','work_permit','health_certificate'].includes(document.type)?document.type:'document';candidates.push({employeeId:document.employeeId,sourceId:document.id,sourceVersion:document.version,field:'expiryDate',type,documentSubtype:document.type,dueDate:document.expiryDate,classification:document.classification||'general'});}
+      for(const document of listRecords(db,'documents').filter(d=>d.status==='active'&&validDate(d.expiryDate))){const employee=employeesById.get(document.employeeId)||{},type=['iqama','passport','work_permit','health_certificate'].includes(document.type)?document.type:'document';candidates.push({employeeId:document.employeeId,employeeNameAr:employee.nameAr,employeeNameEn:employee.nameEn,branchId:employee.branchId,sourceId:document.id,sourceVersion:document.version,field:'expiryDate',type,documentSubtype:document.type,dueDate:document.expiryDate,classification:document.classification||'general'});}
       const sourceKeys=new Set(candidates.map(c=>`${c.sourceId}:${c.field}:${c.dueDate}`));
       for(const notification of listRecords(db,'notifications').filter(n=>n.kind==='expiry'&&n.status!=='resolved')){
         const rule=ruleIds.get(notification.ruleId);
@@ -666,10 +687,9 @@ export function runReminders(db,{audit,now=new Date()}={}){
         for(const recipient of recipients){
           const sourceKey=`${candidate.sourceId}:${candidate.field}:${candidate.dueDate}`,dedupeKey=`${sourceKey}:${rule.id}:${rule.version}:${threshold}:${recipient.id||'company'}:inapp`;
           for(const prior of listRecords(db,'notifications').filter(n=>n.kind==='expiry'&&n.sourceKey===sourceKey&&n.ruleId===rule.id&&n.recipientId===recipient.id&&n.dedupeKey!==dedupeKey&&n.status!=='resolved')){updateRecord(db,'notifications',prior.id,{status:'resolved',resolution:'threshold_superseded',resolvedAt:stamp()},{internal:true});resolved++;}
-          const existing=db.prepare("SELECT id FROM notifications WHERE json_extract(data,'$.dedupeKey')=?").get(dedupeKey),urgency=days<0?'overdue':days===0?'due_today':days<=7?'critical':days<=30?'warning':'info';
-          if(existing){const notification=getRecord(db,'notifications',existing.id),snoozeExpired=notification.status==='snoozed'&&notification.snoozeUntil<=today;if(notification.daysRemaining!==days||snoozeExpired){updateRecord(db,'notifications',notification.id,{daysRemaining:days,urgency,...(snoozeExpired?{status:'unread',snoozeUntil:null}:{}),lastCheckedAt:stamp()},{internal:true});updated++;}continue;}
-          const notice=candidate.type==='contract_notice';
-          createRecord(db,'notifications',{...candidate,kind:'expiry',sourceKey,dedupeKey,ruleId:rule.id,ruleVersion:rule.version,recipientId:recipient.id,threshold,daysRemaining:days,status:'unread',urgency,channel:'inapp',titleAr:notice?'موعد إجراء تعاقدي يحتاج متابعة':candidate.type==='contract'?'عقد يقترب من الانتهاء':'مستند يحتاج إلى متابعة',titleEn:notice?'Contract action deadline needs attention':candidate.type==='contract'?'Contract expiry approaching':'Document needs attention'},{internal:true});generated++;
+          const existing=db.prepare("SELECT id FROM notifications WHERE json_extract(data,'$.dedupeKey')=?").get(dedupeKey),urgency=days<0?'overdue':days===0?'due_today':days<=7?'critical':days<=30?'warning':'info',titleAr=reminderTitle(candidate,days,'ar'),titleEn=reminderTitle(candidate,days,'en');
+          if(existing){const notification=getRecord(db,'notifications',existing.id),snoozeExpired=notification.status==='snoozed'&&notification.snoozeUntil<=today;if(notification.daysRemaining!==days||snoozeExpired||notification.titleAr!==titleAr||notification.titleEn!==titleEn){updateRecord(db,'notifications',notification.id,{daysRemaining:days,urgency,titleAr,titleEn,...(snoozeExpired?{status:'unread',snoozeUntil:null}:{}),lastCheckedAt:stamp()},{internal:true});updated++;}continue;}
+          createRecord(db,'notifications',{...candidate,kind:'expiry',sourceKey,dedupeKey,ruleId:rule.id,ruleVersion:rule.version,recipientId:recipient.id,threshold,daysRemaining:days,status:'unread',urgency,channel:'inapp',titleAr,titleEn},{internal:true});generated++;
         }
       }
     });

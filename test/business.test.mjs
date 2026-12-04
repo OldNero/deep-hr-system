@@ -135,6 +135,24 @@ test('reminder retries deduplicate and a renewal resolves stale reminders',async
   const renewed=await call('/api/jobs/run');assert.equal(renewed.resolved,1);assert.equal(listRecords(db,'notifications')[0].status,'resolved');db.close();
 });
 
+test('reminder titles name the employee, document type and remaining days',async()=>{
+  const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules')[0];
+  await call(`/api/reminderRules/${rule.id}`,{version:rule.version,thresholds:[30,7,0],documentTypes:['iqama','contract']},'PUT');
+  await call(`/api/employees/${employee.id}`,{version:1,iqamaExpiry:'2026-11-27'},'PUT');
+  await call('/api/contracts',{employeeId:employee.id,type:'fixed',startDate:'2026-01-01',endDate:'2026-12-07'});
+  runReminders(db,{now:new Date('2026-11-07T09:00:00+03:00')});
+  const notifications=listRecords(db,'notifications');
+  const iqama=notifications.find(n=>n.type==='iqama'),contract=notifications.find(n=>n.type==='contract');
+  assert.equal(iqama.titleAr,'إقامة اسم تجريبي تنتهي خلال 20 يوم');
+  assert.equal(iqama.titleEn,'Iqama for Fictional Person expires in 20 days');
+  assert.equal(contract.titleAr,'عقد اسم تجريبي ينتهي خلال 30 يوم');
+  assert.equal(contract.titleEn,'Contract for Fictional Person expires in 30 days');
+  updateRecord(db,'notifications',iqama.id,{titleAr:'مستند يحتاج إلى متابعة',titleEn:'Document needs attention'},{internal:true});
+  runReminders(db,{now:new Date('2026-11-07T09:00:00+03:00')});
+  assert.equal(getRecord(db,'notifications',iqama.id).titleAr,'إقامة اسم تجريبي تنتهي خلال 20 يوم');
+  db.close();
+});
+
 test('configured reminder thresholds distinguish due today, overdue and contract action dates',async()=>{
   const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules')[0];
   await call(`/api/reminderRules/${rule.id}`,{version:rule.version,thresholds:[30,7,0],documentTypes:['contract','contract_notice','iqama']},'PUT');
