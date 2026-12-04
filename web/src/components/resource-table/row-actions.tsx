@@ -1,10 +1,33 @@
 import type { ReactNode } from "react";
 
-import { Download, Eye, Pencil, Trash2 } from "lucide-react";
+import { Download, Eye, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type Row = any;
 
 export type RowActionsContext = Record<string, any>;
+
+const STATUS_ACTION_LABELS: Row = {
+  approve: ["اعتماد", "Approve"],
+  cancel: ["إلغاء", "Cancel"],
+  disburse: ["صرف", "Disburse"],
+  repay: ["سداد", "Repay"],
+  reverse: ["عكس", "Reverse"],
+  post: ["ترحيل", "Post"],
+  transition: ["متابعة", "Progress"],
+  calculate: ["حساب", "Calculate"],
+  validate: ["تحقق", "Validate"],
+  lock: ["إقفال", "Lock"],
+  settle: ["تسوية", "Settle"],
+};
 
 export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
   const {
@@ -20,18 +43,24 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
     setForm,
     t,
   } = ctx;
+
+  const openDetails = () =>
+    setDialog({ kind: "details", collection, record: r });
+
   if (!isAdmin)
     return (
-      <button
-        className="icon-button"
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t("تفاصيل", "Details")}
         title={t("تفاصيل", "Details")}
-        onClick={() => {
-          setDialog({ kind: "details", collection, record: r });
-        }}
+        onClick={openDetails}
       >
-        <Eye size={16} />
-      </button>
+        <Eye size={15} />
+      </Button>
     );
+
   const acts: Row = {
     leave: {
       draft: ["approve", "cancel"],
@@ -67,93 +96,106 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
     },
   };
   const actions = acts[collection]?.[r.status || "draft"] || [];
+  const canEdit = !["posted", "locked", "paid", "settled"].includes(r.status);
+
   return (
-    <div className="row-actions">
-      {collection === "payroll" &&
-        ["draft", "calculated", "validated"].includes(
-          String(r.status || "draft")
-        ) && (
-          <button className="mini-action" onClick={() => openPayrollReview(r)}>
-            {t("مراجعة البنود", "Review lines")}
-          </button>
-        )}
-      {collection === "payroll" && r.lines?.length > 0 && (
-        <button className="mini-action" onClick={() => setBankFile(r)}>
-          {t("ملف الأجور (الراجحي)", "WPS file (Al Rajhi)")}
-        </button>
-      )}
-      {actions.slice(0, 2).map((a: string) => (
-        <button
-          className="mini-action"
-          key={a}
-          onClick={() => openAction(collection, r, a)}
-        >
-          {
-            (
-              {
-                approve: t("اعتماد", "Approve"),
-                cancel: t("إلغاء", "Cancel"),
-                disburse: t("صرف", "Disburse"),
-                repay: t("سداد", "Repay"),
-                reverse: t("عكس", "Reverse"),
-                post: t("ترحيل", "Post"),
-                transition: t("متابعة", "Progress"),
-                calculate: t("حساب", "Calculate"),
-                validate: t("تحقق", "Validate"),
-                lock: t("إقفال", "Lock"),
-                settle: t("تسوية", "Settle"),
-              } as Row
-            )[a]
-          }
-        </button>
-      ))}
-      {r.fileId && can("attachments") && can("exports") && (
-        <a
-          className="icon-button"
-          aria-label={t("تنزيل المرفق", "Download attachment")}
-          href={`/api/files/${r.fileId}`}
-          target="_blank"
-        >
-          <Download size={15} />
-        </a>
-      )}
-      <button
-        className="icon-button"
+    <div className="flex items-center justify-end gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
         aria-label={t("تفاصيل السجل", "Record details")}
-        onClick={() => setDialog({ kind: "details", collection, record: r })}
+        title={t("تفاصيل السجل", "Record details")}
+        onClick={openDetails}
       >
         <Eye size={15} />
-      </button>
-      {!["posted", "locked", "paid", "settled"].includes(r.status) && (
-        <>
-          <button
-            className="icon-button"
-            aria-label={t("نقل إلى سلة المحذوفات", "Move to recycle bin")}
-            title={t("نقل إلى سلة المحذوفات", "Move to recycle bin")}
-            onClick={() => {
-              setDialog({ kind: "trash-move", collection, record: r });
-              setForm({ reason: "" });
-            }}
-          >
-            <Trash2 size={15} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label={t("تعديل", "Edit")}
-            onClick={() =>
-              collection === "attendance"
-                ? setAttEditor({
-                    employeeId: r.employeeId,
-                    workDate: r.workDate,
-                    record: r,
-                  })
-                : openForm(collection, r)
-            }
-          >
-            <Pencil size={15} />
-          </button>
-        </>
+      </Button>
+      {canEdit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("تعديل", "Edit")}
+          title={t("تعديل", "Edit")}
+          onClick={() =>
+            collection === "attendance"
+              ? setAttEditor({
+                  employeeId: r.employeeId,
+                  workDate: r.workDate,
+                  record: r,
+                })
+              : openForm(collection, r)
+          }
+        >
+          <Pencil size={15} />
+        </Button>
       )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("المزيد من الإجراءات", "More actions")}
+            title={t("المزيد من الإجراءات", "More actions")}
+          >
+            <MoreHorizontal size={15} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {collection === "payroll" &&
+            ["draft", "calculated", "validated"].includes(
+              String(r.status || "draft")
+            ) && (
+              <DropdownMenuItem onSelect={() => openPayrollReview(r)}>
+                {t("مراجعة البنود", "Review lines")}
+              </DropdownMenuItem>
+            )}
+          {collection === "payroll" && r.lines?.length > 0 && (
+            <DropdownMenuItem onSelect={() => setBankFile(r)}>
+              {t("ملف الأجور (الراجحي)", "WPS file (Al Rajhi)")}
+            </DropdownMenuItem>
+          )}
+          {actions.map((a: string) => {
+            const label = STATUS_ACTION_LABELS[a];
+            return (
+              <DropdownMenuItem
+                key={a}
+                onSelect={() => openAction(collection, r, a)}
+              >
+                {label ? t(label[0], label[1]) : a}
+              </DropdownMenuItem>
+            );
+          })}
+          {r.fileId && can("attachments") && can("exports") && (
+            <DropdownMenuItem asChild>
+              <a
+                href={`/api/files/${r.fileId}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Download size={15} />
+                {t("تنزيل المرفق", "Download attachment")}
+              </a>
+            </DropdownMenuItem>
+          )}
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => {
+                  setDialog({ kind: "trash-move", collection, record: r });
+                  setForm({ reason: "" });
+                }}
+              >
+                <Trash2 size={15} />
+                {t("نقل إلى سلة المحذوفات", "Move to recycle bin")}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
