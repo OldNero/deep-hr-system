@@ -3,6 +3,7 @@
 // so what the owner opens years later is the sheet that was actually signed.
 import { useEffect, useState } from 'react';
 import { renderPdfPages } from './pdf-print';
+import { Button } from './components/ui/button';
 
 const SHEET_SCALE = 2.1;
 
@@ -52,12 +53,12 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
   if (!hasSheet) return null;
 
   return (
-    <section className="issued-sheet">
-      <div className="issued-sheet-head">
-        <span className="issued-sheet-title">
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-semibold">
           {t('نسخة محفوظة من الملف الأصلي', 'Frozen copy of the original file')}
         </span>
-        <span className={'issued-sheet-state' + (error ? ' is-error' : '')}>
+        <span className={'text-xs ' + (error ? 'text-destructive' : 'text-muted-foreground')}>
           {error
             ? t('تعذر عرض النسخة المحفوظة', 'The frozen copy could not be shown')
             : loading
@@ -66,11 +67,11 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
         </span>
       </div>
       {error
-        ? <div className="notice danger issued-sheet-error" role="alert">
+        ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
             <span>{error}</span>
-            <button type="button" className="button" onClick={() => setAttempt(value => value + 1)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>
               {t('إعادة المحاولة', 'Try again')}
-            </button>
+            </Button>
           </div>
         : <div className={'issued-sheet-pages' + (loading ? ' is-loading' : '')}>
             {pages.map((src, index) => <img key={index} src={src} alt="" dir={lang === 'en' ? 'ltr' : 'rtl'} />)}

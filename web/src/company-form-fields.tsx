@@ -2,6 +2,8 @@ import type { CompanyInputField } from './company-form-utils';
 import { computedFieldKind } from './company-form-utils';
 import './company-forms.css';
 import {Select,setControlLanguage} from './select-control';
+import { Input } from './components/ui/input';
+import { Textarea } from './components/ui/textarea';
 
 type CompanyLetterhead = {nameAr?: string; nameEn?: string; commercialRegistration?: string; addressAr?: string; addressEn?: string; email?: string; logo?: string};
 
@@ -37,23 +39,23 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
     ? branchOptions.map(option => ({ value: option.value, labelAr: option.labelAr, labelEn: option.labelEn }))
     : (field.options || []);
   if (!fields.length) return null;
-  return <section className="company-form-answers">
-    <h3 className="form-section-title">{t('تفاصيل هذه النسخة من النموذج', 'Details for this form')}</h3>
-    <p className="dialog-note">{t('تُحفظ هذه الإجابات مع المستند، دون تغيير ملف الموظف.', 'These answers are saved with the document and do not change the employee profile.')}</p>
-    <div className="form-grid">{fields.map(field => {
+  return <section className="mt-5 space-y-4">
+    <h3 className="text-sm font-semibold">{t('تفاصيل هذه النسخة من النموذج', 'Details for this form')}</h3>
+    <p className="text-xs leading-relaxed text-muted-foreground">{t('تُحفظ هذه الإجابات مع المستند، دون تغيير ملف الموظف.', 'These answers are saved with the document and do not change the employee profile.')}</p>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{fields.map(field => {
       const value = values[field.key] ?? '';
       const label = language === 'ar' ? field.labelAr : field.labelEn || field.labelAr;
       const computed = Boolean(field.readOnly) || Boolean(computedFieldKind(field));
       const common = { required: field.required, disabled, 'aria-label': label };
-      if (computed) return <label key={field.key}>
-        <span>{label}</span>
-        <input className="computed-field" type="text" dir="ltr" readOnly aria-readonly="true" tabIndex={-1}
+      if (computed) return <label key={field.key} className="grid gap-2 text-sm">
+        <span className="font-medium">{label}</span>
+        <Input className="bg-muted text-muted-foreground" type="text" dir="ltr" readOnly aria-readonly="true" tabIndex={-1}
           value={String(value)} aria-label={label} />
-        <small className="computed-field-note">{t('يُحسب تلقائياً من سجل الموظف', 'Calculated automatically from the employee record')}</small>
+        <small className="text-xs text-muted-foreground">{t('يُحسب تلقائياً من سجل الموظف', 'Calculated automatically from the employee record')}</small>
       </label>;
-      return <label key={field.key} className={field.type === 'textarea' ? 'full' : ''}>
-        <span>{label}{field.type === 'money' && !/ريال|SAR/i.test(label) && ` (${t('ريال', 'SAR')})`}{field.required && <b className="required"> *</b>}</span>
-        {field.type === 'textarea' ? <textarea {...common} rows={3} maxLength={field.maxLength || 10000} dir="auto" value={String(value)} onChange={event => onChange(field.key, event.target.value)} />
+      return <label key={field.key} className={'grid gap-2 text-sm ' + (field.type === 'textarea' ? 'sm:col-span-2' : '')}>
+        <span className="font-medium">{label}{field.type === 'money' && !/ريال|SAR/i.test(label) && ` (${t('ريال', 'SAR')})`}{field.required && <b className="text-destructive"> *</b>}</span>
+        {field.type === 'textarea' ? <Textarea {...common} rows={3} maxLength={field.maxLength || 10000} dir="auto" value={String(value)} onChange={event => onChange(field.key, event.target.value)} />
           : field.type === 'boolean' ? <Select {...common} value={value === '' ? '' : String(value)} onChange={event => onChange(field.key, event.target.value)}>
             <option value="">{t('اختر...', 'Select…')}</option><option value="true">{t('نعم', 'Yes')}</option><option value="false">{t('لا', 'No')}</option>
           </Select> : field.type === 'dropdown' || field.source === 'branches' ? <Select {...common} value={String(value)} onChange={event => onChange(field.key, event.target.value)}>
@@ -67,7 +69,7 @@ export function CompanyFormFields({ fields, values, onChange, language, disabled
                 return <option key={stable} value={stable}>{text}</option>;
               });
             })()}
-          </Select> : <input {...common} type={field.type === 'money' ? 'text' : field.type}
+          </Select> : <Input {...common} type={field.type === 'money' ? 'text' : field.type}
             inputMode={WHOLE_DAY_KEYS.has(field.key) ? 'numeric' : field.type === 'money' ? 'decimal' : undefined}
             pattern={WHOLE_DAY_KEYS.has(field.key) ? '[0-9]*' : field.type === 'money' ? '-?[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?' : undefined}
             min={field.type === 'number' ? field.min : undefined} max={field.type === 'number' ? field.max : undefined}

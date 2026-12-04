@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import { FileText, RefreshCw, TriangleAlert } from 'lucide-react';
 import { renderPdfPages } from './pdf-print';
@@ -72,9 +73,9 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, enabled, templateId, attempt]);
 
-  return <section className="word-preview">
-    <div className="word-preview-head">
-      <h3>{t('المعاينة المطابقة للطباعة', 'Preview as printed')}</h3>
+  return <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="text-sm font-semibold">{t('المعاينة المطابقة للطباعة', 'Preview as printed')}</h3>
       <span className={'word-preview-state is-' + state}>
         {state === 'ready' ? t('محدَّثة', 'Up to date')
           : state === 'working' ? t('جارٍ التحديث…', 'Updating…')
@@ -82,13 +83,13 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
               : t('بانتظار اكتمال البيانات', 'Waiting for the data')}
       </span>
     </div>
-    <p className="dialog-note">{t('هذه هي الورقة التي ستُطبع من ملف Word الأصلي، وتُحدَّث بعد كل تعديل.', 'This is the sheet that prints from the original Word file; it refreshes after every change.')}</p>
-    {state === 'error' && <div className="notice danger word-preview-error" role="alert">
+    <p className="text-xs leading-relaxed text-muted-foreground">{t('هذه هي الورقة التي ستُطبع من ملف Word الأصلي، وتُحدَّث بعد كل تعديل.', 'This is the sheet that prints from the original Word file; it refreshes after every change.')}</p>
+    {state === 'error' && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
       <TriangleAlert size={17} />
       <span>{problem || t('تعذر تجهيز المعاينة', 'The preview could not be prepared')}</span>
-      <button type="button" className="button" onClick={() => setAttempt(value => value + 1)}>
+      <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>
         <RefreshCw size={15} /> {t('إعادة المحاولة', 'Try again')}
-      </button>
+      </Button>
     </div>}
     {images.length > 0
       ? <div className={'word-preview-pages' + (state === 'working' ? ' is-working' : '')}>

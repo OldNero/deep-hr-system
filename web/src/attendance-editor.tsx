@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Paperclip, Save, X } from 'lucide-react';
+import { Alert, AlertDescription } from './components/ui/alert';
+import { Button } from './components/ui/button';
+import { Dialog, DialogContent } from './components/ui/dialog';
+import { Input } from './components/ui/input';
+import { Textarea } from './components/ui/textarea';
 
 type Row = Record<string, any>;
 type T = (ar: string, en: string) => string;
@@ -134,109 +139,99 @@ export function AttendanceEditor({ record, initialEmployeeId, initialWorkDate, e
   };
 
   return (
-    <div className="modal-overlay">
-      <section className="modal att-editor" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
-        <div className="modal-head">
-          <div>
-            <h2>{existing ? t('تعديل سجل حضور','Edit attendance') : t('تسجيل حضور','Record attendance')}</h2>
-            <p>{t('الموظف والتاريخ والوردية، ثم اختر الحالة. تُسجَّل التصحيحات اليدوية باسمك ووقتها.','Employee, date and shift, then pick the outcome. Manual corrections are recorded with your name and time.')}</p>
+    <Dialog open onOpenChange={(open)=>{if(!open)onClose();}}>
+      <DialogContent showCloseButton={false} className="max-h-[calc(100vh-48px)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">{existing ? t('تعديل سجل حضور','Edit attendance') : t('تسجيل حضور','Record attendance')}</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t('الموظف والتاريخ والوردية، ثم اختر الحالة. تُسجَّل التصحيحات اليدوية باسمك ووقتها.','Employee, date and shift, then pick the outcome. Manual corrections are recorded with your name and time.')}</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label={t('إغلاق','Close')}><X size={20}/></button>
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t('إغلاق','Close')}><X/></Button>
         </div>
 
-        <div className="modal-body">
-          <div className="form-grid">
-            <label>
-              <span>{t('الموظف','Employee')}</span>
-              <select value={employeeId} onChange={event => setEmployeeId(event.currentTarget.value)}>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="grid gap-2 text-sm">
+              <span className="font-medium">{t('الموظف','Employee')}</span>
+              <select className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={employeeId} onChange={event => setEmployeeId(event.currentTarget.value)}>
                 <option value="">{t('اختر...','Choose...')}</option>
                 {sortedEmployees.map(employee => <option key={employee.id} value={employee.id}>{displayName(employee)}</option>)}
               </select>
             </label>
-            <label>
-              <span>{t('التاريخ','Date')}</span>
-              <input type="date" dir="ltr" value={workDate} onChange={event => setWorkDate(event.currentTarget.value)}/>
+            <label className="grid gap-2 text-sm">
+              <span className="font-medium">{t('التاريخ','Date')}</span>
+              <Input type="date" dir="ltr" value={workDate} onChange={event => setWorkDate(event.currentTarget.value)}/>
             </label>
-            <label>
-              <span>{t('الوردية','Shift')}</span>
-              <select value={shiftId} onChange={event => setShiftId(event.currentTarget.value)}>
+            <label className="grid gap-2 text-sm sm:col-span-2">
+              <span className="font-medium">{t('الوردية','Shift')}</span>
+              <select className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={shiftId} onChange={event => setShiftId(event.currentTarget.value)}>
                 <option value="">{t('اختر الوردية','Choose the shift')}</option>
                 {shifts.map(item => <option key={item.id} value={item.id}>{lang === 'ar' ? String(item.nameAr || item.nameEn || '') : String(item.nameEn || item.nameAr || '')}</option>)}
               </select>
             </label>
           </div>
 
-          <span className="att-editor-label">{t('الحالة','Outcome')}</span>
-          <div className="att-editor-outcomes" role="radiogroup" aria-label={t('الحالة','Outcome')}>
-            <button type="button" role="radio" aria-checked={outcome === 'present'} className={'att-choice' + (outcome === 'present' ? ' is-on' : '')} onClick={() => setOutcome('present')}>
-              <bdi>{t('حاضر','Present')}</bdi>
-            </button>
-            <button type="button" role="radio" aria-checked={outcome === 'absent'} className={'att-choice' + (outcome === 'absent' ? ' is-on' : '')} onClick={() => setOutcome('absent')}>
-              <bdi>{t('غياب','Absent')}</bdi>
-            </button>
-            <button type="button" role="radio" aria-checked={outcome === 'excused'} className={'att-choice' + (outcome === 'excused' ? ' is-on' : '')} onClick={() => setOutcome('excused')}>
-              <bdi>{t('غياب بعذر طبي','Absent — medical excuse')}</bdi>
-            </button>
+          <div className="space-y-2">
+            <span className="text-sm font-medium">{t('الحالة','Outcome')}</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('الحالة','Outcome')}>
+              <Button type="button" role="radio" aria-checked={outcome === 'present'} variant={outcome === 'present' ? 'default' : 'outline'} onClick={() => setOutcome('present')}><bdi>{t('حاضر','Present')}</bdi></Button>
+              <Button type="button" role="radio" aria-checked={outcome === 'absent'} variant={outcome === 'absent' ? 'destructive' : 'outline'} onClick={() => setOutcome('absent')}><bdi>{t('غياب','Absent')}</bdi></Button>
+              <Button type="button" role="radio" aria-checked={outcome === 'excused'} variant={outcome === 'excused' ? 'secondary' : 'outline'} onClick={() => setOutcome('excused')}><bdi>{t('غياب بعذر طبي','Absent — medical excuse')}</bdi></Button>
+            </div>
           </div>
 
           {outcome === 'present' && (
-            <div className="form-grid">
-              <label>
-                <span>{t('دقائق التأخير','Minutes late')}</span>
-                <input dir="ltr" inputMode="numeric" value={late} placeholder="0" onChange={event => setLate(event.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 4))}/>
-              </label>
-            </div>
+            <label className="grid max-w-xs gap-2 text-sm">
+              <span className="font-medium">{t('دقائق التأخير','Minutes late')}</span>
+              <Input dir="ltr" inputMode="numeric" value={late} placeholder="0" onChange={event => setLate(event.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 4))}/>
+            </label>
           )}
 
           {outcome === 'excused' && (
-            <div className="form-grid">
-              <label className="att-file">
-                <span>{t('تقرير صحتي (PDF)','Sehaty report (PDF)')}</span>
-                <input ref={fileRef} type="file" accept="application/pdf" onChange={event => setFile(event.currentTarget.files?.[0] || null)}/>
-                <span className="att-file-button"><Paperclip size={14}/>{t('اختر ملف PDF','Choose a PDF')}</span>
-                <span className="att-file-name">{file ? file.name : t('لم يتم اختيار ملف','No file selected')}</span>
-              </label>
-            </div>
+            <label className="flex cursor-pointer flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
+              <span className="font-medium">{t('تقرير صحتي (PDF)','Sehaty report (PDF)')}</span>
+              <input ref={fileRef} type="file" className="sr-only" accept="application/pdf" onChange={event => setFile(event.currentTarget.files?.[0] || null)}/>
+              <span className="inline-flex items-center gap-2 text-primary"><Paperclip className="size-4"/>{t('اختر ملف PDF','Choose a PDF')}</span>
+              <span className="text-xs text-muted-foreground">{file ? file.name : t('لم يتم اختيار ملف','No file selected')}</span>
+            </label>
           )}
 
           {outcome === 'excused' && existing?.medicalReportFileId ? (
-            <p className="att-report-link">
-              <a href={`/api/files/${existing.medicalReportFileId}?inline=1`} target="_blank" rel="noopener">{t('عرض تقرير صحتي المحفوظ (PDF)','View the saved Sehaty report (PDF)')}</a>
-              {existing.medicalReportFileName ? <span> · {String(existing.medicalReportFileName)}</span> : null}
+            <p className="text-sm">
+              <a className="font-medium text-primary hover:underline" href={`/api/files/${existing.medicalReportFileId}?inline=1`} target="_blank" rel="noopener">{t('عرض تقرير صحتي المحفوظ (PDF)','View the saved Sehaty report (PDF)')}</a>
+              {existing.medicalReportFileName ? <span className="text-xs text-muted-foreground"> · {String(existing.medicalReportFileName)}</span> : null}
             </p>
           ) : null}
 
           {whatsapp && outcome !== 'excused' && (
-            <div className="form-grid">
-              <label>
-                <span>{t('مرجع التسجيل','Entry reference')}</span>
-                <input dir="ltr" value={whatsappRef} onChange={event => setWhatsappRef(event.currentTarget.value.slice(0, 60))}/>
-              </label>
-            </div>
+            <label className="grid gap-2 text-sm">
+              <span className="font-medium">{t('مرجع التسجيل','Entry reference')}</span>
+              <Input dir="ltr" value={whatsappRef} onChange={event => setWhatsappRef(event.currentTarget.value.slice(0, 60))}/>
+            </label>
           )}
 
-          <label className="att-editor-notes">
-            <span>{t('ملاحظات','Notes')}</span>
-            <textarea rows={3} value={notes} onChange={event => setNotes(event.currentTarget.value.slice(0, 600))} placeholder={t('أي ملاحظة على هذا السجل','Any note about this record')}/>
+          <label className="grid gap-2 text-sm">
+            <span className="font-medium">{t('ملاحظات','Notes')}</span>
+            <Textarea rows={3} value={notes} onChange={event => setNotes(event.currentTarget.value.slice(0, 600))} placeholder={t('أي ملاحظة على هذا السجل','Any note about this record')}/>
           </label>
 
-          {error && <div className="notice danger" role="alert"><AlertCircle size={16}/><span>{error}</span></div>}
+          {error && <Alert variant="destructive"><AlertCircle/><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="button primary" disabled={busy} onClick={() => { void submit(); }}><Save size={16}/>{busy ? t('جارٍ الحفظ…','Saving…') : t('حفظ','Save')}</button>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
+          <Button type="button" disabled={busy} onClick={() => { void submit(); }}><Save/>{busy ? t('جارٍ الحفظ…','Saving…') : t('حفظ','Save')}</Button>
           {existing && canClear && (confirmClear ? (
-            <span className="att-clear-confirm">
+            <span className="flex flex-wrap items-center gap-2 text-sm">
               <span>{t('مسح هذا السجل؟','Clear this record?')}</span>
-              <button type="button" className="button clear-danger" disabled={busy} onClick={() => { void clearRecord(); }}>{t('نعم، امسح','Yes, clear')}</button>
-              <button type="button" className="button" disabled={busy} onClick={() => setConfirmClear(false)}>{t('لا','No')}</button>
+              <Button type="button" variant="destructive" disabled={busy} onClick={() => { void clearRecord(); }}>{t('نعم، امسح','Yes, clear')}</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmClear(false)}>{t('لا','No')}</Button>
             </span>
           ) : (
-            <button type="button" className="button clear-danger" disabled={busy} onClick={() => setConfirmClear(true)}>{t('مسح السجل','Clear record')}</button>
+            <Button type="button" variant="outline" className="text-destructive" disabled={busy} onClick={() => setConfirmClear(true)}>{t('مسح السجل','Clear record')}</Button>
           ))}
-          <button type="button" className="button" disabled={busy} onClick={onClose}>{t('إلغاء','Cancel')}</button>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('إلغاء','Cancel')}</Button>
         </div>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

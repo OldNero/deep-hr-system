@@ -38,7 +38,7 @@ export function ResourceToolbar({
   t,
 }: ResourceToolbarProps) {
   return (
-    <div className="table-toolbar">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-3">
       <div className="relative min-w-48 flex-1 sm:max-w-sm">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input

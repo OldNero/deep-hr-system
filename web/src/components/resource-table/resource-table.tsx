@@ -7,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/select-control";
 import { renderCell } from "./cells";
 import { renderRowActions } from "./row-actions";
@@ -401,7 +402,7 @@ export function ResourceTable({
   };
 
   return (
-    <section className={"card resource-card " + (compact ? "compact" : "")}>
+    <section className={"overflow-hidden rounded-xl border border-border bg-card " + (compact ? "" : "")}>
       {!compact && (
         <ResourceToolbar
           collection={collection}
@@ -505,7 +506,8 @@ export function ResourceTable({
             ))}
           </Select>
           {customFilter && (
-            <input
+            <Input
+              className="h-9 w-44"
               aria-label={t("قيمة المرشح", "Filter value")}
               type={
                 customOptions.find((f: any) => f.key === customFilter)?.type ===
@@ -566,7 +568,7 @@ export function ResourceTable({
         />
       ) : (
         <>
-          <div className="table-wrap">
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

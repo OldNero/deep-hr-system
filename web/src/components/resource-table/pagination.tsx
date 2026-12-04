@@ -17,7 +17,7 @@ export function ResourcePagination({
   t,
 }: ResourcePaginationProps) {
   return (
-    <div className="table-footer">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground">
       <span>
         {t(
           `عرض ${countText((tablePage - 1) * 10 + 1)}–${countText(
@@ -29,7 +29,7 @@ export function ResourcePagination({
           )} of ${rowsCount} records`
         )}
       </span>
-      <div className="pagination flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="outline"
