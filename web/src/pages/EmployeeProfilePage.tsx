@@ -77,7 +77,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
 
   return (
     <Sheet open onOpenChange={(open) => { if (!open) setProfile(null); }}>
-      <SheetContent side="right" showCloseButton={false} className="w-full overflow-y-auto p-0 sm:max-w-[880px]">
+      <SheetContent side="right" showCloseButton={false} className="w-full overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[880px]">
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background px-5 py-3.5">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -138,7 +138,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2">
               {stat(t('تاريخ الالتحاق', 'Joining date'), fmtDate(emp.joinDate), tenure ? t('مدة الخدمة', 'Tenure') + ': ' + tenure : t('أضف تاريخ الالتحاق', 'Add the joining date'))}
               {stat(t('السن', 'Age'), empAge == null ? '—' : `${empAge} ${t('سنة', 'yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('أضف تاريخ الميلاد', 'Add the date of birth'))}
               {stat(t('الفرع', 'Branch'), branchName(emp.branchId), emp.jobTitle || t('بدون مسمى وظيفي', 'No job title'))}
