@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge as UiBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
 type Row = any;
 type Field = any;
 
@@ -7,7 +11,6 @@ export type CellContext = Record<string, any>;
 
 export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   const {
-    Badge,
     branchName,
     collection,
     configs,
@@ -17,6 +20,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
     hasNewBadge,
     hasSupervisorBadge,
     initials,
+    labelStatus,
     lang,
     money,
     name,
@@ -71,34 +75,37 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   if (key === "employee") {
     const e = collection === "employees" ? r : findEmployee(r.employeeId);
     return (
-      <button
-        className="employee-cell"
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-auto w-full justify-start gap-2 px-1 py-1 text-start"
         onClick={() => {
           setProfile(e);
           setProfileTab("overview");
         }}
       >
-        <span className="avatar">{initials(name(e))}</span>
-        <span>
-          <strong>
+        <Avatar className="size-8">
+          <AvatarFallback>{initials(name(e))}</AvatarFallback>
+        </Avatar>
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          <span className="flex flex-wrap items-center gap-1 font-medium">
             {name(e) || "—"}
-            {collection === "employees" &&
-              (hasNewBadge(e) || hasSupervisorBadge(e)) && (
-                <span className="name-badges">
-                  {hasNewBadge(e) && (
-                    <span className="badge badge-new">{t("جديد", "New")}</span>
-                  )}
-                  {hasSupervisorBadge(e) && (
-                    <span className="badge badge-supervisor">
-                      {t("مشرف فرع", "Supervisor")}
-                    </span>
-                  )}
-                </span>
-              )}
-          </strong>
-          {e.iqamaNumber && <small dir="ltr">{e.iqamaNumber}</small>}
+            {collection === "employees" && hasNewBadge(e) && (
+              <UiBadge variant="secondary" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                {t("جديد", "New")}
+              </UiBadge>
+            )}
+            {collection === "employees" && hasSupervisorBadge(e) && (
+              <UiBadge variant="outline">{t("مشرف فرع", "Supervisor")}</UiBadge>
+            )}
+          </span>
+          {e.iqamaNumber && (
+            <small className="text-xs text-muted-foreground" dir="ltr">
+              {e.iqamaNumber}
+            </small>
+          )}
         </span>
-      </button>
+      </Button>
     );
   }
   if (key === "leaveBalance")
@@ -124,7 +131,40 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
       )
       .join("، ");
   if (key === "thresholds") return (r.thresholds || []).join(" / ");
-  if (key === "status") return <Badge value={r[key] || "draft"} />;
+  if (key === "status") {
+    const value = String(r[key] || "draft");
+    const positive = [
+      "active",
+      "approved",
+      "posted",
+      "paid",
+      "settled",
+      "validated",
+      "locked",
+      "completed",
+      "present",
+      "reconciled",
+      "disbursed",
+      "repaid",
+      "resolved",
+      "acknowledged",
+    ].includes(value);
+    const negative = [
+      "inactive",
+      "rejected",
+      "cancelled",
+      "absent",
+      "overdue",
+      "company_loss",
+      "archived",
+    ].includes(value);
+    const outline = ["in_review", "under_review", "training"].includes(value);
+    return (
+      <UiBadge variant={positive ? "default" : negative ? "destructive" : outline ? "outline" : "secondary"}>
+        {labelStatus ? labelStatus(value) : value}
+      </UiBadge>
+    );
+  }
   if (key === "branchId") return branchName(r[key]);
   if (key === "jobTitleId") {
     const job = safeRows(data.jobs).find((j: any) => j.id === r[key]);
