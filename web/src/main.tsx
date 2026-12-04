@@ -15,6 +15,7 @@ import { ReminderSettings } from './reminder-settings';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './components/app-shell';
+import { PageHeading as PageHeadingBase } from './components/page-heading';
 import { sortNotifications } from './notification-order';
 import { companyInputPayload, companyMissingLabels } from './company-form-utils';
 import type { CompanyInputField } from './company-form-utils';
@@ -298,7 +299,7 @@ function ResourceTable({collection,compact=false,records,trainingOnly=false}:any
   </section>
  }
 
- function PageHeading({title,description,action:act,actionLabel,extra}:any){return <div className="page-heading"><div><h1>{title||heading}</h1><p>{description}</p></div><div className="heading-actions">{extra}{act&&isAdmin&&<button className="button primary" onClick={act}><Plus size={17}/>{actionLabel||t('إضافة سجل','Add record')}</button>}</div></div>}
+ function PageHeading(props:any){return <PageHeadingBase {...props} heading={heading} isAdmin={isAdmin} t={t}/>}
  
   function AttendanceWorkspace(){
     const today=dateToday();
