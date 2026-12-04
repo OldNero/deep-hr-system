@@ -21,6 +21,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 type Row = Record<string, any>;
@@ -49,6 +50,12 @@ export type AppShellProps = {
   showNotifications: boolean;
   setShowNotifications: (open: boolean) => void;
   search: React.ReactNode;
+  demo: boolean;
+  branch: string;
+  branchOptions: { value: string; label: string }[];
+  onBranchChange: (branch: string) => void;
+  error: string;
+  clearError: () => void;
   setPage: (page: string) => void;
   setGap: (key: string) => void;
   setDrilldown: (value: Row | null) => void;
@@ -81,6 +88,12 @@ export function AppShell({
   showNotifications,
   setShowNotifications,
   search,
+  demo,
+  branch,
+  branchOptions,
+  onBranchChange,
+  error,
+  clearError,
   setPage,
   setGap,
   setDrilldown,
@@ -420,7 +433,42 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-3 py-5 sm:px-5 lg:px-8">{children}</main>
+        <main className="flex-1 px-3 py-5 sm:px-5 lg:px-8">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 shadow-sm">
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              {demo ? t('وضع العرض التجريبي', 'Demonstration mode') : t('مساحة الشركة الخاصة', 'Private company workspace')}
+            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
+              <Select value={branch} onValueChange={onBranchChange}>
+                <SelectTrigger size="sm" className="min-w-44 bg-background" aria-label={t('اختيار الفرع', 'Select branch')}>
+                  <SelectValue placeholder={t('اختيار الفرع', 'Select branch')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t('جميع الفروع', 'All branches')}</SelectItem>
+                  {branchOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive" role="alert">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <span className="flex-1">{error}</span>
+              <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={clearError} aria-label={t('إغلاق الخطأ', 'Dismiss error')}>
+                <X />
+              </Button>
+            </div>
+          )}
+
+          {children}
+        </main>
       </div>
     </div>
   );
