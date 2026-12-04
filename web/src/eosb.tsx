@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Plus, Receipt, RefreshCw, Save, Users, Wallet } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 
 type Row = Record<string, any>;
 
@@ -60,16 +69,34 @@ function legalHint(reason: string, t: (ar: string, en: string) => string): strin
   );
 }
 
+function statusLabel(status: string, t: (ar: string, en: string) => string): string {
+  const labels = STATUS_LABELS[status] || [status, status];
+  return t(labels[0], labels[1]);
+}
+
+function statusVariant(status: string): 'default' | 'secondary' | 'outline' {
+  if (status === 'approved') return 'default';
+  if (status === 'paid') return 'outline';
+  return 'secondary';
+}
+
 function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: (ar: string, en: string) => string; money: (value: any) => string; lang: string }) {
   if (!preview) {
     return (
-      <div className="eosb-card eosb-summary eosb-summary-empty">
-        <span className="eosb-summary-icon"><Wallet size={26} /></span>
-        <h3>{t('أدخل بيانات التسوية لعرض الحساب', 'Enter the settlement details to preview')}</h3>
-        <p>{t('سيظهر هنا تفصيل مكافأة نهاية الخدمة والراتب والإجازات والخصومات فوراً.', 'The EOSB, unpaid salary, leave and deductions breakdown appears here immediately.')}</p>
-      </div>
+      <Card className="flex min-h-[420px] flex-col items-center justify-center text-center">
+        <CardContent className="flex flex-col items-center gap-3 px-6">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <Wallet className="size-6" />
+          </span>
+          <h3 className="font-medium">{t('أدخل بيانات التسوية لعرض الحساب', 'Enter the settlement details to preview')}</h3>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {t('سيظهر هنا تفصيل مكافأة نهاية الخدمة والراتب والإجازات والخصومات فوراً.', 'The EOSB, unpaid salary, leave and deductions breakdown appears here immediately.')}
+          </p>
+        </CardContent>
+      </Card>
     );
   }
+
   const rows: Array<[string, string, boolean?]> = [
     [t('مدة الخدمة', 'Service period'), t(`${preview.tenureYears} سنة، ${preview.tenureMonths} شهر، ${preview.tenureDays} يوم`, `${preview.tenureYears}y ${preview.tenureMonths}m ${preview.tenureDays}d`)],
     [t('أول 5 سنوات (المادة 84)', 'First 5 years (Article 84)'), money(preview.first5YearsEosb)],
@@ -82,45 +109,62 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
     [t('إجمالي التسوية', 'Total gross settlement'), money(preview.totalGrossSettlement)],
     [t('الخصومات (المادة 88)', 'Deductions (Article 88)'), `− ${money(preview.deductionsAmount)}`],
   ];
+
   return (
-    <div className="eosb-card eosb-summary">
-      <div className="eosb-summary-head">
-        <div>
-          <span className="eyebrow">{t('المستحق النهائي', 'Final entitlement')}</span>
-          <strong className="eosb-net">{money(preview.finalNetPayout)}</strong>
+    <Card className="h-fit">
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('المستحق النهائي', 'Final entitlement')}</span>
+            <CardTitle className="mt-1 text-3xl tabular-nums">{money(preview.finalNetPayout)}</CardTitle>
+          </div>
+          <Badge variant={Number(preview.eosbMultiplier) >= 1 ? 'default' : 'secondary'} className="tabular-nums">
+            {Number(preview.eosbPercent).toFixed(1)}%
+          </Badge>
         </div>
-        <span className={`badge status-${preview.eosbMultiplier >= 1 ? 'approved' : 'draft'} eosb-percent`}>{Number(preview.eosbPercent).toFixed(1)}%</span>
-      </div>
-      <div className="eosb-breakdown">
-        {rows.map(([label, value, strong]) => (
-          <div className={strong ? 'eosb-row eosb-row-strong' : 'eosb-row'} key={label}>
-            <span>{label}</span>
-            <b>{value}</b>
+        <CardDescription>
+          {t('محسوبة على أساس آخر راتب شهري ومدة الخدمة الفعلية.', 'Based on the last monthly wage and actual service.')}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-4 border-b border-border/60 py-1.5 last:border-0">
+            <span className="text-sm text-muted-foreground">{label}</span>
+            <strong className="text-sm tabular-nums">{value}</strong>
           </div>
         ))}
-      </div>
-      <div className="eosb-deadline">
-        <Receipt size={18} />
-        <span>
-          {t(`آخر موعد للسداد: ${preview.payoutDeadlineDate}`, `Payout deadline: ${preview.payoutDeadlineDate}`)}
-          <b>{t(` (${preview.deadlineDays} يوماً)`, ` (${preview.deadlineDays} days)`)}</b>
-        </span>
-      </div>
-      <small className="eosb-hint">
-        {lang === 'ar'
-          ? 'تُحسب المكافأة على أساس آخر راتب شهري ومدة الخدمة الفعلية، ثم تُطبق نسبة المادة 85 للاستقالة.'
-          : 'The benefit uses the last monthly wage and actual service, then the Article 85 resignation percentage.'}
-      </small>
-    </div>
+        <Separator className="my-3" />
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 px-3 py-3">
+          <span className="text-sm font-medium">{t('صافي المستحق النهائي', 'Final net payout')}</span>
+          <strong className="text-lg tabular-nums">{money(preview.finalNetPayout)}</strong>
+        </div>
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">
+          <Receipt className="size-4 shrink-0" />
+          <span>
+            {t(`آخر موعد للسداد: ${preview.payoutDeadlineDate}`, `Payout deadline: ${preview.payoutDeadlineDate}`)}
+            <b>{t(` (${preview.deadlineDays} يوماً)`, ` (${preview.deadlineDays} days)`)}</b>
+          </span>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          {lang === 'ar'
+            ? 'تُحسب المكافأة على أساس آخر راتب شهري ومدة الخدمة الفعلية، ثم تُطبق نسبة المادة 85 للاستقالة.'
+            : 'The benefit uses the last monthly wage and actual service, then the Article 85 resignation percentage.'}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
-function statusLabel(status: string, t: (ar: string, en: string) => string): string {
-  const labels = STATUS_LABELS[status] || [status, status];
-  return t(labels[0], labels[1]);
-}
-
-export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
+export function EosbPage({
+  data,
+  api,
+  t,
+  money,
+  showToast,
+  fmtDate,
+  lang,
+  PageHeading,
+}: {
   data: Row;
   api: (path: string, options?: RequestInit) => Promise<any>;
   t: (ar: string, en: string) => string;
@@ -128,6 +172,7 @@ export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
   showToast: (message: string) => void;
   fmtDate: (value: any) => string;
   lang: string;
+  PageHeading: React.ComponentType<any>;
 }) {
   const employees = useMemo(
     () => (Array.isArray(data?.employees) ? data.employees : []).filter((employee: Row) => employee.status !== 'archived' && employee.workerStatus !== 'ended'),
@@ -150,8 +195,6 @@ export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
   const [records, setRecords] = useState<Row[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
-
-  const selectedEmployee = employees.find((employee: Row) => employee.id === form.employeeId);
 
   async function loadRecords(filter = statusFilter) {
     setListLoading(true);
@@ -277,166 +320,238 @@ export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
   }
 
   return (
-    <div className="eosb-page">
-      <section className="eosb-hero eosb-card">
-        <div>
-          <span className="eyebrow"><Coins size={14} /> {t('الموارد البشرية', 'Human resources')}</span>
-          <h2>{t('تصفية نهاية الخدمة', 'End-of-service settlement')}</h2>
-          <p>{t('احسب مكافأة نهاية الخدمة والمستحقات النهائية وفق المواد 84 و85 و87 و88، ثم اطبع المخالصة النهائية.', 'Calculate the end-of-service benefit and final pay under Articles 84, 85, 87 and 88, then print the final clearance.')}</p>
-        </div>
-        <div className="eosb-hero-actions">
-          <button className="button secondary" onClick={() => loadRecords()} disabled={listLoading}>
-            <RefreshCw size={16} /> {t('تحديث', 'Refresh')}
-          </button>
-          <a className="button secondary" href={`/api/eosb/export/xlsx${statusFilter ? `?status=${statusFilter}` : ''}`}>
-            <FileSpreadsheet size={16} /> {t('تصدير Excel', 'Export Excel')}
-          </a>
-        </div>
-      </section>
+    <>
+      <PageHeading
+        title={t('تصفية نهاية الخدمة', 'End-of-service settlement')}
+        description={t('احسب مكافأة نهاية الخدمة والمستحقات النهائية وفق المواد 84 و85 و87 و88، ثم اطبع المخالصة النهائية.', 'Calculate the end-of-service benefit and final pay under Articles 84, 85, 87 and 88, then print the final clearance.')}
+        action={resetForm}
+        actionLabel={t('تسوية جديدة', 'New settlement')}
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => loadRecords()} disabled={listLoading}>
+              <RefreshCw className={listLoading ? 'animate-spin' : ''} />
+              {t('تحديث', 'Refresh')}
+            </Button>
+            <Button asChild variant="outline">
+              <a href={`/api/eosb/export/xlsx${statusFilter ? `?status=${statusFilter}` : ''}`}>
+                <FileSpreadsheet /> {t('تصدير Excel', 'Export Excel')}
+              </a>
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="eosb-grid">
-        <section className="eosb-card">
-          <div className="eosb-card-head">
-            <div>
-              <h3>{t('بيانات التسوية', 'Settlement details')}</h3>
-              <p>{t('اختر الموظف ثم راجع بياناته قبل الحساب.', 'Choose the employee, then review the details before calculating.')}</p>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('بيانات التسوية', 'Settlement details')}</CardTitle>
+            <CardDescription>{t('اختر الموظف ثم راجع بياناته قبل الحساب.', 'Choose the employee, then review the details before calculating.')}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <Label>{t('الموظف', 'Employee')}</Label>
+                <Select
+                  value={form.employeeId || undefined}
+                  onValueChange={(value) => {
+                    const employee = employees.find((item: Row) => item.id === value);
+                    if (employee) chooseEmployee(employee);
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t('اختر موظفاً', 'Select an employee')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {employees.map((employee: Row) => (
+                      <SelectItem key={employee.id} value={employee.id}>
+                        {employee.nameAr || employee.nameEn}
+                        {employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('تاريخ المباشرة', 'Hire date')}</Label>
+                <Input value={form.hireDate} readOnly className="bg-muted/40" />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('آخر يوم عمل', 'Last working day')}</Label>
+                <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('سبب انتهاء العلاقة', 'Exit reason')}</Label>
+                <Select value={form.exitReason} onValueChange={(value) => setForm({ ...form, exitReason: value })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXIT_REASONS.map(reason => (
+                      <SelectItem key={reason.value} value={reason.value}>
+                        {lang === 'ar' ? reason.ar : reason.en}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('الراتب الشهري الأخير (ريال)', 'Last monthly wage (SAR)')}</Label>
+                <Input type="number" min="0" step="0.01" value={form.lastMonthlyWage} onChange={event => setForm({ ...form, lastMonthlyWage: event.target.value })} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('أيام راتب غير مدفوعة', 'Unpaid salary days')}</Label>
+                <Input type="number" min="0" step="0.01" value={form.unpaidSalaryDays} onChange={event => setForm({ ...form, unpaidSalaryDays: event.target.value })} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('أيام إجازة غير مستخدمة', 'Unused leave days')}</Label>
+                <Input type="number" min="0" step="0.01" value={form.unusedLeaveDays} onChange={event => setForm({ ...form, unusedLeaveDays: event.target.value })} />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('مبلغ الخصومات (ريال)', 'Deductions (SAR)')}</Label>
+                <Input type="number" min="0" step="0.01" value={form.deductionsAmount} onChange={event => setForm({ ...form, deductionsAmount: event.target.value })} />
+              </div>
+
+              <div className="space-y-2 sm:col-span-2">
+                <Label>{t('ملاحظات الخصومات (اختياري)', 'Deduction notes (optional)')}</Label>
+                <Textarea
+                  rows={2}
+                  value={form.deductionsNotes}
+                  onChange={event => setForm({ ...form, deductionsNotes: event.target.value })}
+                  placeholder={t('مثال: سلفة أو عهدة غير مسددة', 'Example: outstanding advance or custody')}
+                />
+              </div>
             </div>
-            <button className="text-button" onClick={resetForm}><Plus size={15} /> {t('تسوية جديدة', 'New settlement')}</button>
-          </div>
 
-          <div className="form-grid">
-            <label className="full">
-              <span>{t('الموظف', 'Employee')}</span>
-              <select value={form.employeeId} onChange={event => { const employee = employees.find((item: Row) => item.id === event.target.value); if (employee) chooseEmployee(employee); }}>
-                <option value="">{t('اختر موظفاً', 'Select an employee')}</option>
-                {employees.map((employee: Row) => (
-                  <option key={employee.id} value={employee.id}>{employee.nameAr || employee.nameEn}{employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>{t('تاريخ المباشرة', 'Hire date')}</span>
-              <input value={form.hireDate} readOnly className="eosb-readonly" />
-            </label>
-            <label>
-              <span>{t('آخر يوم عمل', 'Last working day')}</span>
-              <input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} />
-            </label>
-            <label>
-              <span>{t('سبب انتهاء العلاقة', 'Exit reason')}</span>
-              <select value={form.exitReason} onChange={event => setForm({ ...form, exitReason: event.target.value })}>
-                {EXIT_REASONS.map(reason => <option key={reason.value} value={reason.value}>{lang === 'ar' ? reason.ar : reason.en}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>{t('الراتب الشهري الأخير (ريال)', 'Last monthly wage (SAR)')}</span>
-              <input type="number" min="0" step="0.01" value={form.lastMonthlyWage} onChange={event => setForm({ ...form, lastMonthlyWage: event.target.value })} />
-            </label>
-            <label>
-              <span>{t('أيام راتب غير مدفوعة', 'Unpaid salary days')}</span>
-              <input type="number" min="0" step="0.01" value={form.unpaidSalaryDays} onChange={event => setForm({ ...form, unpaidSalaryDays: event.target.value })} />
-            </label>
-            <label>
-              <span>{t('أيام إجازة غير مستخدمة', 'Unused leave days')}</span>
-              <input type="number" min="0" step="0.01" value={form.unusedLeaveDays} onChange={event => setForm({ ...form, unusedLeaveDays: event.target.value })} />
-            </label>
-            <label>
-              <span>{t('مبلغ الخصومات (ريال)', 'Deductions (SAR)')}</span>
-              <input type="number" min="0" step="0.01" value={form.deductionsAmount} onChange={event => setForm({ ...form, deductionsAmount: event.target.value })} />
-            </label>
-            <label className="full">
-              <span>{t('ملاحظات الخصومات (اختياري)', 'Deduction notes (optional)')}</span>
-              <textarea rows={2} value={form.deductionsNotes} onChange={event => setForm({ ...form, deductionsNotes: event.target.value })} placeholder={t('مثال: سلفة أو عهدة غير مسددة', 'Example: outstanding advance or custody')} />
-            </label>
-          </div>
-          <div className="eosb-hint-box">
-            <Receipt size={16} />
-            <span>{legalHint(form.exitReason, t)}</span>
-          </div>
-          {previewError && <div className="notice danger">{previewError}</div>}
-          <div className="eosb-form-actions">
-            <button className="button primary" onClick={saveDraft} disabled={busy || !form.employeeId}>
-              {busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} {t('حفظ كمسودة', 'Save draft')}
-            </button>
-            <small>{t('يمكن اعتماد التسوية بعد الحفظ، ثم تسجيل الدفع.', 'After saving, approve the settlement and then record payment.')}</small>
-          </div>
-        </section>
+            <div className="flex gap-2 rounded-lg border border-border bg-muted/40 px-3 py-3 text-xs leading-5 text-muted-foreground">
+              <Receipt className="mt-0.5 size-4 shrink-0" />
+              <span>{legalHint(form.exitReason, t)}</span>
+            </div>
+
+            {previewError && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
+                {previewError}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" onClick={saveDraft} disabled={busy || !form.employeeId}>
+                {busy ? <LoaderCircle className="animate-spin" /> : <Save />}
+                {t('حفظ كمسودة', 'Save draft')}
+              </Button>
+              <small className="text-xs text-muted-foreground">{t('يمكن اعتماد التسوية بعد الحفظ، ثم تسجيل الدفع.', 'After saving, approve the settlement and then record payment.')}</small>
+            </div>
+          </CardContent>
+        </Card>
 
         <CalculationCard preview={preview} t={t} money={money} lang={lang} />
       </div>
 
-      <section className="eosb-card eosb-list">
-        <div className="eosb-card-head">
-          <div>
-            <h3>{t('التسويات المحفوظة', 'Saved settlements')}</h3>
-            <p>{t('اعتمد التسوية ثم سجّل الدفع، وحمّل المخالصة الرسمية.', 'Approve a settlement, record payment, and download the official clearance.')}</p>
+      <Card className="mt-4">
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>{t('التسويات المحفوظة', 'Saved settlements')}</CardTitle>
+              <CardDescription>{t('اعتمد التسوية ثم سجّل الدفع، وحمّل المخالصة الرسمية.', 'Approve a settlement, record payment, and download the official clearance.')}</CardDescription>
+            </div>
+            <Select value={statusFilter || 'all'} onValueChange={(value) => setStatusFilter(value === 'all' ? '' : value)}>
+              <SelectTrigger size="sm" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('كل الحالات', 'All statuses')}</SelectItem>
+                <SelectItem value="draft">{t('مسودة', 'Draft')}</SelectItem>
+                <SelectItem value="approved">{t('معتمد', 'Approved')}</SelectItem>
+                <SelectItem value="paid">{t('مدفوع', 'Paid')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <select className="eosb-filter" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-            <option value="">{t('كل الحالات', 'All statuses')}</option>
-            <option value="draft">{t('مسودة', 'Draft')}</option>
-            <option value="approved">{t('معتمد', 'Approved')}</option>
-            <option value="paid">{t('مدفوع', 'Paid')}</option>
-          </select>
-        </div>
-        {listLoading ? (
-          <div className="eosb-empty"><LoaderCircle size={22} className="spin" /> {t('جارٍ التحميل…', 'Loading…')}</div>
-        ) : records.length === 0 ? (
-          <div className="eosb-empty">
-            <span className="eosb-summary-icon"><Users size={24} /></span>
-            <h3>{t('لا توجد تسويات بعد', 'No settlements yet')}</h3>
-            <p>{t('أنشئ تسوية جديدة من النموذج أعلاه.', 'Create a new settlement from the form above.')}</p>
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('الموظف', 'Employee')}</th>
-                  <th>{t('آخر يوم عمل', 'Last working day')}</th>
-                  <th>{t('سبب الانتهاء', 'Exit reason')}</th>
-                  <th>{t('مدة الخدمة', 'Service')}</th>
-                  <th>{t('إجمالي التسوية', 'Gross')}</th>
-                  <th>{t('صافي المستحق', 'Net payout')}</th>
-                  <th>{t('آخر موعد للسداد', 'Deadline')}</th>
-                  <th>{t('الحالة', 'Status')}</th>
-                  <th>{t('إجراءات', 'Actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((record: Row) => (
-                  <tr key={record.id}>
-                    <td><strong>{lang === 'ar' ? record.employeeNameAr : (record.employeeNameEn || record.employeeNameAr)}</strong><small>{record.employeeIqamaNumber}</small></td>
-                    <td>{fmtDate(record.lastWorkingDay)}</td>
-                    <td>{lang === 'ar' ? record.exitReasonAr : record.exitReasonEn}</td>
-                    <td>{t(`${record.tenureYears}س ${record.tenureMonths}ش ${record.tenureDays}ي`, `${record.tenureYears}y ${record.tenureMonths}m ${record.tenureDays}d`)}</td>
-                    <td>{money(record.totalGrossSettlement)}</td>
-                    <td><strong>{money(record.finalNetPayout)}</strong></td>
-                    <td>{fmtDate(record.payoutDeadlineDate)}</td>
-                    <td><span className={`badge status-${record.status}`}>{statusLabel(record.status, t)}</span></td>
-                    <td>
-                      <div className="eosb-actions">
-                        {record.status === 'draft' && (
-                          <button className="button small secondary" onClick={() => changeStatus(record, 'approved')} disabled={busy}>
-                            <CheckCircle2 size={14} /> {t('اعتماد', 'Approve')}
-                          </button>
-                        )}
-                        {record.status === 'approved' && (
-                          <button className="button small primary" onClick={() => changeStatus(record, 'paid')} disabled={busy}>
-                            <CheckCircle2 size={14} /> {t('تسجيل الدفع', 'Mark paid')}
-                          </button>
-                        )}
-                        <a className="button small secondary" href={`/api/eosb/${record.id}/export/docx`} title={t('تحميل Word', 'Download Word')}><FileText size={14} /> DOCX</a>
-                        <a className="button small secondary" href={`/api/eosb/${record.id}/export/pdf`} title={t('تحميل PDF', 'Download PDF')}><Download size={14} /> PDF</a>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
+        </CardHeader>
+        <CardContent>
+          {listLoading ? (
+            <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
+              <LoaderCircle className="animate-spin" /> {t('جارٍ التحميل…', 'Loading…')}
+            </div>
+          ) : records.length === 0 ? (
+            <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+                <Users className="size-5" />
+              </span>
+              <div>
+                <p className="font-medium">{t('لا توجد تسويات بعد', 'No settlements yet')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('أنشئ تسوية جديدة من النموذج أعلاه.', 'Create a new settlement from the form above.')}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('الموظف', 'Employee')}</TableHead>
+                    <TableHead>{t('آخر يوم عمل', 'Last working day')}</TableHead>
+                    <TableHead>{t('سبب الانتهاء', 'Exit reason')}</TableHead>
+                    <TableHead>{t('مدة الخدمة', 'Service')}</TableHead>
+                    <TableHead>{t('إجمالي التسوية', 'Gross')}</TableHead>
+                    <TableHead>{t('صافي المستحق', 'Net payout')}</TableHead>
+                    <TableHead>{t('آخر موعد للسداد', 'Deadline')}</TableHead>
+                    <TableHead>{t('الحالة', 'Status')}</TableHead>
+                    <TableHead>{t('إجراءات', 'Actions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((record: Row) => (
+                    <TableRow key={record.id}>
+                      <TableCell>
+                        <strong className="block text-sm">{lang === 'ar' ? record.employeeNameAr : (record.employeeNameEn || record.employeeNameAr)}</strong>
+                        <small className="text-xs text-muted-foreground" dir="ltr">{record.employeeIqamaNumber}</small>
+                      </TableCell>
+                      <TableCell>{fmtDate(record.lastWorkingDay)}</TableCell>
+                      <TableCell>{lang === 'ar' ? record.exitReasonAr : record.exitReasonEn}</TableCell>
+                      <TableCell>{t(`${record.tenureYears}س ${record.tenureMonths}ش ${record.tenureDays}ي`, `${record.tenureYears}y ${record.tenureMonths}m ${record.tenureDays}d`)}</TableCell>
+                      <TableCell className="tabular-nums">{money(record.totalGrossSettlement)}</TableCell>
+                      <TableCell className="font-medium tabular-nums">{money(record.finalNetPayout)}</TableCell>
+                      <TableCell>{fmtDate(record.payoutDeadlineDate)}</TableCell>
+                      <TableCell>
+                        <Badge variant={statusVariant(record.status)}>{statusLabel(record.status, t)}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {record.status === 'draft' && (
+                            <Button type="button" size="sm" variant="outline" onClick={() => changeStatus(record, 'approved')} disabled={busy}>
+                              <CheckCircle2 /> {t('اعتماد', 'Approve')}
+                            </Button>
+                          )}
+                          {record.status === 'approved' && (
+                            <Button type="button" size="sm" onClick={() => changeStatus(record, 'paid')} disabled={busy}>
+                              <CheckCircle2 /> {t('تسجيل الدفع', 'Mark paid')}
+                            </Button>
+                          )}
+                          <Button asChild size="sm" variant="outline">
+                            <a href={`/api/eosb/${record.id}/export/docx`} title={t('تحميل Word', 'Download Word')}>
+                              <FileText /> DOCX
+                            </a>
+                          </Button>
+                          <Button asChild size="sm" variant="outline">
+                            <a href={`/api/eosb/${record.id}/export/pdf`} title={t('تحميل PDF', 'Download PDF')}>
+                              <Download /> PDF
+                            </a>
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }
-
