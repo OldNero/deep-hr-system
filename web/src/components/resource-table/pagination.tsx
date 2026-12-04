@@ -1,0 +1,50 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+type ResourcePaginationProps = {
+  rowsCount: number;
+  tablePage: number;
+  setTablePage: (page: number) => void;
+  countText: (value: number) => string;
+  t: (ar: string, en: string) => string;
+};
+
+export function ResourcePagination({
+  rowsCount,
+  tablePage,
+  setTablePage,
+  countText,
+  t,
+}: ResourcePaginationProps) {
+  return (
+    <div className="table-footer">
+      <span>
+        {t(
+          `عرض ${countText((tablePage - 1) * 10 + 1)}–${countText(
+            Math.min(tablePage * 10, rowsCount)
+          )} من ${countText(rowsCount)} سجل`,
+          `Showing ${(tablePage - 1) * 10 + 1}–${Math.min(
+            tablePage * 10,
+            rowsCount
+          )} of ${rowsCount} records`
+        )}
+      </span>
+      <div className="pagination">
+        <button
+          aria-label={t("الصفحة السابقة", "Previous page")}
+          disabled={tablePage === 1}
+          onClick={() => setTablePage(tablePage - 1)}
+        >
+          <ChevronRight size={16} />
+        </button>
+        <span>{countText(tablePage)}</span>
+        <button
+          aria-label={t("الصفحة التالية", "Next page")}
+          disabled={tablePage * 10 >= rowsCount}
+          onClick={() => setTablePage(tablePage + 1)}
+        >
+          <ChevronLeft size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
