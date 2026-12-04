@@ -26,6 +26,42 @@ CREATE UNIQUE INDEX IF NOT EXISTS deduction_source ON deductions(json_extract(da
 CREATE TABLE IF NOT EXISTS shortages(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS payroll(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS payroll_period ON payroll(json_extract(data,'$.period'),COALESCE(json_extract(data,'$.branchId'),''));
+CREATE TABLE IF NOT EXISTS end_of_service_settlements(
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL REFERENCES employees(id),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','paid')),
+  hire_date TEXT NOT NULL,
+  last_working_day TEXT NOT NULL,
+  exit_reason TEXT NOT NULL,
+  last_monthly_wage INTEGER NOT NULL CHECK(last_monthly_wage > 0),
+  unpaid_salary_days REAL NOT NULL DEFAULT 0 CHECK(unpaid_salary_days >= 0),
+  unused_leave_days REAL NOT NULL DEFAULT 0 CHECK(unused_leave_days >= 0),
+  deductions_amount INTEGER NOT NULL DEFAULT 0 CHECK(deductions_amount >= 0),
+  deductions_notes TEXT NOT NULL DEFAULT '',
+  tenure_years INTEGER NOT NULL DEFAULT 0,
+  tenure_months INTEGER NOT NULL DEFAULT 0,
+  tenure_days INTEGER NOT NULL DEFAULT 0,
+  total_tenure_decimal REAL NOT NULL DEFAULT 0,
+  first_5_years_eosb INTEGER NOT NULL DEFAULT 0,
+  beyond_5_years_eosb INTEGER NOT NULL DEFAULT 0,
+  gross_eosb INTEGER NOT NULL DEFAULT 0,
+  eosb_multiplier REAL NOT NULL DEFAULT 0,
+  net_eosb INTEGER NOT NULL DEFAULT 0,
+  unpaid_salary_amount INTEGER NOT NULL DEFAULT 0,
+  unused_leave_amount INTEGER NOT NULL DEFAULT 0,
+  total_gross_settlement INTEGER NOT NULL DEFAULT 0,
+  final_net_payout INTEGER NOT NULL DEFAULT 0,
+  payout_deadline_date TEXT NOT NULL,
+  created_by TEXT,
+  approved_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  paid_at TEXT,
+  version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS eosb_employee ON end_of_service_settlements(employee_id);
+CREATE INDEX IF NOT EXISTS eosb_status ON end_of_service_settlements(status);
+CREATE INDEX IF NOT EXISTS eosb_last_day ON end_of_service_settlements(last_working_day);
 CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS issued_documents(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS issued_reference ON issued_documents(json_extract(data,'$.reference'));

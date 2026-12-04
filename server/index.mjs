@@ -357,7 +357,7 @@ export function createApplication(options={}){
       }
       const privacyResult=handlePrivacy({db,user,method,path:pathname,body,audit});if(privacyResult)return respond(privacyResult.data,privacyResult.status||200);
       const parts=pathname.split('/'),collection=parts[2];
-      if(!['bootstrap','jobs','demo','calendar'].includes(collection)){
+      if(!['bootstrap','jobs','demo','calendar','eosb'].includes(collection)){
         if(!canModule(user,collection))fail('Module access denied',403);
         if(['advances','deductions','payroll'].includes(collection)&&!user.permissions.salary)fail('Salary access denied',403);
         if(parts[3]){const record=listRecords(db,collection).find(r=>r.id===parts[3]);if(record){checkRecordScope(db,user,collection,record);if(collection==='customFields'&&user.role!=='administrator'){const classification=record.classification==='health'?'medical':record.classification||'general';if(classification!=='general'&&!user.permissions[classification])fail('Field access denied',403);}if(collection==='issued'&&!documentAllowed(db,user,record))fail('Document includes restricted fields',403);if(!medicalRecordAllowed(db,user,collection,record))fail('Document information is restricted / معلومات المستند مقيدة',403);}}
