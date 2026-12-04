@@ -1,4 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { Bell, CalendarClock, Plus, Save, ShieldCheck, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { DEFAULT_NOTIFICATION_ORDER, NOTIFICATION_ORDER_OPTIONS } from './notification-order';
 
 type Row = Record<string, any>;
@@ -45,27 +55,47 @@ export function ReminderSettings({ data, users, api, t, lang, refresh, run }: Pr
     }, t('تم تحديث ترتيب التنبيهات','Notification order updated'));
     if (!saved) setOrder(previous);
   };
-  return <section className="card settings-card reminder-settings">
-    <div className="card-head"><div><h2>{t('التنبيهات والمواعيد','Notifications and deadlines')}</h2><p>{t('حدد من يبدأ تنبيهه، ومتى يبدأ، وما أنواع المستندات التي تُراقب. لكل قاعدة تنبيه مستقلة.','Choose when a reminder starts, which document types it tracks, and who receives it. Each reminder rule is independent.')}</p></div></div>
-    <div className="reminder-order">
-      <label><span>{t('ترتيب التنبيهات','Notification order')}</span><select value={order} onChange={event => changeOrder(event.target.value)}>{NOTIFICATION_ORDER_OPTIONS.map(item => <option key={item.value} value={item.value}>{lang === 'ar' ? item.ar : item.en}</option>)}</select></label>
-      <small>{t('يُطبّق هذا الترتيب على قائمة التنبيهات لدى جميع المستخدمين.','This order applies to the notifications list for everyone.')}</small>
-    </div>
-    <div className="reminder-settings-grid">
-      <aside className="reminder-rule-list">
-        <div className="reminder-rule-list-head"><strong>{t('قواعد التنبيه','Reminder rules')}</strong><span>{rules.length}</span></div>
-        {rules.map(item => <button key={item.id} type="button" className={'reminder-rule' + (!creating && rule?.id === item.id ? ' active' : '')} onClick={() => choose(item)}>
-          <strong>{lang === 'ar' ? item.nameAr || item.nameEn : item.nameEn || item.nameAr}</strong>
-          <small>{Array.isArray(item.thresholds) && item.thresholds.length ? item.thresholds.slice(0, 4).join(' · ') : t('بدون أيام','No days')}{item.status === 'archived' ? ' · ' + t('متوقفة','Paused') : ''}</small>
-        </button>)}
-        <button type="button" className="button secondary small reminder-add-rule" onClick={() => setCreating(true)}>+ {t('قاعدة جديدة','New rule')}</button>
-        <p className="reminder-rule-note">{t('تُنشئ القاعدة الواحدة تنبيهات للأنواع المختارة. استخدم قواعد منفصلة إذا أردت أياماً مختلفة لكل نوع.','One rule covers its selected types. Use separate rules when different types need different lead times.')}</p>
-      </aside>
-      <div className="reminder-rule-editor">
-        <ReminderRuleForm key={creating ? 'new' : String(rule?.id || 'empty')} rule={rule} admins={admins} customFields={customFields} api={api} t={t} lang={lang} refresh={refresh} run={run} onSaved={(id?: string) => { setCreating(false); if (id) setSelected(id); }} />
+  return <Card className="w-full">
+    <CardHeader>
+      <CardTitle className="flex items-center gap-2"><Bell className="size-4" />{t('التنبيهات والمواعيد','Notifications and deadlines')}</CardTitle>
+      <CardDescription>{t('حدد من يبدأ تنبيهه، ومتى يبدأ، وما أنواع المستندات التي تُراقب. لكل قاعدة تنبيه مستقلة.','Choose when a reminder starts, which document types it tracks, and who receives it. Each reminder rule is independent.')}</CardDescription>
+    </CardHeader>
+    <CardContent className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <CalendarClock className="size-4 text-muted-foreground" />
+          <div>
+            <FieldLabel htmlFor="notification-order">{t('ترتيب التنبيهات','Notification order')}</FieldLabel>
+            <FieldDescription>{t('يُطبّق هذا الترتيب على قائمة التنبيهات لدى جميع المستخدمين.','This order applies to the notifications list for everyone.')}</FieldDescription>
+          </div>
+        </div>
+        <Select value={order} onValueChange={value => void changeOrder(value)}>
+          <SelectTrigger id="notification-order" className="w-full sm:w-56"><SelectValue /></SelectTrigger>
+          <SelectContent>{NOTIFICATION_ORDER_OPTIONS.map(item => <SelectItem key={item.value} value={item.value}>{lang === 'ar' ? item.ar : item.en}</SelectItem>)}</SelectContent>
+        </Select>
       </div>
-    </div>
-  </section>;
+      <Separator />
+      <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <aside className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium">{t('قواعد التنبيه','Reminder rules')}</h3>
+            <Badge variant="secondary">{rules.length}</Badge>
+          </div>
+          <div className="flex flex-col gap-2">
+            {rules.map(item => <Button key={item.id} type="button" variant={!creating && rule?.id === item.id ? 'secondary' : 'ghost'} className="h-auto w-full flex-col items-stretch gap-1 px-3 py-2 text-start" onClick={() => choose(item)}>
+              <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{lang === 'ar' ? item.nameAr || item.nameEn : item.nameEn || item.nameAr}</span>{item.status === 'archived' && <Badge variant="outline">{t('متوقفة','Paused')}</Badge>}</span>
+              <span className="text-xs font-normal text-muted-foreground" dir="ltr">{Array.isArray(item.thresholds) && item.thresholds.length ? item.thresholds.slice(0, 4).join(' · ') : t('بدون أيام','No days')}</span>
+            </Button>)}
+          </div>
+          <Button type="button" variant="outline" className="justify-start" onClick={() => setCreating(true)}><Plus className="size-4" />{t('قاعدة جديدة','New rule')}</Button>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('تُنشئ القاعدة الواحدة تنبيهات للأنواع المختارة. استخدم قواعد منفصلة إذا أردت أياماً مختلفة لكل نوع.','One rule covers its selected types. Use separate rules when different types need different lead times.')}</p>
+        </aside>
+        <div className="min-w-0">
+          <ReminderRuleForm key={creating ? 'new' : String(rule?.id || 'empty')} rule={rule} admins={admins} customFields={customFields} api={api} t={t} lang={lang} refresh={refresh} run={run} onSaved={(id?: string) => { setCreating(false); if (id) setSelected(id); }} />
+        </div>
+      </div>
+    </CardContent>
+  </Card>;
 }
 
 function ReminderRuleForm({ rule, admins, customFields, api, t, lang, refresh, run, onSaved }: {
@@ -111,20 +141,65 @@ function ReminderRuleForm({ rule, admins, customFields, api, t, lang, refresh, r
     }, t('تم حفظ قاعدة التنبيه','Reminder rule saved'));
     if (saved) onSaved(saved.id || saved.data?.id || rule?.id);
   };
-  return <form className="reminder-form" onSubmit={save}>
-    <div className="reminder-form-head"><div><h3>{rule ? t('تعديل قاعدة التنبيه','Edit reminder rule') : t('قاعدة تنبيه جديدة','New reminder rule')}</h3><p>{t('التنبيه الأول يبدأ عند عدد الأيام المحدد، ثم تتكرر التنبيهات عند الأيام الإضافية.','The first reminder starts at the chosen number of days; extra reminder days repeat it.')}</p></div><label className="settings-toggle reminder-active"><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} />{t('القاعدة مفعّلة','Rule active')}</label></div>
-    <div className="form-grid reminder-name-grid">
-      <label>{t('الاسم بالعربية','Arabic name')}<input value={nameAr} onChange={event => setNameAr(event.target.value)} placeholder={t('مثال: تنبيهات الإقامة والعقود','Example: Iqama and contract reminders')} /></label>
-      <label>{t('الاسم بالإنجليزية','English name')}<input value={nameEn} onChange={event => setNameEn(event.target.value)} placeholder="Iqama and contract reminders" /></label>
+  return <form className="flex flex-col gap-6" onSubmit={save}>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div>
+        <h3 className="font-heading text-base font-medium">{rule ? t('تعديل قاعدة التنبيه','Edit reminder rule') : t('قاعدة تنبيه جديدة','New reminder rule')}</h3>
+        <p className="text-sm text-muted-foreground">{t('التنبيه الأول يبدأ عند عدد الأيام المحدد، ثم تتكرر التنبيهات عند الأيام الإضافية.','The first reminder starts at the chosen number of days; extra reminder days repeat it.')}</p>
+      </div>
+      <Field orientation="horizontal" className="w-auto items-center gap-2">
+        <Switch id="rule-active" checked={active} onCheckedChange={setActive} />
+        <FieldLabel htmlFor="rule-active">{t('القاعدة مفعّلة','Rule active')}</FieldLabel>
+      </Field>
     </div>
-    <div className="reminder-days-grid">
-      <label><span>{t('يبدأ التنبيه قبل','Notify from')}</span><div className="reminder-days-input"><input type="number" min="0" max="730" step="1" value={firstDays} onChange={event => setFirstDays(event.target.value)} /><em>{t('يوم من الموعد','days before')}</em></div><small>{t('0 يعني يوم الموعد نفسه. مثال: 20 يعني أن أول تنبيه يظهر عندما يتبقى 20 يوماً.','0 means the due date itself. Example: 20 means the first alert appears when 20 days remain.')}</small></label>
-      <label><span>{t('تنبيهات إضافية (اختياري)','Additional reminders (optional)')}</span><input value={repeatDays} onChange={event => setRepeatDays(event.target.value)} placeholder={t('مثال: 7, 1, 0','Example: 7, 1, 0')} /><small>{t('أرقام مفصولة بفاصلة، مثل 7,1,0. أضف 0 للتنبيه يوم الاستحقاق.','Comma-separated days such as 7,1,0. Add 0 to alert on the due date.')}</small></label>
+    <FieldGroup className="gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field><FieldLabel htmlFor="rule-name-ar">{t('الاسم بالعربية','Arabic name')}</FieldLabel><Input id="rule-name-ar" value={nameAr} onChange={event => setNameAr(event.target.value)} placeholder={t('مثال: تنبيهات الإقامة والعقود','Example: Iqama and contract reminders')} /></Field>
+        <Field><FieldLabel htmlFor="rule-name-en">{t('الاسم بالإنجليزية','English name')}</FieldLabel><Input id="rule-name-en" dir="ltr" value={nameEn} onChange={event => setNameEn(event.target.value)} placeholder="Iqama and contract reminders" /></Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="rule-first-days">{t('يبدأ التنبيه قبل','Notify from')}</FieldLabel>
+          <div className="flex items-center gap-2"><Input id="rule-first-days" type="number" min="0" max="730" step="1" value={firstDays} onChange={event => setFirstDays(event.target.value)} /><span className="shrink-0 text-sm text-muted-foreground">{t('يوم من الموعد','days before')}</span></div>
+          <FieldDescription>{t('0 يعني يوم الموعد نفسه. مثال: 20 يعني أن أول تنبيه يظهر عندما يتبقى 20 يوماً.','0 means the due date itself. Example: 20 means the first alert appears when 20 days remain.')}</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="rule-repeat-days">{t('تنبيهات إضافية (اختياري)','Additional reminders (optional)')}</FieldLabel>
+          <Input id="rule-repeat-days" dir="ltr" value={repeatDays} onChange={event => setRepeatDays(event.target.value)} placeholder="7, 1, 0" />
+          <FieldDescription>{t('أرقام مفصولة بفاصلة، مثل 7,1,0. أضف 0 للتنبيه يوم الاستحقاق.','Comma-separated days such as 7,1,0. Add 0 to alert on the due date.')}</FieldDescription>
+        </Field>
+      </div>
+      <FieldSet>
+        <FieldLegend>{t('أنواع المستندات','Document types')}</FieldLegend>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {DOCUMENT_TYPES.map(item => <FieldLabel key={item.value} htmlFor={'type-' + item.value} className="w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 font-normal hover:bg-muted/50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5">
+            <Checkbox id={'type-' + item.value} checked={types.includes(item.value)} onCheckedChange={() => setTypes(previous => toggle(previous, item.value))} />
+            <span>{lang === 'ar' ? item.ar : item.en}</span>
+          </FieldLabel>)}
+        </div>
+      </FieldSet>
+      {types.includes('custom') && <FieldSet>
+        <FieldLegend>{t('التواريخ المخصصة','Custom dates')}</FieldLegend>
+        {customFields.length ? <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{customFields.map(field => <FieldLabel key={field.key} htmlFor={'custom-' + field.key} className="w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 font-normal hover:bg-muted/50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5">
+          <Checkbox id={'custom-' + field.key} checked={customKeys.includes(field.key)} onCheckedChange={() => setCustomKeys(previous => toggle(previous, String(field.key)))} />
+          <span>{lang === 'ar' ? field.labelAr || field.labelEn || field.key : field.labelEn || field.labelAr || field.key}</span>
+        </FieldLabel>)}</div> : <p className="text-sm text-muted-foreground">{t('لا توجد حقول تواريخ مخصصة تشغيلية بعد.','No operational custom date fields yet.')}</p>}
+        <FieldDescription>{t('اتركها فارغة لتشمل كل حقول التواريخ التشغيلية.','Leave empty to include every operational date field.')}</FieldDescription>
+      </FieldSet>}
+      <FieldSet>
+        <FieldLegend className="flex items-center gap-2"><Users className="size-4" />{t('المستلمون','Recipients')}</FieldLegend>
+        {admins.length ? <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{admins.map(admin => <FieldLabel key={admin.id} htmlFor={'recipient-' + admin.id} className="w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 font-normal hover:bg-muted/50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5">
+          <Checkbox id={'recipient-' + admin.id} checked={recipients.includes(admin.id)} onCheckedChange={() => setRecipients(previous => toggle(previous, admin.id))} />
+          <span>{admin.name || admin.email || admin.id}</span>
+        </FieldLabel>)}</div> : <p className="text-sm text-muted-foreground">{t('سيُرسل التنبيه إلى كل مديري النظام النشطين.','Alerts go to every active administrator.')}</p>}
+        <FieldDescription>{t('اتركها فارغة لإرسال التنبيه إلى كل مديري النظام النشطين.','Leave empty to send alerts to every active administrator.')}</FieldDescription>
+      </FieldSet>
+    </FieldGroup>
+    {error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
+    <Separator />
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <span className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4" />{rule ? t('سيُحدّث هذا القاعدة فوراً.','This rule will update immediately.') : t('ستبدأ القاعدة بالعمل في الفحص القادم.','The rule will apply on the next deadline check.')}</span>
+      <Button type="submit"><Save className="size-4" />{t('حفظ القاعدة','Save rule')}</Button>
     </div>
-    <fieldset className="reminder-fieldset"><legend>{t('أنواع المستندات','Document types')}</legend><div className="reminder-type-grid">{DOCUMENT_TYPES.map(item => <label key={item.value} className={'reminder-type' + (types.includes(item.value) ? ' checked' : '')}><input type="checkbox" checked={types.includes(item.value)} onChange={() => setTypes(previous => toggle(previous, item.value))} /><span>{lang === 'ar' ? item.ar : item.en}</span></label>)}</div></fieldset>
-    {types.includes('custom') && <fieldset className="reminder-fieldset"><legend>{t('التواريخ المخصصة','Custom dates')}</legend>{customFields.length ? <div className="reminder-type-grid">{customFields.map(field => <label key={field.key} className={'reminder-type' + (customKeys.includes(field.key) ? ' checked' : '')}><input type="checkbox" checked={customKeys.includes(field.key)} onChange={() => setCustomKeys(previous => toggle(previous, String(field.key)))} /><span>{lang === 'ar' ? field.labelAr || field.labelEn || field.key : field.labelEn || field.labelAr || field.key}</span></label>)}</div> : <p className="reminder-empty">{t('لا توجد حقول تواريخ مخصصة تشغيلية بعد.','No operational custom date fields yet.')}</p>}<small>{t('اتركها فارغة لتشمل كل حقول التواريخ التشغيلية.','Leave empty to include every operational date field.')}</small></fieldset>}
-    <fieldset className="reminder-fieldset"><legend>{t('المستلمون','Recipients')}</legend>{admins.length ? <div className="reminder-type-grid">{admins.map(admin => <label key={admin.id} className={'reminder-type' + (recipients.includes(admin.id) ? ' checked' : '')}><input type="checkbox" checked={recipients.includes(admin.id)} onChange={() => setRecipients(previous => toggle(previous, admin.id))} /><span>{admin.name || admin.email || admin.id}</span></label>)}</div> : <p className="reminder-empty">{t('سيُرسل التنبيه إلى كل مديري النظام النشطين.','Alerts go to every active administrator.')}</p>}<small>{t('اتركها فارغة لإرسال التنبيه إلى كل مديري النظام النشطين.','Leave empty to send alerts to every active administrator.')}</small></fieldset>
-    {error && <div className="notice red">{error}</div>}
-    <div className="reminder-form-actions"><button type="submit" className="button primary">{t('حفظ القاعدة','Save rule')}</button><span className="muted">{rule ? t('سيُحدّث هذا القاعدة فوراً.','This rule will update immediately.') : t('ستبدأ القاعدة بالعمل في الفحص القادم.','The rule will apply on the next deadline check.')}</span></div>
   </form>;
 }
