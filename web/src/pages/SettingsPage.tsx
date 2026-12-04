@@ -1,12 +1,12 @@
 import React from 'react';
-import { KeyRound, Pencil, Plus, Save } from 'lucide-react';
+import { KeyRound, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CompanyProfile } from '@/components/company-profile';
 
 type Row = Record<string, any>;
 
@@ -39,7 +39,7 @@ type Props = {
 };
 
 const TABS: [string, string, string][] = [
-  ['company', 'الشركة', 'Company'],
+  ['company', 'ملف الشركة', 'Company profile'],
   ['payroll', 'مسير الرواتب', 'Payroll'],
   ['branches', 'الفروع', 'Branches'],
   ['departments', 'الأقسام', 'Departments'],
@@ -101,62 +101,7 @@ export function SettingsPage(props: Props) {
         </TabsContent>
 
         <TabsContent value="company">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">{t('معلومات الشركة', 'Company details')}</CardTitle>
-              <p className="text-sm text-muted-foreground">{t('تظهر هذه البيانات في النماذج والتقارير.', 'These details appear on your forms and reports.')}</p>
-            </CardHeader>
-            <CardContent>
-              <form
-                className="space-y-5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  run(async () => {
-                    await api('/api/settings', {
-                      method: 'PUT',
-                      body: JSON.stringify({ company: { ...data.company, ...Object.fromEntries(form.entries()) } }),
-                    });
-                    await refresh();
-                  }, t('تم حفظ معلومات الشركة', 'Company details saved'));
-                }}
-              >
-                <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
-                  <img src="/logo.png" alt="Deep HR" className="size-12 rounded-md bg-background object-contain p-1" />
-                  <div>
-                    <strong className="text-sm">{t('شركة تجريبية', 'Sample Company')}</strong>
-                    <p className="text-xs text-muted-foreground">{t('شعار الشركة الأصلي', 'Original company logo')}</p>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {[
-                    { key: 'nameAr', ar: 'اسم الشركة بالعربية', en: 'Arabic company name' },
-                    { key: 'nameEn', ar: 'اسم الشركة بالإنجليزية', en: 'English company name' },
-                    { key: 'commercialRegistration', ar: 'السجل التجاري', en: 'Commercial registration' },
-                    { key: 'email', ar: 'البريد الإلكتروني', en: 'Company email' },
-                    { key: 'phone', ar: 'رقم التواصل', en: 'Contact phone' },
-                    { key: 'signatory', ar: 'المفوض بالتوقيع', en: 'Authorized signatory' },
-                    { key: 'addressAr', ar: 'عنوان الشركة بالعربية', en: 'Arabic company address' },
-                  ].map((field) => (
-                    <label key={field.key} className="space-y-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">{t(field.ar, field.en)}</span>
-                      <Input name={field.key} defaultValue={data.company[field.key] || ''} />
-                    </label>
-                  ))}
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">{t('المنطقة الزمنية', 'Time zone')}</span>
-                    <Input value="Asia/Riyadh" disabled />
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <span className="text-xs text-muted-foreground">{t('المبالغ بالريال السعودي.', 'Amounts are in Saudi Riyal.')}</span>
-                  <Button disabled={busy}><Save /> {t('حفظ التغييرات', 'Save changes')}</Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+          <CompanyProfile company={data.company || {}} t={t} lang={lang} busy={busy} api={api} refresh={refresh} run={run} />
         </TabsContent>
 
         <TabsContent value="users">
