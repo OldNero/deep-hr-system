@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
-import { Search, X } from 'lucide-react';
+import { CornerDownLeft, Search, X } from 'lucide-react';
 import { nationalityLabel } from './nationalities';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Row = Record<string, any>;
 
@@ -45,12 +51,25 @@ function initials(value: string) {
     .join('');
 }
 
+const STATUS_TONES: Record<string, string> = {
+  active: 'bg-emerald-500',
+  approved: 'bg-emerald-500',
+  posted: 'bg-sky-500',
+  paid: 'bg-emerald-500',
+  pending: 'bg-amber-500',
+  review: 'bg-amber-500',
+  draft: 'bg-muted-foreground',
+  rejected: 'bg-destructive',
+  archived: 'bg-muted-foreground',
+  ended: 'bg-muted-foreground',
+};
+
 function Status({ value, label }: { value: string; label: string }) {
   return (
-    <span className={'badge status-' + value}>
-      <i />
+    <Badge variant="outline" className="gap-1.5 font-normal">
+      <span className={`size-1.5 rounded-full ${STATUS_TONES[value] || 'bg-muted-foreground'}`} />
       {label}
-    </span>
+    </Badge>
   );
 }
 
@@ -61,7 +80,6 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
   const [showAll, setShowAll] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
 
   const term = normalize(query);
   const tokens = term ? term.split(' ') : [];
@@ -106,9 +124,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (!field.current?.contains(event.target as Node) && !resultsRef.current?.parentElement?.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      if (!field.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -165,16 +181,17 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
   }
 
   return (
-    <div className="global-search" ref={field}>
-      <div className={'global-search-field' + (open && trimmed ? ' open' : '')}>
-        <Search size={16} />
-        <input
+    <div className="relative w-full" ref={field}>
+      <div className="relative">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
           ref={input}
           type="search"
           autoComplete="off"
           value={query}
           aria-label={t('البحث الشامل', 'Global search')}
           placeholder={t('ابحث عن موظف: اسم، رقم الهوية / الإقامة…', 'Search people: name, ID/Iqama number…')}
+          className="h-10 bg-card ps-9 pe-14 shadow-none"
           onChange={event => {
             setQuery(event.target.value);
             setOpen(true);
@@ -183,9 +200,11 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
           onKeyDown={onKeyDown}
         />
         {trimmed ? (
-          <button
+          <Button
             type="button"
-            className="global-search-clear"
+            variant="ghost"
+            size="icon"
+            className="absolute end-1 top-1/2 size-8 -translate-y-1/2 text-muted-foreground"
             aria-label={t('مسح البحث', 'Clear search')}
             onClick={() => {
               setQuery('');
@@ -193,128 +212,120 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
               input.current?.focus();
             }}
           >
-            <X size={14} />
-          </button>
+            <X className="size-4" />
+          </Button>
         ) : (
-          <kbd className="global-search-kbd">/</kbd>
+          <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+            /
+          </kbd>
         )}
       </div>
+
       {open && trimmed && (
-        <div className="global-search-panel">
-          <div className="global-search-head">
+        <Card className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-50 gap-0 overflow-hidden py-0 shadow-lg">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
             <span>
               {results.length
                 ? t(`${results.length} نتيجة`, `${results.length} ${results.length === 1 ? 'match' : 'matches'}`)
                 : t('لا توجد نتائج', 'No matches')}
             </span>
-            <span>{t('Enter للفتح · Esc للإغلاق', 'Enter to open · Esc to close')}</span>
+            <span className="hidden items-center gap-1 sm:flex">
+              <CornerDownLeft className="size-3" />
+              {t('Enter للفتح · Esc للإغلاق', 'Enter to open · Esc to close')}
+            </span>
           </div>
           {results.length ? (
             <>
-              <div className="global-search-list" role="listbox" aria-label={t('نتائج البحث', 'Search results')}>
+              <div className="max-h-[min(420px,60vh)] overflow-y-auto p-1" role="listbox" aria-label={t('نتائج البحث', 'Search results')}>
                 {preview.map((employee, index) => (
                   <button
                     type="button"
                     key={employee.id || index}
                     role="option"
                     aria-selected={index === active}
-                    className={'global-search-result' + (index === active ? ' active' : '')}
+                    className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition-colors ${index === active ? 'bg-muted' : 'hover:bg-muted/60'}`}
                     onMouseEnter={() => setActive(index)}
                     onClick={() => choose(employee)}
                   >
-                    <span className="global-search-avatar">{initials(displayName(employee))}</span>
-                    <span className="global-search-result-body">
-                      <strong>{displayName(employee) || '—'}</strong>
-                      <small>
+                    <Avatar className="size-9">
+                      <AvatarFallback className="text-xs">{initials(displayName(employee))}</AvatarFallback>
+                    </Avatar>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate text-sm font-medium">{displayName(employee) || '—'}</strong>
+                      <small className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span>{employee.jobTitle || t('بدون مسمى', 'No job title')}</span>
-                        <i />
+                        <i className="size-0.5 rounded-full bg-muted-foreground" />
                         <span>{branchName(employee.branchId)}</span>
-
                       </small>
                     </span>
                     <Status value={status(employee)} label={statusLabel(status(employee))} />
                   </button>
                 ))}
               </div>
-              <div className="global-search-foot">
-                <button type="button" className="button secondary small" onClick={() => setShowAll(true)}>
+              <div className="border-t border-border p-2">
+                <Button type="button" variant="ghost" size="sm" className="w-full justify-center" onClick={() => setShowAll(true)}>
                   {t(`عرض كل النتائج (${results.length})`, `View all ${results.length} matches`)}
-                </button>
+                </Button>
               </div>
             </>
           ) : (
-            <p className="global-search-empty">
+            <CardContent className="p-6 text-center text-sm text-muted-foreground">
               {t('جرّب الاسم أو آخر أربعة أرقام من رقم الهوية / الإقامة.', 'Try a name or the last four digits of an ID/Iqama number.')}
-            </p>
+            </CardContent>
           )}
-        </div>
+        </Card>
       )}
-      {showAll && createPortal(
-        (
-        <div className="search-overlay" onClick={() => setShowAll(false)}>
-          <section
-            className="search-results"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('نتائج البحث', 'Search results')}
-            onClick={event => event.stopPropagation()}
-          >
-            <header className="search-results-head">
-              <div>
-                <h2>{t('نتائج البحث', 'Search results')}</h2>
-                <p>
-                  {t(`«${trimmed}» · ${results.length} موظف`, `“${trimmed}” · ${results.length} ${results.length === 1 ? 'person' : 'people'}`)}
-                </p>
-              </div>
-              <button type="button" className="icon-button" aria-label={t('إغلاق', 'Close')} onClick={() => setShowAll(false)}>
-                <X size={20} />
-              </button>
-            </header>
-            <div className="search-results-body">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t('الموظف', 'Employee')}</th>
-                    <th>{t('المسمى الوظيفي', 'Job title')}</th>
-                    <th>{t('الفرع', 'Branch')}</th>
-                    <th>{t('الجنسية', 'Nationality')}</th>
-                    <th>{t('الجوال', 'Mobile')}</th>
-                    {can('identity') && <th>{t('رقم الهوية / الإقامة', 'ID / iqama')}</th>}
-                    <th>{t('الحالة', 'Status')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {results.map((employee, index) => (
-                    <tr key={employee.id || index} onClick={() => choose(employee)}>
-                      <td>
-                        <div className="employee-cell">
-                          <span className="avatar">{initials(displayName(employee))}</span>
-                          <span>
-                            <strong>{displayName(employee) || '—'}</strong>
-                          </span>
-                        </div>
-                      </td>
-                      <td>{employee.jobTitle || '—'}</td>
-                      <td>{branchName(employee.branchId)}</td>
-                      <td>{nationalityLabel(employee.nationality, lang) || '—'}</td>
-                      <td dir="ltr">{employee.phone || '—'}</td>
-                      {can('identity') && <td dir="ltr">{employee.iqamaNumber || '—'}</td>}
-                      <td>
-                        <Status value={status(employee)} label={statusLabel(status(employee))} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <footer className="search-results-foot">
-              {t('اختر صفاً لفتح ملف الموظف', 'Select a row to open the employee profile')}
-            </footer>
-          </section>
-        </div>
-        ),
-        document.body
-      )}
+
+      <Dialog open={showAll} onOpenChange={setShowAll}>
+        <DialogContent className="max-h-[85vh] gap-0 overflow-hidden p-0 sm:max-w-5xl">
+          <DialogHeader className="border-b border-border p-5 pe-12">
+            <DialogTitle>{t('نتائج البحث', 'Search results')}</DialogTitle>
+            <DialogDescription>
+              {t(`«${trimmed}» · ${results.length} موظف`, `“${trimmed}” · ${results.length} ${results.length === 1 ? 'person' : 'people'}`)}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[65vh] overflow-auto">
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  <TableHead>{t('الموظف', 'Employee')}</TableHead>
+                  <TableHead>{t('المسمى الوظيفي', 'Job title')}</TableHead>
+                  <TableHead>{t('الفرع', 'Branch')}</TableHead>
+                  <TableHead>{t('الجنسية', 'Nationality')}</TableHead>
+                  <TableHead>{t('الجوال', 'Mobile')}</TableHead>
+                  {can('identity') && <TableHead>{t('رقم الهوية / الإقامة', 'ID / iqama')}</TableHead>}
+                  <TableHead>{t('الحالة', 'Status')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {results.map((employee, index) => (
+                  <TableRow key={employee.id || index} className="cursor-pointer" onClick={() => choose(employee)}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="size-8">
+                          <AvatarFallback className="text-[11px]">{initials(displayName(employee))}</AvatarFallback>
+                        </Avatar>
+                        <strong className="truncate text-sm">{displayName(employee) || '—'}</strong>
+                      </div>
+                    </TableCell>
+                    <TableCell>{employee.jobTitle || '—'}</TableCell>
+                    <TableCell>{branchName(employee.branchId)}</TableCell>
+                    <TableCell>{nationalityLabel(employee.nationality, lang) || '—'}</TableCell>
+                    <TableCell dir="ltr">{employee.phone || '—'}</TableCell>
+                    {can('identity') && <TableCell dir="ltr">{employee.iqamaNumber || '—'}</TableCell>}
+                    <TableCell>
+                      <Status value={status(employee)} label={statusLabel(status(employee))} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+            {t('اختر صفاً لفتح ملف الموظف', 'Select a row to open the employee profile')}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
