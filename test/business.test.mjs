@@ -45,10 +45,12 @@ test('annual leave approval is charged once and cancellation reverses once',asyn
   const record=await call('/api/leave',{employeeId:employee.id,type:'annual',startDate:'2026-11-10',endDate:'2026-11-12'});
   await call(`/api/leave/${record.id}/approve`);await call(`/api/leave/${record.id}/approve`);
   assert.equal(leaveBalance(db,employee,'2026-11-10').availableDays,before-3);
+  assert.equal(leaveBalance(db,employee,'2026-11-10').usedDays,3);
   const overlap=await call('/api/leave',{employeeId:employee.id,type:'annual',startDate:'2026-11-11',endDate:'2026-11-13'});
   await assert.rejects(call(`/api/leave/${overlap.id}/approve`),e=>e.status===409);
   await call(`/api/leave/${record.id}/cancel`,{reason:'Plan changed'});await call(`/api/leave/${record.id}/cancel`,{reason:'Retry'});
   assert.equal(leaveBalance(db,employee,'2026-11-10').availableDays,before);
+  assert.equal(leaveBalance(db,employee,'2026-11-10').usedDays,0);
   assert.equal(db.prepare('SELECT count(*) n FROM leave_ledger').get().n,2);db.close();
 });
 
