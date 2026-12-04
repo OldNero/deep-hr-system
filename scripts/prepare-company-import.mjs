@@ -26,12 +26,6 @@ const salaryKeys = ['company_gross_salary_reference', 'company_basic_salary_refe
 const digest = value => createHash('sha256').update(String(value)).digest('hex');
 const empty = value => value === null || value === undefined || String(value).trim() === '';
 
-export function proposedCompanyEmployeeNumber(identity) {
-  const value = normalizeDigits(String(identity ?? '').trim());
-  if (!/^\d{10}$/.test(value)) throw new Error('A valid 10-digit identity is required before proposing a stable employee number.');
-  return 'AM-SRC-' + digest('abu-mahal:employee-source:v1:' + value).slice(0, 12).toUpperCase();
-}
-
 function columnName(index) {
   let result = '';
   for (let n = index + 1; n; n = Math.floor((n - 1) / 26)) result = String.fromCharCode(65 + (n - 1) % 26) + result;
@@ -41,7 +35,7 @@ function columnName(index) {
 function literalCell(cell, header, issue, provenance) {
   if (!cell) return null;
   const formula = cell.userEnteredValue?.formulaValue;
-  if (header === 'م') return null; // The worksheet's formula serial is never an employee number.
+  if (header === 'م') return null; // The worksheet's formula serial is never an ID/Iqama number.
   if (formula && !allowedCachedReferences.has(header)) {
     issue('unsupported_formula', true, header);
     return null;
@@ -91,19 +85,13 @@ export function prepareCompanyEmployeeSnapshot(snapshot) {
     const typed = cell.effectiveValue || cell.userEnteredValue;
     return !empty(typed?.stringValue ?? typed?.numberValue ?? typed?.boolValue);
   }));
-  const identities = new Map(), proposedNumbers = new Map();
+  const identities = new Map();
   for (const row of candidates) {
     const cell = row.cells[headers.indexOf('رقم الهوية')];
     const value = cell?.userEnteredValue?.formulaValue ? '' : cell?.effectiveValue?.stringValue ?? cell?.effectiveValue?.numberValue ?? cell?.userEnteredValue?.stringValue ?? cell?.userEnteredValue?.numberValue ?? '';
     const identity = normalizeDigits(String(value).trim());
     row.identity = identity;
-    if (/^\d{10}$/.test(identity)) {
-      identities.set(identity, (identities.get(identity) || 0) + 1);
-      const number = proposedCompanyEmployeeNumber(identity);
-      const existing = proposedNumbers.get(number);
-      if (existing && existing !== identity) row.codeCollision = true;
-      proposedNumbers.set(number, identity);
-    }
+    if (/^\d{10}$/.test(identity)) identities.set(identity, (identities.get(identity) || 0) + 1);
   }
   const records = [], quarantine = [], details = [], reasonCounts = {}, branchLabels = new Set(), jobLabels = new Set();
   let salaryComponentsComplete = 0, salaryComponentsReconciled = 0;
@@ -145,10 +133,8 @@ export function prepareCompanyEmployeeSnapshot(snapshot) {
     if (!/^\d{10}$/.test(candidate.identity)) issue('malformed_identity', true, 'رقم الهوية');
     else {
       record.iqamaNumber = candidate.identity;
-      record.number = proposedCompanyEmployeeNumber(candidate.identity);
       if (identities.get(candidate.identity) > 1) issue('duplicate_identity', true, 'رقم الهوية');
     }
-    if (candidate.codeCollision) issue('proposed_number_collision', true);
     if (!record.nameAr) issue('missing_employee_name', true, 'الاسم');
     if (!record.joinDate) issue('missing_join_date', true, 'تاريخ المباشرة');
     const workerStatus = String(record.company_worker_status_reference || '').replace(/\s+/g, ' ').trim();
@@ -166,9 +152,9 @@ export function prepareCompanyEmployeeSnapshot(snapshot) {
     // them in the private review report, rather than a generally visible field.
     record.company_source_review = 'Source references are unverified. Review the private preparation report before operational use.';
     record.company_source_provenance = JSON.stringify({ source: 'company_employee_sheet', spreadsheetId: source.spreadsheetId || snapshot.data.spreadsheetId || null, sheet: sheet.properties.title, row: candidate.sourceRow, readAt: source.readAt || null, snapshotSha256: sourceDigest, referenceOnly: true, formulaExecution: false });
-    const quarantined = issues.some(item => ['malformed_identity', 'duplicate_identity', 'proposed_number_collision', 'missing_employee_name', 'unsupported_formula', 'source_cell_error'].includes(item.code));
+    const quarantined = issues.some(item => ['malformed_identity', 'duplicate_identity', 'missing_employee_name', 'unsupported_formula', 'source_cell_error'].includes(item.code));
     const ready = !quarantined && !issues.some(item => item.blocking);
-    details.push({ sourceRow: candidate.sourceRow, proposedNumber: record.number || null, disposition: quarantined ? 'quarantine' : ready ? 'ready_for_preview' : 'review', issues, provenance: cellProvenance });
+    details.push({ sourceRow: candidate.sourceRow, disposition: quarantined ? 'quarantine' : ready ? 'ready_for_preview' : 'review', issues, provenance: cellProvenance });
     for (const item of issues) reasonCounts[item.code] = (reasonCounts[item.code] || 0) + 1;
     if (quarantined) quarantine.push({ sourceRow: candidate.sourceRow, record, issues });
     else records.push({ sourceRow: candidate.sourceRow, record, ready });
@@ -177,15 +163,15 @@ export function prepareCompanyEmployeeSnapshot(snapshot) {
     version: 1, source: { ...source, snapshotSha256: sourceDigest },
     counts: { sourceRows: candidates.length, normalized: records.length, readyForPreview: records.filter(item => item.ready).length, review: records.filter(item => !item.ready).length, quarantined: quarantine.length, salaryComponentsComplete, salaryComponentsReconciled },
     reasonCounts,
-    matching: { mode: 'identity', exactIdentityDigits: 10, employeeNumber: 'AM-SRC- plus a 12-hex SHA-256 identity-derived proposal; source row serial is not used', existingEmployee: 'Retain the existing employee number when the exact identity matches. Conflicting identities/numbers are blocked by preview.', newEmployee: 'Generated numbers remain proposals until the owner reviews the preview.' },
-    prerequisites: ['Review generated employee numbers and exact identity matching before commit.', 'Resolve every withheld record; joining dates are never invented.', 'Create/reconcile branch and job master records by their source labels before assigning scoped access. References do not assign a branch or job.', 'Company salary, GOSI and leave-balance fields are references only. They create no payroll components, deductions, ledger opening or entitlement.', 'Pending source worker statuses need an owner decision; absence is not mapped to termination.', 'Install the optional company custom-field profile before previewing the prepared CSV.'],
+    matching: { mode: 'identity', exactIdentityDigits: 10, existingEmployee: 'The exact ID/Iqama match updates the existing employee.', newEmployee: 'A valid 10-digit ID/Iqama creates the employee identity; identity is the sole employee key.' },
+    prerequisites: ['Review exact ID/Iqama matching before commit.', 'Resolve every withheld record; joining dates are never invented.', 'Create/reconcile branch and job master records by their source labels before assigning scoped access. References do not assign a branch or job.', 'Company salary, GOSI and leave-balance fields are references only. They create no payroll components, deductions, ledger opening or entitlement.', 'Pending source worker statuses need an owner decision; absence is not mapped to termination.', 'Install the optional company custom-field profile before previewing the prepared CSV.'],
     sourceLabels: { branches: [...branchLabels].sort(), jobs: [...jobLabels].sort() },
     rows: details,
   };
   return { records, quarantine, report };
 }
 
-const outputHeaders = ['number', 'nameAr', 'iqamaNumber', 'nationality', 'dateOfBirth', 'joinDate', 'iban', 'phone', 'email', 'iqamaExpiry', 'status', ...companyEmployeeFields.map(field => field.key)];
+const outputHeaders = ['nameAr', 'iqamaNumber', 'nationality', 'dateOfBirth', 'joinDate', 'iban', 'phone', 'email', 'iqamaExpiry', 'status', ...companyEmployeeFields.map(field => field.key)];
 function csvFor(records) { return csv([outputHeaders, ...records.map(item => outputHeaders.map(key => item.record[key] ?? ''))]); }
 
 export function writePreparedCompanyImport(snapshotPath, outputDirectory) {

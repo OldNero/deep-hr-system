@@ -38,7 +38,7 @@ export function listRecords(db,collection){const table=collections[collection];i
 export function getRecord(db,collection,id){const table=collections[collection];if(!table)fail('Unknown collection',404);if(typeof id!=='string'||!id||isTrashed(db,collection,id))return null;return unpack(db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(id));}
 const required=(value,label)=>{if(value===undefined||value===null||String(value).trim()==='')fail(`${label} مطلوب / is required`);};
 const keyValue=(db,key,fallback=null)=>{const row=db.prepare('SELECT value FROM settings WHERE key=?').get(key);try{return row?JSON.parse(row.value):fallback;}catch{return fallback;}};
-function aliases(data){const d={...data};for(const k of moneyKeys){const plural=`${k}s`;if(d[k]===undefined&&d[plural]!==undefined)d[k]=d[plural];}if(!d.number&&d.employeeNumber)d.number=d.employeeNumber;if(d.content===undefined&&d.body!==undefined)d.content=d.body;return d;}
+function aliases(data){const d={...data};for(const k of moneyKeys){const plural=`${k}s`;if(d[k]===undefined&&d[plural]!==undefined)d[k]=d[plural];}if(d.content===undefined&&d.body!==undefined)d.content=d.body;return d;}
 function auditEvent(audit,action,entity,recordId,before,after,reason){if(audit)audit({action,entity,recordId,before,after,reason});}
 function scopeAllowed(user,record,db){if(record.recipientId&&record.recipientId!==user.id&&user.id!=='system')return false;if(isAdmin(user))return true;const branches=user.branches||[];if(!branches.length)return true;let branchId=record.branchId;if(!branchId&&record.employeeId)branchId=getRecord(db,'employees',record.employeeId)?.branchId;return !branchId||branches.includes(branchId);}
 function employeeRequired(db,data){required(data.employeeId,'الموظف / Employee');if(!getRecord(db,'employees',data.employeeId))fail('الموظف غير موجود / Employee does not exist',404);}
@@ -412,7 +412,7 @@ function autoPayrollLine(db,employee,period,salary,withheld,rules,adjustment={})
   if(violationsHalala)figures.push('violation '+halalasToText(violationsHalala));
   if(statutoryHalala)figures.push('GOSI '+halalasToText(statutoryHalala));
   if(advanceHalala)figures.push('advance '+halalasToText(advanceHalala));
-  const line={employeeId:employee.id,employeeNumber:employee.number,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,
+  const line={employeeId:employee.id,nameAr:employee.nameAr,nameEn:employee.nameEn,branchId:employee.branchId,
     basicSalaryHalala:parts.basicSalaryHalala,allowancesHalala:parts.allowancesHalala,grossHalala,
     earningsDueHalala:earningsHalala,additionsHalala,unpaidTimeHalala,sickPayAdjustmentHalala:sickHalala,
     wagesDueHalala,deductionHalala,netHalala,employerCostHalala:gosiEmployerHalala,
@@ -473,7 +473,7 @@ function reviewPayrollLines(db,record,body,user,audit){
 }
 function variables(db,employee,event,body,user){employee=employee||{};
   const company=keyValue(db,'company',{}),contract=employee.id?listRecords(db,'contracts').filter(c=>c.employeeId===employee.id&&c.status==='active').sort((a,b)=>b.startDate.localeCompare(a.startDate))[0]:undefined,branch=employee.branchId?getRecord(db,'branches',employee.branchId):undefined,job=employee.jobTitleId?getRecord(db,'jobs',employee.jobTitleId):undefined,department=employee.departmentId?getRecord(db,'departments',employee.departmentId):undefined,salary=employee.id?salaryAsOf(db,employee,dateOnly()):null;
-  const map={'employee.name_ar':employee.nameAr,'employee.name_en':employee.nameEn,'employee.display_name':employee.nameAr||employee.nameEn,'employee.number':employee.number,'employee.iqama_number':employee.iqamaNumber,'employee.job_title_ar':job?.nameAr||employee.jobTitle,'employee.job_title':job?.nameAr||job?.nameEn||employee.jobTitle,'employee.department':department?.nameAr||department?.nameEn,'employee.branch_name_ar':branch?.nameAr,'employee.join_date':employee.joinDate,'employee.salary':salary?(salary.basicSalaryHalala/100).toFixed(2):undefined,'employee.phone':employee.phone,'employee.email':employee.email,'salary.basic':salary?(salary.basicSalaryHalala/100).toFixed(2):undefined,'salary.gross':salary?((salary.basicSalaryHalala||0)+(salary.allowancesHalala||0))/100:undefined,'contract.end_date':contract?.endDate,'company.name_ar':company.nameAr||'شركة تجريبية','company.name_en':company.nameEn||'Sample Company','document.issue_date':dateOnly()};
+  const map={'employee.name_ar':employee.nameAr,'employee.name_en':employee.nameEn,'employee.display_name':employee.nameAr||employee.nameEn,'employee.iqama_number':employee.iqamaNumber,'employee.job_title_ar':job?.nameAr||employee.jobTitle,'employee.job_title':job?.nameAr||job?.nameEn||employee.jobTitle,'employee.department':department?.nameAr||department?.nameEn,'employee.branch_name_ar':branch?.nameAr,'employee.join_date':employee.joinDate,'employee.salary':salary?(salary.basicSalaryHalala/100).toFixed(2):undefined,'employee.phone':employee.phone,'employee.email':employee.email,'salary.basic':salary?(salary.basicSalaryHalala/100).toFixed(2):undefined,'salary.gross':salary?((salary.basicSalaryHalala||0)+(salary.allowancesHalala||0))/100:undefined,'contract.end_date':contract?.endDate,'company.name_ar':company.nameAr||'شركة تجريبية','company.name_en':company.nameEn||'Sample Company','document.issue_date':dateOnly()};
   if(map['salary.gross']!==undefined)map['salary.gross']=map['salary.gross'].toFixed(2);
   let sourceJobPermission=null;
   if(!map['employee.job_title']){const sourceValue=employee.customValues?.company_source_job_title,field=listRecords(db,'customFields').find(field=>field.key==='company_source_job_title'&&field.status!=='archived');let classification=field?.classification==='health'?'medical':field?.classification||'general';if(field&&typeof sourceValue==='string'&&sourceValue.trim()&&templateInputClassifications.has(classification)&&(classification==='general'||isAdmin(user)||user.permissions?.[classification])){map['employee.job_title']=sourceValue;if(classification!=='general')sourceJobPermission=classification;}}
@@ -494,7 +494,7 @@ function hireFromForm(db,preview,user,audit){
   if(existing)fail('رقم الهوية مسجل بالفعل؛ استخدم «العودة من الإجازة» / This identity already belongs to an employee; use “returning from vacation”',409);
   return createRecord(db,'employees',{
     nameAr:name,nameEn:name,iqamaNumber:identity,
-    number:values.employee_number||undefined,jobTitle:values.job_title||undefined,jobTitleId:matchedJob?.id,
+    jobTitle:values.job_title||undefined,jobTitleId:matchedJob?.id,
     joinDate:values.commencement_date,phone:values.phone||undefined,email:values.email||undefined,
     nationalAddress:values.national_address||undefined,
     iban:values.bank_account||undefined,status:'active',
@@ -502,10 +502,10 @@ function hireFromForm(db,preview,user,audit){
 }
 
 // Employee variables a form may print as a blank cell. A real register often has
-// no phone, e-mail or employee number recorded, and a form that refuses to be
-// issued because of that is useless. The employee's name and identity number stay
-// mandatory: a document that cannot identify the person must not be issued.
-const optionalEmployeeVariables=new Set(['employee.number','employee.phone','employee.email','employee.department','employee.branch_name_ar','employee.job_title','employee.job_title_ar']);
+// no phone or e-mail recorded, and a form that refuses to be issued because of
+// that is useless. The employee's name and identity number stay mandatory: a
+// document that cannot identify the person must not be issued.
+const optionalEmployeeVariables=new Set(['employee.phone','employee.email','employee.department','employee.branch_name_ar','employee.job_title','employee.job_title_ar']);
 // Computed inputs are produced here, never accepted from the client: the
 // violation form's four penalties and its deduction follow from the schedule row
 // picked in the form and from the employee's basic wage.

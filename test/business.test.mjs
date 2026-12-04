@@ -8,12 +8,12 @@ function fixture(){
   setSetting(db,'company',{nameAr:'شركة تجريبية',nameEn:'Fictional Company',demo:true});
   const user={id:'test-admin',role:'administrator',permissions:{salary:true,identity:true,medical:true},branches:[],modules:[]};
   const branch=createRecord(db,'branches',{nameAr:'فرع تجريبي',nameEn:'Demo Branch'});
-  const employee=createRecord(db,'employees',{number:'0000123',nameAr:'اسم تجريبي',nameEn:'Fictional Person',branchId:branch.id,joinDate:'2020-01-01',basicSalaryHalala:500000,allowancesHalala:50000});
+  const employee=createRecord(db,'employees',{number:'0000123',iqamaNumber:'1234567890',nameAr:'اسم تجريبي',nameEn:'Fictional Person',branchId:branch.id,joinDate:'2020-01-01',basicSalaryHalala:500000,allowancesHalala:50000});
   const call=async(path,body={},method='POST',actor=user)=>(await handleBusiness({db,user:actor,method,path,body,audit:()=>{}}))?.data;
   return {db,user,branch,employee,call};
 }
 
-test('employee codes preserve leading zeros and duplicate codes roll back',async()=>{
+test('legacy identifier codes preserve leading zeros and duplicate codes roll back',async()=>{
   const {db,employee,call}=fixture();
   assert.equal(employee.number,'0000123');
   await assert.rejects(call('/api/employees',{number:employee.number,nameEn:'Duplicate'}),e=>e.status===409);
@@ -111,11 +111,11 @@ test('posting unreviewed deductions fails closed and shortage reports create no 
 
 test('issued template snapshots remain frozen and viewer preview protects variables',async()=>{
   const {db,employee,call}=fixture();
-  const template=await call('/api/templates',{nameAr:'بيان',nameEn:'Statement',content:'الموظف {{employee.name_ar}} / {{employee.number}}'});
+  const template=await call('/api/templates',{nameAr:'بيان',nameEn:'Statement',content:'الموظف {{employee.name_ar}}'});
   await call(`/api/templates/${template.id}/approve`,{reason:'Company wording approved'});
   const issued=await call(`/api/templates/${template.id}/issue`,{employeeId:employee.id});
   await call(`/api/employees/${employee.id}`,{version:1,nameAr:'اسم جديد'},'PUT');
-  assert.equal(getRecord(db,'issued',issued.id).content,'الموظف اسم تجريبي / 0000123');
+  assert.equal(getRecord(db,'issued',issued.id).content,'الموظف اسم تجريبي');
   const viewer={id:'viewer',role:'viewer',permissions:{salary:false,identity:false},branches:[]};
   const preview=await call(`/api/templates/${template.id}/preview`,{employeeId:employee.id},'POST',viewer);
   assert.equal(Object.hasOwn(preview.variables,'salary.basic'),false);

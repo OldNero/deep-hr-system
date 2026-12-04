@@ -56,11 +56,12 @@ test('every Word template placeholder has exactly one input field', async () => 
 test('every Word template fills completely and keeps its letterhead', async () => {
   for (const definition of wordTemplates) {
     const values = Object.fromEntries(definition.inputFields.map((field, index) => [field.key, 'قيمة ' + (index + 1)]));
+    const firstTextIndex = Math.max(0, definition.inputFields.findIndex(field => field.type === 'text'));
     const filled = await fillDocx(readFileSync(path.join(root, definition.wordTemplate)), values);
     assert.ok(filled.length > 1000, definition.builtinKey + ' produced an empty document');
     const parts = await textParts(filled);
     for (const [name, xml] of Object.entries(parts)) assert.equal(xml.includes('{{'), false, definition.builtinKey + ' left a placeholder in ' + name);
-    assert.ok(parts['word/document.xml'].includes('قيمة 1'), definition.builtinKey + ' did not write the first value');
+    assert.ok(parts['word/document.xml'].includes('قيمة ' + (firstTextIndex + 1)), definition.builtinKey + ' did not write the first text value');
     const letterhead = Object.entries(parts)
       .filter(([name]) => /header|footer/.test(name))
       .map(([, xml]) => xml.replace(/<[^>]+>/g, ''))

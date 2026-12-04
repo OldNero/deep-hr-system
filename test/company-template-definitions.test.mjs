@@ -32,7 +32,7 @@ test('the type chooser comes first and the identity fields are required',()=>{
 
 test('every row reads as one English label, the value, then the Arabic label',()=>{
   const [template]=companyTemplateDefinitions;
-  for(const row of ['| اسم الموظف | {{input.employee_name}} | Employee Name |','| رقم الهوية | {{input.identity_number}} | ID Number |','| تاريخ المباشرة | {{input.commencement_date}} | Joining date |','| رقم الجوال | {{input.phone}} | Phone number |']){
+  for(const row of ['| اسم الموظف | {{input.employee_name}} | Employee Name |','| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |','| تاريخ المباشرة | {{input.commencement_date}} | Joining date |','| رقم الجوال | {{input.phone}} | Phone number |']){
     assert.ok(template.content.includes(row),row);
   }
   assert.ok(template.content.includes('بيانات مباشرة العمل'));
@@ -101,12 +101,11 @@ test('a blank new-hire form previews without any employee record',()=>{
     initBusiness(db);
     const form=listRecords(db,'templates').find(x=>x.builtinKey==='abu_mahal.work_commencement');
     const user={id:'fictional-owner',role:'administrator',branches:[],modules:[],permissions:{salary:true,identity:true,bank:true}};
-    const preview=previewTemplate(db,form,null,null,{inputs:{...blank(),job_title:'عامل',employee_number:'EMP-9',phone:'0500000000'}},user);
+    const preview=previewTemplate(db,form,null,null,{inputs:{...blank(),job_title:'عامل',phone:'0500000000'}},user);
     assert.deepEqual(preview.missing,[],'a new hire needs no existing employee');
     assert.ok(!preview.content.includes('⟦'));
     assert.ok(preview.content.includes('موظف جديد'));
     assert.ok(preview.content.includes('1234567890'));
-    assert.ok(preview.content.includes('EMP-9'));
     assert.equal(listRecords(db,'employees').length,0,'preview creates nothing');
   }finally{db.close();}
 });

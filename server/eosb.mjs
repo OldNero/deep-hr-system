@@ -81,7 +81,7 @@ function mapRecord(row) {
     employeeId:row.employee_id,
     employee:employee ? {
       id:row.employee_id,
-      number:employee.number,
+      iqamaNumber:employee.iqamaNumber,
       nameAr:employee.nameAr,
       nameEn:employee.nameEn,
       branchId:employee.branchId,
@@ -93,7 +93,7 @@ function mapRecord(row) {
     } : null,
     employeeNameAr:employee?.nameAr || '',
     employeeNameEn:employee?.nameEn || '',
-    employeeNumber:employee?.number || '',
+    employeeIqamaNumber:employee?.iqamaNumber || '',
     status:row.status,
     hireDate:row.hire_date,
     lastWorkingDay:row.last_working_day,
@@ -192,7 +192,7 @@ function listSettlements(db, user, query) {
   return db.prepare(sql).all(...values).map(mapRecord).filter(record => {
     if (!scopeAllowed(user, db, record.employeeId)) return false;
     if (!search) return true;
-    return [record.employeeNumber, record.employeeNameAr, record.employeeNameEn, record.exitReason]
+    return [record.employeeIqamaNumber, record.employeeNameAr, record.employeeNameEn, record.exitReason]
       .some(value => String(value || '').toLowerCase().includes(search));
   });
 }
@@ -222,7 +222,7 @@ export function buildSettlementDocx(settlement, company = {}) {
     table([
       ['البيان / Item', 'القيمة / Value'],
       ['الاسم / Name', settlement.employeeNameAr || settlement.employeeNameEn || ''],
-      ['الرقم الوظيفي / Employee number', settlement.employeeNumber || ''],
+      ['رقم الهوية / الإقامة / ID / Iqama number', settlement.employeeIqamaNumber || ''],
       ['تاريخ المباشرة / Hire date', settlement.hireDate],
       ['آخر يوم عمل / Last working day', settlement.lastWorkingDay],
       ['سبب انتهاء العلاقة / Exit reason', settlement.exitReasonAr || settlement.exitReason],
@@ -295,7 +295,7 @@ function settlementHtml(settlement, company = {}) {
   .net{background:#ecfdf5;font-weight:700;color:#065f46}.note{background:#f9fafb;border:1px solid #e5e7eb;padding:8px;margin:10px 0;font-size:10px;color:#4b5563}
   .sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:34px}.sign div{border-top:1px solid #9ca3af;padding-top:6px;text-align:center}
   </style></head><body><header><div class="muted">${esc(company.nameEn || '')}</div><h1>${esc(company.nameAr || 'الشركة')}</h1><h2>مخالصة نهائية وتصفية مستحقات</h2><div class="muted">FINAL CLEARANCE &amp; END-OF-SERVICE SETTLEMENT</div></header>
-  <div class="meta"><div><span>الاسم</span><strong>${esc(settlement.employeeNameAr || settlement.employeeNameEn)}</strong></div><div><span>الرقم الوظيفي</span><strong>${esc(settlement.employeeNumber)}</strong></div><div><span>تاريخ المباشرة</span><strong>${esc(settlement.hireDate)}</strong></div><div><span>آخر يوم عمل</span><strong>${esc(settlement.lastWorkingDay)}</strong></div><div><span>سبب انتهاء العلاقة</span><strong>${esc(settlement.exitReasonAr || settlement.exitReason)}</strong></div><div><span>الراتب الشهري الأخير</span><strong>${money(settlement.lastMonthlyWage)}</strong></div></div>
+  <div class="meta"><div><span>الاسم</span><strong>${esc(settlement.employeeNameAr || settlement.employeeNameEn)}</strong></div><div><span>رقم الهوية / الإقامة</span><strong>${esc(settlement.employeeIqamaNumber)}</strong></div><div><span>تاريخ المباشرة</span><strong>${esc(settlement.hireDate)}</strong></div><div><span>آخر يوم عمل</span><strong>${esc(settlement.lastWorkingDay)}</strong></div><div><span>سبب انتهاء العلاقة</span><strong>${esc(settlement.exitReasonAr || settlement.exitReason)}</strong></div><div><span>الراتب الشهري الأخير</span><strong>${money(settlement.lastMonthlyWage)}</strong></div></div>
   <table><thead><tr><th>البند</th><th>المبلغ / القيمة</th></tr></thead><tbody>${rows.map(([label, value], index) => `<tr class="${index === 10 ? 'net' : ''}"><td>${esc(label)}</td><td>${esc(value)}</td></tr>`).join('')}</tbody></table>
   ${settlement.deductionsNotes ? `<div class="note">ملاحظات الخصومات: ${esc(settlement.deductionsNotes)}</div>` : ''}
   <div class="note">تم إعداد هذه المخالصة وفقاً لنظام العمل السعودي (المواد 84، 85، 87، 88). تُعد سنداً نهائياً بين الطرفين بعد التوقيع، ويُحتفظ بنسخة في ملف الموظف.</div>
@@ -308,7 +308,7 @@ async function xlsxBuffer(records) {
   workbook.creator = 'Deep HR';
   const sheet = workbook.addWorksheet('EOSB', {views:[{rightToLeft:true, state:'frozen', xSplit:0, ySplit:1}]});
   sheet.columns = [
-    {header:'الرقم الوظيفي', key:'employeeNumber', width:16},
+    {header:'رقم الهوية / الإقامة', key:'employeeIqamaNumber', width:16},
     {header:'الاسم', key:'employeeNameAr', width:28},
     {header:'تاريخ المباشرة', key:'hireDate', width:14},
     {header:'آخر يوم عمل', key:'lastWorkingDay', width:14},
@@ -332,7 +332,7 @@ async function xlsxBuffer(records) {
   ];
   for (const record of records) {
     sheet.addRow({
-      employeeNumber:record.employeeNumber,
+      employeeIqamaNumber:record.employeeIqamaNumber,
       employeeNameAr:record.employeeNameAr,
       hireDate:record.hireDate,
       lastWorkingDay:record.lastWorkingDay,
@@ -383,7 +383,7 @@ function publicPreview(calculation, employee, input, leaveDays) {
     ...calculation,
     employee: employee ? {
       id:employee.id,
-      number:employee.number,
+      iqamaNumber:employee.iqamaNumber,
       nameAr:employee.nameAr,
       nameEn:employee.nameEn,
       branchId:employee.branchId,
@@ -453,11 +453,11 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
     const company = getSetting(db, 'company') || {};
     if (third === 'docx') {
       const buffer = await buildDocxBuffer(record, company);
-      return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeNumber || record.id}.docx`,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')};
+      return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeIqamaNumber || record.id}.docx`,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')};
     }
     if (third === 'pdf') {
       const buffer = await createPdf(settlementHtml(record, company));
-      return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeNumber || record.id}.pdf`,'application/pdf')};
+      return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeIqamaNumber || record.id}.pdf`,'application/pdf')};
     }
     fail('Unknown export format', 404);
   }

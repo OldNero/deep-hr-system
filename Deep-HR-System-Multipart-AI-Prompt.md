@@ -158,7 +158,7 @@ Build a searchable employee directory with a configurable table and a detailed e
 
 Support at least:
 
-- Stable employee number, Arabic name, English name, and optional photograph.
+- Stable ID/Iqama number, Arabic name, English name, and optional photograph.
 - Nationality, date of birth, phone, email, and address where needed.
 - Saudi national ID or iqama number, document type, and relevant issue/expiry dates.
 - Passport details and expiry, where applicable.
@@ -205,7 +205,7 @@ Use this flow:
 7. Let the administrator resolve issues and explicitly commit the chosen valid rows.
 8. Show a batch summary and downloadable row-level error report.
 
-Recognize Arabic and English headers and allow saved mappings. Preserve leading zeros in identity numbers, employee codes, and phone numbers. Normalize Arabic/English digits for validation while preserving intended display. Handle Excel date serials and require a clear Gregorian/Hijri and date-format choice when needed. Do not invent missing identity digits or infer ambiguous dates.
+Recognize Arabic and English headers and allow saved mappings. Preserve leading zeros in identity numbers, ID/Iqama numbers, and phone numbers. Normalize Arabic/English digits for validation while preserving intended display. Handle Excel date serials and require a clear Gregorian/Hijri and date-format choice when needed. Do not invent missing identity digits or infer ambiguous dates.
 
 Match records using stable employee IDs or validated identity identifiers, never names alone. Detect duplicates within the file and against existing records. Support explicit create/update/skip behavior. Blank cells must not erase existing values unless the administrator selects that behavior. Show field-level changes before updating.
 
@@ -309,7 +309,7 @@ Do not imply that a generic notice satisfies every statutory procedure. Allow th
 
 Provide a variable picker using stable keys such as:
 
-`{{employee.name_ar}}`, `{{employee.name_en}}`, `{{employee.number}}`, `{{employee.iqama_number}}`, `{{employee.job_title_ar}}`, `{{employee.branch_name_ar}}`, `{{employee.join_date}}`, `{{salary.basic}}`, `{{contract.end_date}}`, `{{leave.start_date}}`, `{{leave.end_date}}`, `{{attendance.work_date}}`, `{{deduction.amount}}`, `{{company.name_ar}}`, `{{document.issue_date}}`, and `{{custom.health_certificate_expiry}}`.
+`{{employee.name_ar}}`, `{{employee.name_en}}`, `{{employee.iqama_number}}`, `{{employee.job_title_ar}}`, `{{employee.branch_name_ar}}`, `{{employee.join_date}}`, `{{salary.basic}}`, `{{contract.end_date}}`, `{{leave.start_date}}`, `{{leave.end_date}}`, `{{attendance.work_date}}`, `{{deduction.amount}}`, `{{company.name_ar}}`, `{{document.issue_date}}`, and `{{custom.health_certificate_expiry}}`.
 
 Expose fields only when permitted. Use a safe template engine with a defined field schema, formatting helpers, and no arbitrary code execution. Preserve keys when labels change. Missing mandatory variables must be flagged before issuance, with clear guidance to complete the employee or event record.
 

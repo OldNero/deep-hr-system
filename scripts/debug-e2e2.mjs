@@ -69,14 +69,14 @@ try {
     branchNameAr: 'الفرع الرئيسي', branchNameEn: 'Main Branch', language: 'ar',
   });
 
-  const HEAD = ['رقم الموظف', 'الاسم العربي', 'English Name', 'رقم الهوية', 'تاريخ الالتحاق', 'الفرع', 'الراتب الأساسي', 'تاريخ السريان'];
+  const HEAD = ['الاسم العربي', 'English Name', 'رقم الهوية', 'تاريخ الالتحاق', 'الفرع', 'الراتب الأساسي', 'تاريخ السريان'];
 
   // ---- phase A: first import creates employees, with a brand-new branch ----
   const fileA = await sheet([
     HEAD,
-    ['EMP-001', 'أحمد محمد', 'Ahmed Mohammed', '1234567890', '2024-01-15', 'Main Branch', '5000.00', '2024-01-15'],
-    ['EMP-002', 'سارة علي', 'Sara Ali', '2345678901', '2023-06-01', 'Main Branch', '6500.00', '2023-06-01'],
-    ['EMP-003', 'منى عبدالله', 'Mona Abdullah', '5678901234', '2024-05-01', 'New Branch', '5200.00', '2024-05-01'],
+    ['أحمد محمد', 'Ahmed Mohammed', '1234567890', '2024-01-15', 'Main Branch', '5000.00', '2024-01-15'],
+    ['سارة علي', 'Sara Ali', '2345678901', '2023-06-01', 'Main Branch', '6500.00', '2023-06-01'],
+    ['منى عبدالله', 'Mona Abdullah', '5678901234', '2024-05-01', 'New Branch', '5200.00', '2024-05-01'],
   ]);
   let r = await api('POST', '/api/imports/preview', { filename: 'staff.xlsx', content: fileA.toString('base64'), calendar: 'gregorian', matchBy: 'identity' });
   expect('IMPORT:first preview ok', r.status === 200, `status ${r.status}`);
@@ -92,14 +92,14 @@ try {
   // ---- phase B: re-import the same people with changed data (the update path) ----
   const fileB = await sheet([
     HEAD,
-    ['EMP-002', 'سارة علي', 'Sara Ali Hassan', '2345678901', '2023-06-01', 'Main Branch', '8000.00', '2026-01-01'],
-    ['EMP-003', 'منى عبدالله', 'Mona Abdullah', '5678901234', '2024-05-01', 'New Branch', '5200.00', '2024-05-01'],
+    ['سارة علي', 'Sara Ali Hassan', '2345678901', '2023-06-01', 'Main Branch', '8000.00', '2026-01-01'],
+    ['منى عبدالله', 'Mona Abdullah', '5678901234', '2024-05-01', 'New Branch', '5200.00', '2024-05-01'],
   ]);
   r = await api('POST', '/api/imports/preview', { filename: 'staff-update.xlsx', content: fileB.toString('base64'), calendar: 'gregorian', matchBy: 'identity' });
   expect('UPDATE:update preview ok', r.status === 200, `status ${r.status}`);
   const rowsB = r.body?.rows || [];
   expect('UPDATE:changed row detected as update', rowsB.some(x => x.action === 'update'), rowsB.map(x => x.action).join(','));
-  const saraRow = rowsB.find(x => x.data?.number === 'EMP-002');
+  const saraRow = rowsB.find(x => x.data?.iqamaNumber === '2345678901');
   expect('UPDATE:field changes listed', Object.keys(saraRow?.changes || {}).length > 0, Object.keys(saraRow?.changes || {}).join(','));
   expect('UPDATE:unchanged row reports no field changes', rowsB.some(x => Object.keys(x.changes || {}).length === 0), rowsB.map(x => Object.keys(x.changes || {}).length).join(','));
   const idB = r.body.id;
@@ -107,7 +107,7 @@ try {
   expect('UPDATE:commit ok', r.status === 200, `status ${r.status}`);
 
   let emps = (await api('GET', '/api/employees')).body || [];
-  const sara = emps.find(e => e.number === 'EMP-002');
+  const sara = emps.find(e => e.iqamaNumber === '2345678901');
   expect('UPDATE:name updated', sara?.nameEn === 'Sara Ali Hassan', `nameEn ${sara?.nameEn}`);
   expect('UPDATE:salary updated to 8000', sara?.basicSalaryHalala === 800000, `basic ${sara?.basicSalaryHalala}`);
 
@@ -131,8 +131,8 @@ try {
 
   // ---- phase D: CSV import with Arabic-indic digits ----
   const csv = '\ufeff' + [
-    'رقم الموظف,الاسم العربي,English Name,رقم الهوية,تاريخ الالتحاق,الراتب الأساسي,تاريخ السريان',
-    `${arDigits('EMP-004')},فهد ناصر,Fahd Nasser,${arDigits('6789012345')},${arDigits('2024-07-01')},${arDigits('3900.00')},${arDigits('2024-07-01')}`,
+    'الاسم العربي,English Name,رقم الهوية,تاريخ الالتحاق,الراتب الأساسي,تاريخ السريان',
+    `فهد ناصر,Fahd Nasser,${arDigits('6789012345')},${arDigits('2024-07-01')},${arDigits('3900.00')},${arDigits('2024-07-01')}`,
   ].join('\r\n');
   r = await api('POST', '/api/imports/preview', { filename: 'staff.csv', content: Buffer.from(csv, 'utf8').toString('base64'), calendar: 'gregorian', matchBy: 'identity' });
   const csvRow = (r.body?.rows || [])[0];
@@ -146,7 +146,7 @@ try {
 
   // ---- phase E: deletion semantics ----
   emps = (await api('GET', '/api/employees')).body || [];
-  const withSalary = emps.find(e => e.number === 'EMP-001');
+  const withSalary = emps.find(e => e.iqamaNumber === '1234567890');
 
   // a freshly created employee with no salary and no edits
   r = await api('POST', '/api/employees', { nameEn: 'Temp Person', number: 'EMP-TMP' });

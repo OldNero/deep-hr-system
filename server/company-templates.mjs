@@ -42,9 +42,8 @@ const definitions=[
         {value:'vacation',labelAr:'العودة من الاجازة / Joining After Vacation',labelEn:'Joining after vacation / العودة من الاجازة'},
       ]}),
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية','ID Number','text',{required:true,classification:'identity',maxLength:40}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:40}),
       input('job_title','المسمى الوظيفي','Job Title','text',{maxLength:200}),
-      input('employee_number','الرقم الوظيفي','Employee Number','text',{maxLength:60,hidden:true}),
       input('commencement_date','تاريخ المباشرة','Joining date','date',{required:true}),
       input('phone','رقم الجوال','Phone number','text',{maxLength:40}),
       input('email','البريد الالكتروني','E-mail','text',{maxLength:200}),
@@ -56,9 +55,8 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee Name |',
-        '| رقم الهوية | {{input.identity_number}} | ID Number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| المسمى الوظيفي | {{input.job_title}} | Job Title |',
-        '| الرقم الوظيفي | {{input.employee_number}} | Employee Number |',
         '| تاريخ المباشرة | {{input.commencement_date}} | Joining date |',
         '| رقم الجوال | {{input.phone}} | Phone number |',
         '| البريد الالكتروني | {{input.email}} | E-mail |',
@@ -84,7 +82,7 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية / الرقم الوظيفي','Employee ID','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('job_title','المسمى الوظيفي','Job Title','text',{maxLength:200}),
       input('department','القسم او الإدارة','Department','text',{maxLength:200,source:'branches'}),
       input('request_date','تاريخ طلب السلفة','Receipt Date','date',{required:true}),
@@ -97,7 +95,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Information',[
         '| اسم الموظف | {{input.employee_name}} | Employee Name |',
-        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | Employee ID |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| المسمى الوظيفي | {{input.job_title}} | Job Title |',
         '| القسم او الإدارة | {{input.department}} | Department |',
         '| تاريخ طلب السلفة | {{input.request_date}} | Receipt Date |',
@@ -128,7 +126,7 @@ const definitions=[
     postMapping:{amountHalala:'input.deduction_amount',category:'literal:disciplinary',reason:'input.violation_details'},
     inputFields:[
       input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية / الرقم الوظيفي','ID number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('department','الإدارة أو القسم','Department','text',{maxLength:200,source:'branches'}),
       input('job_title','المسمى الوظيفي','Job title','text',{maxLength:200}),
       input('violation_date','تاريخ المخالفة','Date of violation','date',{required:true}),
@@ -151,7 +149,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee name |',
-        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | ID number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| الإدارة أو القسم | {{input.department}} | department |',
         '| المسمى الوظيفي | {{input.job_title}} | Job Title |',
         '| تاريخ المخالفة | {{input.violation_date}} | Date of violation |',
@@ -180,7 +178,7 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية','ID number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('job_title','المسمى الوظيفي','Job title','text',{maxLength:200}),
       input('department','القسم','Department','text',{maxLength:200,source:'branches'}),
       input('request_date','تاريخ الطلب','Date of Request','date',{required:true}),
@@ -200,7 +198,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee Name |',
-        '| رقم الهوية | {{input.identity_number}} | ID number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| المسمى الوظيفي | {{input.job_title}} | Job title |',
         '| القسم | {{input.department}} | Department |',
         '| تاريخ الطلب | {{input.request_date}} | Date of Request |',
@@ -235,7 +233,7 @@ const definitions=[
     inputFields:[
       input('employee_name','اسم الموظف','Employee Name','text',{required:true,maxLength:200}),
       input('job_title','المسمى الوظيفي','Job Title','text',{maxLength:200}),
-      input('identity_number','رقم الهوية','ID Number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('department','القسم / الإدارة','Department / Section','text',{maxLength:200,source:'branches'}),
       input('request_date','تاريخ الطلب','Request Date','date',{required:true}),
       input('permission_date','تاريخ الاستئذان','Permission Date','date',{required:true}),
@@ -253,7 +251,7 @@ const definitions=[
       section('بيانات الموظف الأساسية','Employee Basic Information',[
         '| اسم الموظف | {{input.employee_name}} | Employee Name |',
         '| المسمى الوظيفي | {{input.job_title}} | Job Title |',
-        '| رقم الهوية | {{input.identity_number}} | ID Number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| القسم / الإدارة | {{input.department}} | Department / Section |',
       ]),
       section('تفاصيل الاستئذان وتوقيته','Permission Details & Timing',[
@@ -284,7 +282,7 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية / الرقم الوظيفي','ID number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('department','الإدارة أو القسم','Department','text',{maxLength:200,source:'branches'}),
       input('absence_from','تاريخ التغيب','Date of violation','date',{required:true}),
       input('notice_date','تاريخ اشعار الموظف','Notice date','date',{required:true}),
@@ -294,7 +292,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee name |',
-        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | ID number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| الإدارة أو القسم | {{input.department}} | Department |',
         '| تاريخ التغيب | {{input.absence_from}} | Date of violation |',
         '| تاريخ اشعار الموظف | {{input.notice_date}} | Notice date |',
@@ -318,7 +316,7 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية / الرقم الوظيفي','ID number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('department','الإدارة أو القسم','Department','text',{maxLength:200,source:'branches'}),
       input('absence_from','تاريخ التغيب من','Absent from','date',{required:true}),
       input('absence_to','تاريخ التغيب إلى','Absent to','date',{required:true}),
@@ -329,7 +327,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee name |',
-        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | ID number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| الإدارة أو القسم | {{input.department}} | Department |',
         '| تاريخ التغيب | {{input.absence_from}} — {{input.absence_to}} | Absence period |',
         '| تاريخ اشعار الموظف | {{input.notice_date}} | Notice date |',
@@ -353,7 +351,7 @@ const definitions=[
     financialEffect:'none',
     inputFields:[
       input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
-      input('identity_number','رقم الهوية / الرقم الوظيفي','ID number','text',{required:true,classification:'identity',maxLength:60}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
       input('job_title','المسمى الوظيفي','Job title','text',{maxLength:200}),
       input('department','الإدارة أو القسم','Department','text',{maxLength:200,source:'branches'}),
       input('job_description','الهدف الوظيفي','Job objective','textarea',{maxLength:1500}),
@@ -364,7 +362,7 @@ const definitions=[
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee name |',
-        '| رقم الهوية / الرقم الوظيفي | {{input.identity_number}} | ID number |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
         '| المسمى الوظيفي | {{input.job_title}} | Job title |',
         '| الإدارة أو القسم | {{input.department}} | Department |',
       ]),

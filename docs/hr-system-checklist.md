@@ -43,7 +43,7 @@ are on the server, which the viewer tests above confirm.
 | # | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | 2.1 | Create, read, update an employee | **Verified** | Edit persisted (`phone`), version incremented 1 → 2. |
-| 2.2 | Stable employee number, separate from the database id | **Verified** | `EMP-001` survived import round-trip. |
+| 2.2 | Stable ID/Iqama number, unique per employee | **Verified** | An exact 10-digit ID/Iqama survived the import round-trip. |
 | 2.3 | Duplicate identity (iqama/national id) blocked | **Verified** | Manual create with an existing iqama → 409. |
 | 2.4 | Optimistic concurrency (two admins editing) | **Verified** | Stale `version` → 409 "Record changed; refresh and retry". |
 | 2.5 | Immutable version history of every change | **Verified** | `/api/employees/:id/history` returned ≥ 2 versions with old values. |
@@ -63,7 +63,7 @@ This is the highest-risk workflow in any HR rollout, because it touches every re
 | # | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | 3.1 | Accept XLSX and UTF-8 CSV; reject legacy XLS clearly | **Verified** | Both XLSX and CSV imported. `.xls` rejected by extension check. |
-| 3.2 | Arabic **and** English header auto-mapping | **Verified** | Arabic headers (`رقم الموظف`, `الاسم العربي`, `رقم الهوية`, `الفرع`, `الراتب الأساسي`) mapped without manual intervention. |
+| 3.2 | Arabic **and** English header auto-mapping | **Verified** | Arabic headers (`الاسم العربي`, `رقم الهوية`, `الفرع`, `الراتب الأساسي`) mapped without manual intervention. |
 | 3.3 | Manual column mapping override, saved mappings | **Covered** | Mapping object keyed by column index; mappings persist as settings. |
 | 3.4 | Preview before commit: creates, updates, field changes, row errors | **Verified** | Preview returned per-row `action` and row-level error lists. |
 | 3.5 | Duplicate identity detected inside the file | **Verified** | Row 3 of the fixture flagged "Duplicate identity number within file". |
@@ -71,7 +71,7 @@ This is the highest-risk workflow in any HR rollout, because it touches every re
 | 3.7 | Missing required fields flagged per row | **Verified** | Blank name flagged "Employee name is required". |
 | 3.8 | Only valid rows commit; errors reported with row numbers | **Verified** | 5 rows in, 2 valid, 2 committed. Error CSV endpoint exists. |
 | 3.9 | Update path for employees who already exist | **Verified** | Re-import matched on iqama, action `update`, name and salary changed. |
-| 3.10 | Matching by employee number or by identity, explicitly chosen | **Verified** | `matchBy: identity` used; `number` is the alternative. |
+| 3.10 | Matching by ID/Iqama number | **Verified** | Exact identity matching is the only import key. |
 | 3.11 | Commit is one transaction; failure leaves nothing behind | **Covered** | `BEGIN IMMEDIATE` … rollback on error. |
 | 3.12 | Re-uploading the same file is blocked | **Verified** | Same file returned `alreadyCommitted` instead of duplicating staff. |
 | 3.13 | Arabic-indic digits and localized dates normalised | **Verified** | `١٢٣٤…` digits and `٢٠٢٤-٠٧-٠١` parsed to `6789012345` / `2024-07-01`. |
@@ -288,7 +288,7 @@ Two related limits:
 ### Finding 5 — a form could not be issued for any imported employee
 
 The preview refused to issue while any `employee.*` variable was unresolved. The imported
-register has no employee number for all 80 records, no joining date for 66, and no phone or
+register has no joining date for 66 records, and no phone or
 e-mail for many, so the form was unusable for every employee and the Issue button stayed
 disabled. Optional identity-adjacent fields now print as blank cells; the employee's name and
 identity number still block issuance, which is the correct behaviour for a legal document.

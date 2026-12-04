@@ -46,17 +46,17 @@ function expect(label, cond, detail) {
 async function buildWorkbook() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Employees');
-  ws.addRow(['رقم الموظف', 'الاسم العربي', 'English Name', 'رقم الهوية', 'تاريخ الالتحاق', 'الفرع', 'الراتب الأساسي', 'الجوال', 'IBAN', 'تاريخ الميلاد']);
-  ws.addRow(['EMP-001', 'أحمد محمد', 'Ahmed Mohammed', '1234567890', '2024-01-15', 'Main Branch', '5000.00', '0500000001', 'SA0380000000608010167519', '1990-05-01']);
-  ws.addRow(['EMP-002', 'سارة علي', 'Sara Ali', '2345678901', '2023-06-01', 'Main Branch', '6500.00', '0500000002', 'SA0380000000608010167520', '1992-08-12']);
+  ws.addRow(['الاسم العربي', 'English Name', 'رقم الهوية', 'تاريخ الالتحاق', 'الفرع', 'الراتب الأساسي', 'الجوال', 'IBAN', 'تاريخ الميلاد']);
+  ws.addRow(['أحمد محمد', 'Ahmed Mohammed', '1234567890', '2024-01-15', 'Main Branch', '5000.00', '0500000001', 'SA0380000000608010167519', '1990-05-01']);
+  ws.addRow(['سارة علي', 'Sara Ali', '2345678901', '2023-06-01', 'Main Branch', '6500.00', '0500000002', 'SA0380000000608010167520', '1992-08-12']);
   // duplicate identity within the same file
-  ws.addRow(['EMP-003', 'خالد سعيد', 'Khalid Saeed', '1234567890', '2024-02-01', 'Second Branch', '4000.00', '0500000003', 'SA0380000000608010167521', '1988-01-20']);
+  ws.addRow(['خالد سعيد', 'Khalid Saeed', '1234567890', '2024-02-01', 'Second Branch', '4000.00', '0500000003', 'SA0380000000608010167521', '1988-01-20']);
   // bad date
-  ws.addRow(['EMP-004', 'نورة حسن', 'Noura Hasan', '3456789012', 'not-a-date', 'Second Branch', '4500.00', '0500000004', 'SA0380000000608010167522', '1995-03-03']);
+  ws.addRow(['نورة حسن', 'Noura Hasan', '3456789012', 'not-a-date', 'Second Branch', '4500.00', '0500000004', 'SA0380000000608010167522', '1995-03-03']);
   // missing required name
-  ws.addRow(['EMP-005', '', '', '4567890123', '2024-03-01', 'Main Branch', '3000.00', '0500000005', '', '1991-07-07']);
+  ws.addRow(['', '', '4567890123', '2024-03-01', 'Main Branch', '3000.00', '0500000005', '', '1991-07-07']);
   // valid row naming a branch that does not exist yet
-  ws.addRow(['EMP-006', 'هند سالم', 'Hind Salem', '7890123456', '2024-09-01', 'West Branch', '4700.00', '0500000006', 'SA0380000000608010167523', '1993-11-11']);
+  ws.addRow(['هند سالم', 'Hind Salem', '7890123456', '2024-09-01', 'West Branch', '4700.00', '0500000006', 'SA0380000000608010167523', '1993-11-11']);
   const buf = await wb.xlsx.writeBuffer();
   return Buffer.from(buf);
 }
@@ -171,7 +171,7 @@ try {
       expect('EDIT:version history kept', history.status === 200 && (history.body || []).length >= 2, `${(history.body || []).length} versions`);
 
       // 8. duplicate identity on manual create
-      const dup = await api('POST', '/api/employees', { nameEn: 'Clone Person', number: 'EMP-999', iqamaNumber: '1234567890' });
+      const dup = await api('POST', '/api/employees', { nameEn: 'Clone Person', number: iqamaNumber: '1234567890' });
       expect('DATA:duplicate identity rejected on create', dup.status === 409, `status ${dup.status}`);
 
       // 9. delete / restore / purge
@@ -222,7 +222,7 @@ try {
       cookie = '';
       const login = await api('POST', '/api/login', { email: 'viewer@debug.test', password: 'viewer-password-123' });
       if (login.status === 200) {
-        const attempts = await api('POST', '/api/employees', { nameEn: 'Viewer Made This', number: 'EMP-777' });
+        const attempts = await api('POST', '/api/employees', { nameEn: 'Viewer Made This' });
         expect('PERMISSIONS:viewer write blocked', attempts.status === 403, `status ${attempts.status}`);
         const read = await api('GET', '/api/employees');
         expect('PERMISSIONS:viewer can read directory', read.status === 200, `status ${read.status}`);

@@ -33,8 +33,8 @@ function trashLabel(db,collection,row) {
   const record=jsonRecord(row);
   const employeeId=record.employeeId||row.employee_id;
   let employeeName='';
-  if(employeeId){const employee=db.prepare("SELECT data FROM employees WHERE id=?").get(employeeId);if(employee){const e=JSON.parse(employee.data);employeeName=e.nameAr||e.nameEn||e.number||'';}}
-  const label=record.nameAr||record.nameEn||record.name||record.title||record.filename||row.name||row.filename||record.number||record.type||record.period||record.workDate||record.startDate||record.id||row.id;
+  if(employeeId){const employee=db.prepare("SELECT data FROM employees WHERE id=?").get(employeeId);if(employee){const e=JSON.parse(employee.data);employeeName=e.nameAr||e.nameEn||e.iqamaNumber||'';}}
+  const label=record.nameAr||record.nameEn||record.name||record.title||record.filename||row.name||row.filename||record.type||record.period||record.workDate||record.startDate||record.id||row.id;
   return {label:String(label||row.id),employeeName,employeeId:employeeId||null};
 }
 

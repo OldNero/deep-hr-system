@@ -310,7 +310,7 @@ export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
               <select value={form.employeeId} onChange={event => { const employee = employees.find((item: Row) => item.id === event.target.value); if (employee) chooseEmployee(employee); }}>
                 <option value="">{t('اختر موظفاً', 'Select an employee')}</option>
                 {employees.map((employee: Row) => (
-                  <option key={employee.id} value={employee.id}>{employee.nameAr || employee.nameEn} — {employee.number || ''}</option>
+                  <option key={employee.id} value={employee.id}>{employee.nameAr || employee.nameEn}{employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}</option>
                 ))}
               </select>
             </label>
@@ -405,7 +405,7 @@ export function EosbPage({ data, api, t, money, showToast, fmtDate, lang }: {
               <tbody>
                 {records.map((record: Row) => (
                   <tr key={record.id}>
-                    <td><strong>{lang === 'ar' ? record.employeeNameAr : (record.employeeNameEn || record.employeeNameAr)}</strong><small>{record.employeeNumber}</small></td>
+                    <td><strong>{lang === 'ar' ? record.employeeNameAr : (record.employeeNameEn || record.employeeNameAr)}</strong><small>{record.employeeIqamaNumber}</small></td>
                     <td>{fmtDate(record.lastWorkingDay)}</td>
                     <td>{lang === 'ar' ? record.exitReasonAr : record.exitReasonEn}</td>
                     <td>{t(`${record.tenureYears}س ${record.tenureMonths}ش ${record.tenureDays}ي`, `${record.tenureYears}y ${record.tenureMonths}m ${record.tenureDays}d`)}</td>

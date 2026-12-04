@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { openDatabase, getSetting, setSetting } from '../server/db.mjs';
 import { createRecord, listRecords, initBusiness, updateRecord } from '../server/business.mjs';
 import { companyEmployeeFields, installCompanyEmployeeProfile } from '../server/company-employee-profile.mjs';
-import { companySourceHeaders, prepareCompanyEmployeeSnapshot, proposedCompanyEmployeeNumber } from '../scripts/prepare-company-import.mjs';
+import { companySourceHeaders, prepareCompanyEmployeeSnapshot } from '../scripts/prepare-company-import.mjs';
 import { csv, makePreview } from '../server/imports.mjs';
 import { moneyToHalalas, hijriToGregorian } from '../server/calculations.mjs';
 
@@ -50,9 +50,9 @@ test('company profile installs optional classified references once and preserves
   assert.equal(listRecords(db, 'customFields').find(field => field.key === 'company_national_address').classification, 'identity');
 });
 
-test('prepared source uses stable identity-derived proposals and literal salary references without computing missing components', () => {
+test('prepared source uses the exact ID/Iqama and literal salary references without computing missing components', () => {
   const result = prepareCompanyEmployeeSnapshot(snapshot()); const record = result.records[0].record;
-  assert.equal(result.report.counts.readyForPreview, 1); assert.equal(record.number, proposedCompanyEmployeeNumber('2000000001')); assert.notEqual(record.number, '9999');
+  assert.equal(result.report.counts.readyForPreview, 1); assert.equal(record.iqamaNumber, '2000000001');
   assert.equal(record.joinDate, '2020-01-01'); assert.equal(record.company_gross_salary_reference, '1000.00'); assert.equal(record.company_basic_salary_reference, '650.00');
   assert.equal(record.basicSalaryHalala, undefined); assert.equal(record.allowancesHalala, undefined); assert.equal(record.branchId, undefined); assert.equal(record.jobTitleId, undefined);
   assert.equal(record.company_leave_balance_reference, '99'); assert.equal(result.report.counts.salaryComponentsReconciled, 1);
@@ -72,22 +72,20 @@ test('unknown worker statuses and missing or ambiguous joining dates are withhel
 });
 
 test('invalid and duplicate identities are quarantined and formulas outside reference fields are never used', () => {
-  const invalid = prepareCompanyEmployeeSnapshot(snapshot({ 'رقم الهوية': 'INVALID-FICTIONAL' })); assert.equal(invalid.quarantine.length, 1); assert.equal(invalid.records.length, 0); assert.equal(invalid.quarantine[0].record.number, undefined);
+  const invalid = prepareCompanyEmployeeSnapshot(snapshot({ 'رقم الهوية': 'INVALID-FICTIONAL' })); assert.equal(invalid.quarantine.length, 1); assert.equal(invalid.records.length, 0);
   const duplicate = prepareCompanyEmployeeSnapshot(snapshot({}, { 'الاسم': 'موظف خيالي آخر' })); assert.equal(duplicate.quarantine.length, 2); assert.equal(duplicate.records.length, 0);
   const nameless = prepareCompanyEmployeeSnapshot(snapshot({ 'الاسم': '' })); assert.equal(nameless.quarantine.length, 1); assert.equal(nameless.report.reasonCounts.missing_employee_name, 1);
   const unsafe = prepareCompanyEmployeeSnapshot(snapshot({ 'رقم الجوال': formula('0500000001', 'IMPORTXML("https://example.invalid","//data")') })); assert.equal(unsafe.quarantine.length, 1); assert.equal(unsafe.quarantine[0].record.phone, undefined); assert.equal(unsafe.report.reasonCounts.unsupported_formula, 1);
-  assert.throws(() => proposedCompanyEmployeeNumber('123'), /10-digit/);
 });
 
-test('an existing employee keeps their employee number when the sheet is imported again', async t => {
+test('an existing employee is matched by ID/Iqama when the sheet is imported again', async t => {
   const db = fixture(t);
-  const first = createRecord(db, 'employees', { number: 'EXISTING-001', nameAr: 'اسم خيالي قديم', iqamaNumber: '2000000001' });
+  const first = createRecord(db, 'employees', { nameAr: 'اسم خيالي قديم', iqamaNumber: '2000000001' });
   const headers = ['الاسم', 'رقم الهوية', 'تاريخ المباشرة'];
   const result = await preview(db, [headers, ['اسم خيالي محدث', '2000000001', '2026-01-01']]);
   assert.equal(result.summary.valid, 1, JSON.stringify(result.rows[0]?.errors));
   const row = result.rows[0];
   assert.equal(row.action, 'update'); assert.equal(row.existingId, first.id);
-  assert.equal(row.data.number, undefined, 'the sheet cannot invent or replace an employee number');
   assert.equal(row.changes.nameAr.after, 'اسم خيالي محدث');
 });
 

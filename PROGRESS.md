@@ -79,7 +79,7 @@ Still partial: the first-run wizard does not finish every policy/provider decisi
 
 ## Part 3 — employees, custom fields and documents
 
-The directory/profile includes separate Arabic/English names, stable employee code, branch/department/job, employment dates/status, contact/nationality/address, identity/passport/permit/health expiry fields, basic salary/allowances, IBAN, emergency contact, notes and protected photo/file references where granted. Salary/assignment edits require an effective date. Salary/employment history and immutable record versions preserve prior values; separate contract records can retain predecessors. Indefinite contracts do not require a fictional expiry.
+The directory/profile includes separate Arabic/English names, stable ID/Iqama number, branch/department/job, employment dates/status, contact/nationality/address, identity/passport/permit/health expiry fields, basic salary/allowances, IBAN, emergency contact, notes and protected photo/file references where granted. Salary/assignment edits require an effective date. Salary/employment history and immutable record versions preserve prior values; separate contract records can retain predecessors. Indefinite contracts do not require a fictional expiry.
 
 Custom-field creation supports text, multiline, number, money, date, yes/no, dropdown, multi-select and attachment references, bilingual labels, basic validation/requiredness and classification. Values are available to forms, directory columns, supported filters, imports, exports and template variables. Archiving retains values and labels. Duplicate keys and unsafe key/type edits are rejected. Tests cover typed values, archived history, field permissions and opening an older record after definition changes.
 
@@ -293,11 +293,11 @@ The installation holds **1** template, and 154 tests pass.
 
 A harness (`scripts/debug-form.mjs`, 40 assertions) drove the whole path against a throwaway database: employee, preview, the approval gate, issuance, frozen snapshot, the rendered HTML and the generated PDF, plus negative and permission cases. The path itself was sound — a draft is refused with a clear message and the UI disables the button; issuing after approval produces `AM-YYYYMMDD-XXXXXXXX`, freezes the content and the letterhead, and the PDF renders with the corporate header and footer.
 
-The real defect was in the data, not the flow. **Every one of the 80 employees in the register was blocked from this form**, so it could not be issued for anyone. The preview treated any unresolved `employee.*` variable as a blocker, and the import had recorded no employee number for all 80, no joining date for 66, and no phone or e-mail for many more. The Issue button stayed disabled with "missing required data" and no route forward.
+The real defect was in the data, not the flow. **Every one of the 80 employees in the register was blocked from this form**, so it could not be issued for anyone. The preview treated any unresolved `employee.*` variable as a blocker, and the import had no joining date for 66 and no phone or e-mail for many more. The Issue button stayed disabled with "missing required data" and no route forward.
 
 Two corrections:
 
-- **Optional employee fields no longer block issuance.** A missing number, phone, e-mail, department or job title now prints as a blank cell. The employee's name and identity number remain mandatory, so a document that cannot identify the person is still refused — a test covers both halves.
+- **Optional employee fields no longer block issuance.** A missing phone, e-mail, department or job title now prints as a blank cell. The employee's name and identity number remain mandatory, so a document that cannot identify the person is still refused — a test covers both halves.
 - **The commencement date is entered on the form** rather than read from the employee record, because 66 of the 80 employees have no joining date recorded and the date is the subject of this document.
 
 After the change the form previews cleanly for **80 of 80** employees through the running server. The installed form was refreshed with the corrected definition while keeping its approved status: its printed wording is unchanged, only the value sources moved. Suite: 155/155.
@@ -306,7 +306,7 @@ After the change the form previews cleanly for **80 of 80** employees through th
 
 The commencement form no longer requires an existing employee before it can be used. Its first question is the commencement type:
 
-- **تعيين جديد / New hire** — a blank form. The issuer types the name, identity number, job title, employee number, the commencement date, phone, e-mail, national address and bank account. On issue, the typed identity becomes a new employee record and the document links to it. If the identity number already belongs to someone, issuance is refused and the issuer is pointed at the return flow, so a person cannot be created twice.
+- **تعيين جديد / New hire** — a blank form. The issuer types the name, identity number, job title, the commencement date, phone, e-mail, national address and bank account. On issue, the typed identity becomes a new employee record and the document links to it. If the identity number already belongs to someone, issuance is refused and the issuer is pointed at the return flow, so a person cannot be created twice.
 - **العودة من الإجازة / Returning from vacation** — the existing-employee picker appears, and choosing someone prefills the form from their record.
 
 The form is now fully input-driven: it no longer reads any `employee.*` autofill variable, so `previewTemplate` and `variables()` learned to work with no employee at all. A test covers the blank preview, the refusal of a missing identity number, and the two modes end to end. Suite: 156/156.
@@ -317,7 +317,7 @@ Two dialog defects were fixed after the owner reported that the form could not b
 
 The owner supplied `نموذج سلفة شركة ابو مهل.docx` and asked for it verbatim, fillable and printable like a Word document.
 
-`abu_mahal.advance_request` was added as a second company form, transcribed exactly: the eight employee and advance rows (employee, identity/employee number, job title, department, receipt date, amount in figures and words, reason, repayment schedule), then the Arabic and English undertaking paragraphs word for word, then the three signature blocks. It carries the same corporate header and footer, is bilingual row by row, is input-driven, and is approved for use.
+`abu_mahal.advance_request` was added as a second company form, transcribed exactly: the eight employee and advance rows (employee, ID/Iqama number, job title, department, receipt date, amount in figures and words, reason, repayment schedule), then the Arabic and English undertaking paragraphs word for word, then the three signature blocks. It carries the same corporate header and footer, is bilingual row by row, is input-driven, and is approved for use.
 
 Filling and printing: the A4 preview in the fill dialog now has a **Print** button that sends the rendered form to the browser's print dialog, so a form can be typed, checked and printed without issuing anything. Choosing an employee prefills the advance form too — the picker now appears for any form that has no new-hire/return choice, and it fills the department name and receipt date as well.
 

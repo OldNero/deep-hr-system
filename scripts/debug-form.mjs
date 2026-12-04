@@ -53,7 +53,7 @@ while (!log.includes('http://127.0.0.1:' + PORT)) {
 
 const newHire = {
   commencement_type: 'new', employee_name: 'موظف جديد تجريبي', identity_number: '1234567890',
-  job_title: 'عامل', employee_number: 'EMP-9001', commencement_date: '2026-11-11',
+  job_title: 'عامل', commencement_date: '2026-11-11',
   phone: '0500000000', email: 'new@example.invalid',
   national_address: 'عنوان تجريبي', bank_account: 'SA0380000000608010167519',
 };
@@ -95,7 +95,6 @@ try {
   const hired = employees[0];
   expect('NEW:name stored', hired?.nameAr === 'موظف جديد تجريبي', hired?.nameAr);
   expect('NEW:identity stored', hired?.iqamaNumber === '1234567890', hired?.iqamaNumber);
-  expect('NEW:employee number stored', hired?.number === 'EMP-9001', hired?.number);
   expect('NEW:joining date stored', hired?.joinDate === '2026-11-11', hired?.joinDate);
   expect('NEW:phone stored', hired?.phone === '0500000000', hired?.phone);
   expect('NEW:document linked to the new employee', document?.employeeId === hired?.id);

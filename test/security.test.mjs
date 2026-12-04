@@ -144,12 +144,12 @@ test('viewer direct writes are denied and branch/sensitive data are excluded fro
 
 test('module restrictions apply to bootstrap, direct endpoints and report exports',async t=>{
   const {api,enroll}=await fixture(t);const owner=await enroll();
-  const employee=await api('/api/employees',{method:'POST',cookie:owner.cookie,body:{number:'MOD-001',nameEn:'Module test',joinDate:'2020-01-01'}});assert.equal(employee.status,201);
+  const employee=await api('/api/employees',{method:'POST',cookie:owner.cookie,body:{iqamaNumber:'1234567890',nameEn:'Module test',joinDate:'2020-01-01'}});assert.equal(employee.status,201);
   const viewer=await createViewer(api,owner.cookie,{modules:['employees'],permissions:{exports:true,reports:true}});
   assert.equal((await api('/api/contracts',{cookie:viewer.cookie})).status,403);
   assert.equal((await api('/api/reports/contracts.csv',{cookie:viewer.cookie})).status,403);
   const boot=await api('/api/bootstrap',{cookie:viewer.cookie});assert.equal(boot.status,200);assert.equal(boot.data.employees.length,1);assert.ok(!boot.data.templates?.length);assert.ok(!boot.data.contracts?.length);
-  const report=await api('/api/reports/employees.csv',{cookie:viewer.cookie});assert.equal(report.status,200);assert.ok(report.text.includes('MOD-001'));assert.ok(!report.text.includes('basicSalaryHalala'));
+  const report=await api('/api/reports/employees.csv',{cookie:viewer.cookie});assert.equal(report.status,200);assert.ok(report.text.includes('Module test'));assert.ok(!report.text.includes('basicSalaryHalala'));
 });
 
 test('medical documents and sick-leave explanations respect medical confidentiality',async t=>{
@@ -251,10 +251,10 @@ test('a branch-scoped viewer can preview global permitted templates without expo
   const {api,enroll}=await fixture(t);const owner=await enroll();const boot=await api('/api/bootstrap',{cookie:owner.cookie});const branch=boot.data.branches[0];
   const employee=await api('/api/employees',{method:'POST',cookie:owner.cookie,body:{number:'PREVIEW-001',nameEn:'Permitted preview employee',branchId:branch.id,joinDate:'2020-01-01',basicSalaryHalala:9876500}});assert.equal(employee.status,201);
   const leave=await api('/api/leave',{method:'POST',cookie:owner.cookie,body:{employeeId:employee.data.id,type:'sick',startDate:'2026-11-01',endDate:'2026-11-02',reason:'PRIVATE_PREVIEW_SICK_REASON_9X'}});assert.equal(leave.status,201);
-  const general=await api('/api/templates',{method:'POST',cookie:owner.cookie,body:{nameEn:'Permitted global template',content:'{{employee.name_en}} / {{employee.number}}',language:'en'}});assert.equal(general.status,201);
+  const general=await api('/api/templates',{method:'POST',cookie:owner.cookie,body:{nameEn:'Permitted global template',content:'{{employee.name_en}}',language:'en'}});assert.equal(general.status,201);
   const sensitive=await api('/api/templates',{method:'POST',cookie:owner.cookie,body:{nameEn:'Sensitive event template',content:'{{leave.reason}}',language:'en'}});assert.equal(sensitive.status,201);
   const viewer=await createViewer(api,owner.cookie,{branches:[branch.id]});
-  const allowed=await api(`/api/templates/${general.data.id}/preview`,{method:'POST',cookie:viewer.cookie,body:{employeeId:employee.data.id}});assert.equal(allowed.status,200,JSON.stringify(allowed.data));assert.ok(allowed.text.includes('PREVIEW-001'));assert.ok(!allowed.text.includes('98765'));assert.ok(!allowed.text.includes('salary.basic'));
+  const allowed=await api(`/api/templates/${general.data.id}/preview`,{method:'POST',cookie:viewer.cookie,body:{employeeId:employee.data.id}});assert.equal(allowed.status,200,JSON.stringify(allowed.data));assert.ok(allowed.text.includes('Permitted preview employee'));assert.ok(!allowed.text.includes('98765'));assert.ok(!allowed.text.includes('salary.basic'));
   const blocked=await api(`/api/templates/${sensitive.data.id}/preview`,{method:'POST',cookie:viewer.cookie,body:{employeeId:employee.data.id,eventType:'leave',eventId:leave.data.id}});assert.equal(blocked.status,403,JSON.stringify(blocked.data));assert.ok(!blocked.text.includes('PRIVATE_PREVIEW_SICK_REASON_9X'));
   assert.equal((await api(`/api/templates/${sensitive.data.id}/approve`,{method:'POST',cookie:owner.cookie,body:{reason:'Fictional sensitive wording review'}})).status,200);
   const issued=await api(`/api/templates/${sensitive.data.id}/issue`,{method:'POST',cookie:owner.cookie,body:{employeeId:employee.data.id,eventType:'leave',eventId:leave.data.id}});assert.equal(issued.status,201);assert.ok(issued.data.requiredPermissions.includes('medical'));

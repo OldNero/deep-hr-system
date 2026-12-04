@@ -15,7 +15,6 @@ type Props = {
   displayName: (employee: Row) => string;
   branchName: (id: string) => string;
   statusLabel: (value: string) => string;
-  showEmployeeNumber: boolean;
   onOpen: (employee: Row) => void;
 };
 
@@ -55,7 +54,7 @@ function Status({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function GlobalSearch({ employees, lang, t, can, displayName, branchName, statusLabel, showEmployeeNumber, onOpen }: Props) {
+export function GlobalSearch({ employees, lang, t, can, displayName, branchName, statusLabel, onOpen }: Props) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -77,7 +76,6 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
               name,
               employee.nameAr,
               employee.nameEn,
-              employee.number,
               employee.iqamaNumber,
               employee.passportNumber,
               employee.phone,
@@ -176,7 +174,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
           autoComplete="off"
           value={query}
           aria-label={t('البحث الشامل', 'Global search')}
-          placeholder={t('ابحث عن موظف: اسم، رقم، إقامة…', 'Search people: name, number, iqama…')}
+          placeholder={t('ابحث عن موظف: اسم، رقم الهوية / الإقامة…', 'Search people: name, ID/Iqama number…')}
           onChange={event => {
             setQuery(event.target.value);
             setOpen(true);
@@ -231,12 +229,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
                         <span>{employee.jobTitle || t('بدون مسمى', 'No job title')}</span>
                         <i />
                         <span>{branchName(employee.branchId)}</span>
-                        {showEmployeeNumber && employee.number && (
-                          <>
-                            <i />
-                            <span dir="ltr">{employee.number}</span>
-                          </>
-                        )}
+
                       </small>
                     </span>
                     <Status value={status(employee)} label={statusLabel(status(employee))} />
@@ -251,7 +244,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
             </>
           ) : (
             <p className="global-search-empty">
-              {t('جرّب الاسم أو رقم الموظف أو آخر أربعة أرقام من الإقامة.', 'Try a name, an employee number or the last four digits of an iqama.')}
+              {t('جرّب الاسم أو آخر أربعة أرقام من رقم الهوية / الإقامة.', 'Try a name or the last four digits of an ID/Iqama number.')}
             </p>
           )}
         </div>
@@ -298,7 +291,6 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
                           <span className="avatar">{initials(displayName(employee))}</span>
                           <span>
                             <strong>{displayName(employee) || '—'}</strong>
-                            {showEmployeeNumber && employee.number && <small dir="ltr">{employee.number}</small>}
                           </span>
                         </div>
                       </td>
