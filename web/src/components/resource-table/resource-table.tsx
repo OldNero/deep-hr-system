@@ -1,3 +1,12 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Select } from "@/select-control";
 import { renderCell } from "./cells";
 import { renderRowActions } from "./row-actions";
@@ -558,60 +567,62 @@ export function ResourceTable({
       ) : (
         <>
           <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
+            <Table>
+              <TableHeader>
+                <TableRow>
                   {!compact && (
-                    <th className="checkbox-cell">
-                      <input
-                        type="checkbox"
+                    <TableHead className="w-10">
+                      <Checkbox
                         aria-label={t("تحديد الكل", "Select all")}
                         checked={
                           selected.length === rows.length && rows.length > 0
                         }
-                        onChange={(e) =>
+                        onCheckedChange={(checked) =>
                           setSelected(
-                            e.target.checked ? rows.map((r: Row) => r.id) : []
+                            checked ? rows.map((r: Row) => r.id) : []
                           )
                         }
                       />
-                    </th>
+                    </TableHead>
                   )}
                   {shownCols.map(([key, title]: string[]) => (
-                    <th key={key}>{title}</th>
+                    <TableHead key={key}>{title}</TableHead>
                   ))}
-                  <th>{t("الإجراءات", "Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
+                  <TableHead>{t("الإجراءات", "Actions")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows
                   .slice((tablePage - 1) * 10, tablePage * 10)
                   .map((r: Row) => (
-                    <tr key={r.id}>
+                    <TableRow key={r.id}>
                       {!compact && (
-                        <td className="checkbox-cell">
-                          <input
-                            type="checkbox"
+                        <TableCell className="w-10">
+                          <Checkbox
                             aria-label={t("تحديد السجل", "Select record")}
                             checked={selected.includes(r.id)}
-                            onChange={(e) =>
+                            onCheckedChange={(checked) =>
                               setSelected(
-                                e.target.checked
+                                checked
                                   ? [...selected, r.id]
                                   : selected.filter((id: any) => id !== r.id)
                               )
                             }
                           />
-                        </td>
+                        </TableCell>
                       )}
                       {shownCols.map(([key]: string[]) => (
-                        <td key={key}>{renderCell(cellContext, r, key)}</td>
+                        <TableCell key={key}>
+                          {renderCell(cellContext, r, key)}
+                        </TableCell>
                       ))}
-                      <td>{renderRowActions(rowActionsContext, r)}</td>
-                    </tr>
+                      <TableCell>
+                        {renderRowActions(rowActionsContext, r)}
+                      </TableCell>
+                    </TableRow>
                   ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           <ResourcePagination
             rowsCount={rows.length}

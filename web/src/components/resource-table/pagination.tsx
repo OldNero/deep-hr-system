@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 type ResourcePaginationProps = {
   rowsCount: number;
@@ -28,22 +29,28 @@ export function ResourcePagination({
           )} of ${rowsCount} records`
         )}
       </span>
-      <div className="pagination">
-        <button
+      <div className="pagination flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
           aria-label={t("الصفحة السابقة", "Previous page")}
           disabled={tablePage === 1}
           onClick={() => setTablePage(tablePage - 1)}
         >
           <ChevronRight size={16} />
-        </button>
-        <span>{countText(tablePage)}</span>
-        <button
+        </Button>
+        <span className="min-w-6 text-center text-sm">{countText(tablePage)}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
           aria-label={t("الصفحة التالية", "Next page")}
           disabled={tablePage * 10 >= rowsCount}
           onClick={() => setTablePage(tablePage + 1)}
         >
           <ChevronLeft size={16} />
-        </button>
+        </Button>
       </div>
     </div>
   );

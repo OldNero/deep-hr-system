@@ -1,6 +1,8 @@
 import { Download, Printer, Search, SlidersHorizontal } from "lucide-react";
 
-import { Select } from "@/select-control";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type ResourceToolbarProps = {
   collection: string;
@@ -37,10 +39,11 @@ export function ResourceToolbar({
 }: ResourceToolbarProps) {
   return (
     <div className="table-toolbar">
-      <div className="table-search">
-        <Search size={17} />
-        <input
+      <div className="relative min-w-48 flex-1 sm:max-w-sm">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
           aria-label={t("بحث في السجلات", "Search records")}
+          className="ps-9"
           placeholder={
             collection === "employees"
               ? t(
@@ -54,24 +57,24 @@ export function ResourceToolbar({
         />
       </div>
       <div className="toolbar-actions">
-        <Select
-          aria-label={t("ترتيب السجلات", "Sort records")}
-          className="control"
-          value={sort}
-          onChange={(e: any) => setSort(e.target.value)}
-        >
-          <option value="name">{t("ترتيب بالاسم", "Sort by name")}</option>
-          <option value="recent">{t("الأحدث أولاً", "Most recent")}</option>
-        </Select>
+        <UiSelect value={sort || "recent"} onValueChange={(value) => setSort(value)}>
+          <SelectTrigger size="sm" aria-label={t("ترتيب السجلات", "Sort records")} className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="name">{t("ترتيب بالاسم", "Sort by name")}</SelectItem>
+            <SelectItem value="recent">{t("الأحدث أولاً", "Most recent")}</SelectItem>
+          </SelectContent>
+        </UiSelect>
         {collection === "employees" && (
-          <button className="button secondary small" onClick={onColumns}>
+          <Button type="button" variant="outline" size="sm" onClick={onColumns}>
             <SlidersHorizontal size={15} />
             {t("الأعمدة", "Columns")}
-          </button>
+          </Button>
         )}
         {can("reports") && can("print") && (
+          <Button asChild variant="outline" size="sm">
           <a
-            className="button secondary small"
             target="_blank"
             href={`/api/reports/${collection}.html?branch=${branch}&lang=${lang}&search=${encodeURIComponent(
               search
@@ -86,10 +89,11 @@ export function ResourceToolbar({
             <Printer size={15} />
             {t("طباعة", "Print")}
           </a>
+          </Button>
         )}
         {can("reports") && can("exports") && (
+          <Button asChild variant="outline" size="sm">
           <a
-            className="button secondary small"
             href={`/api/reports/${collection}.csv?branch=${branch}&lang=${lang}&search=${encodeURIComponent(
               search
             )}&customField=${encodeURIComponent(
@@ -103,6 +107,7 @@ export function ResourceToolbar({
             <Download size={15} />
             {t("تصدير", "Export")}
           </a>
+          </Button>
         )}
       </div>
     </div>
