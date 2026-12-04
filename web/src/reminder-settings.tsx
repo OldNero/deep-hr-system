@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DEFAULT_NOTIFICATION_ORDER, NOTIFICATION_ORDER_OPTIONS } from './notification-order';
 
 type Row = Record<string, any>;
 type Props = {
@@ -24,6 +25,7 @@ const DOCUMENT_TYPES = [
 
 export function ReminderSettings({ data, users, api, t, lang, refresh, run }: Props) {
   const rules: Row[] = Array.isArray(data?.reminderRules) ? data.reminderRules : [];
+  const [order, setOrder] = useState(String(data?.notificationSettings?.order || DEFAULT_NOTIFICATION_ORDER));
   const [selected, setSelected] = useState(String(rules[0]?.id || ''));
   const [creating, setCreating] = useState(false);
   const rule = creating ? null : rules.find(item => item.id === selected) || rules[0] || null;
@@ -33,8 +35,22 @@ export function ReminderSettings({ data, users, api, t, lang, refresh, run }: Pr
   const admins = (Array.isArray(users) ? users : []).filter(user => user.role === 'administrator' && user.active !== false);
   const customFields = (Array.isArray(data?.customFields) ? data.customFields : []).filter((field: Row) => field.type === 'date' && field.status !== 'archived' && field.sourceReferenceOnly !== true);
   const choose = (item: Row) => { setCreating(false); setSelected(String(item.id)); };
+  const changeOrder = async (value: string) => {
+    const previous = order;
+    setOrder(value);
+    const saved = await run(async () => {
+      await api('/api/settings', { method: 'PUT', body: JSON.stringify({ notificationOrder: value }) });
+      await refresh();
+      return true;
+    }, t('تم تحديث ترتيب التنبيهات','Notification order updated'));
+    if (!saved) setOrder(previous);
+  };
   return <section className="card settings-card reminder-settings">
     <div className="card-head"><div><h2>{t('التنبيهات والمواعيد','Notifications and deadlines')}</h2><p>{t('حدد من يبدأ تنبيهه، ومتى يبدأ، وما أنواع المستندات التي تُراقب. لكل قاعدة تنبيه مستقلة.','Choose when a reminder starts, which document types it tracks, and who receives it. Each reminder rule is independent.')}</p></div></div>
+    <div className="reminder-order">
+      <label><span>{t('ترتيب التنبيهات','Notification order')}</span><select value={order} onChange={event => changeOrder(event.target.value)}>{NOTIFICATION_ORDER_OPTIONS.map(item => <option key={item.value} value={item.value}>{lang === 'ar' ? item.ar : item.en}</option>)}</select></label>
+      <small>{t('يُطبّق هذا الترتيب على قائمة التنبيهات لدى جميع المستخدمين.','This order applies to the notifications list for everyone.')}</small>
+    </div>
     <div className="reminder-settings-grid">
       <aside className="reminder-rule-list">
         <div className="reminder-rule-list-head"><strong>{t('قواعد التنبيه','Reminder rules')}</strong><span>{rules.length}</span></div>

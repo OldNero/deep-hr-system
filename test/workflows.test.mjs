@@ -161,6 +161,16 @@ test('bulk employee archive requires phrase and a current count, then retains li
   assert.ok(second.id);
 });
 
+test('notification order is a persisted company setting exposed to the browser',async t=>{
+  const {api}=await fixture(t);
+  const initial=await api('/api/settings');assert.equal(initial.status,200,JSON.stringify(initial.data));assert.equal(initial.data.notificationOrder,'due');
+  let boot=await api('/api/bootstrap');assert.equal(boot.status,200,JSON.stringify(boot.data));assert.equal(boot.data.notificationSettings.order,'due');
+  const changed=await api('/api/settings','PUT',{notificationOrder:'urgency'});assert.equal(changed.status,200,JSON.stringify(changed.data));assert.equal(changed.data.notificationOrder,'urgency');
+  boot=await api('/api/bootstrap');assert.equal(boot.data.notificationSettings.order,'urgency');
+  assert.equal((await api('/api/settings','PUT',{notificationOrder:'not-an-order'})).status,400);
+  assert.equal((await api('/api/settings')).data.notificationOrder,'urgency');
+});
+
 test('salary changes have an explicit effective date and issued documents retain their original snapshot',async t=>{
   const {api,makeEmployee}=await fixture(t);const employee=await makeEmployee('HIST-001');
   const noDate=await api(`/api/employees/${employee.id}`,'PUT',{version:employee.version,basicSalaryHalala:400000});assert.equal(noDate.status,400,JSON.stringify(noDate.data));
