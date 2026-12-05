@@ -27,3 +27,9 @@ test-output/
 # commencement PDF names him). They stay on this machine; the redacted copies
 # under web/public/forms are the ones that ship.
 /forms/archive/
+
+# Local operational state: the service HOME is this checkout, so the SSH deploy
+# keys and npm caches land inside it. Never commit them.
+/.ssh/
+/.cache/
+/.npm/
