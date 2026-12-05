@@ -333,10 +333,10 @@ select:not(.select-native):disabled{opacity:.55;cursor:not-allowed}
 .settings-toggle input{margin:0}
 .settings-form>.muted{padding:0 27px 24px;font-size:12px;line-height:1.9}
 @media(max-width:640px){.settings-toggle{padding:18px 19px 4px}.settings-form>.muted{padding:0 19px 20px}}
-.select-search{height:32px;padding:0 8px;gap:6px}
+.select-search{flex:0 0 auto;height:32px;padding:0 8px;gap:6px}
 .select-search input{height:auto;min-height:0;line-height:1.9;font-size:12.5px}
 .select-menu{max-height:300px}
-.select-option{min-height:0;padding:6px 9px}
+.select-option{flex:0 0 auto;padding:6px 9px}
 
 .workspace-filter .searchable-select input{padding-inline-end:26px}
 html[data-theme=dark]{color-scheme:dark}

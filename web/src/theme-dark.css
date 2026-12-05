@@ -285,10 +285,10 @@ html[data-theme="dark"] .select-option.is-selected{background:#0f173d;color:#1e4
 html[data-theme="dark"] .select-option:disabled{opacity:.45;cursor:not-allowed}
 html[data-theme="dark"] .select-empty{padding:12px 9px;color:#434a56;font-size:12px;text-align:center}
 html[data-theme="dark"] .form-grid .select-trigger,html[data-theme="dark"] .settings-form .select-trigger{min-height:39px;font-size:14px}
-html[data-theme="dark"] .select-search{height:32px;padding:0 8px;gap:6px}
+html[data-theme="dark"] .select-search{flex:0 0 auto;height:32px;padding:0 8px;gap:6px}
 html[data-theme="dark"] .select-search input{height:auto;min-height:0;line-height:1.9;font-size:12.5px}
 html[data-theme="dark"] .select-menu{max-height:300px}
-html[data-theme="dark"] .select-option{min-height:0;padding:6px 9px}
+html[data-theme="dark"] .select-option{flex:0 0 auto;padding:6px 9px}
 
 html[data-theme="dark"] .workspace-filter .searchable-select input{padding-inline-end:26px}
 html[data-theme="dark"] html[data-theme=dark]{color-scheme:dark}
