@@ -43,6 +43,13 @@ export const eosbCreateSchema = base
   .extend({ employeeId: z.string().trim().min(1) })
   .superRefine(datesInOrder);
 
+export const eosbUpdateSchema = base
+  .extend({
+    employeeId: z.string().trim().min(1),
+    version: z.number().int().positive(),
+  })
+  .superRefine(datesInOrder);
+
 export const eosbStatusSchema = z
   .object({
     status: z.enum(['approved', 'paid']),
@@ -54,5 +61,6 @@ export const eosbStatusSchema = z
 
 export type EosbCalculationInput = z.infer<typeof eosbCalculationSchema>;
 export type EosbCreateInput = z.infer<typeof eosbCreateSchema>;
+export type EosbUpdateInput = z.infer<typeof eosbUpdateSchema>;
 export type EosbPreviewInput = z.infer<typeof eosbPreviewSchema>;
 export type EosbStatusInput = z.infer<typeof eosbStatusSchema>;

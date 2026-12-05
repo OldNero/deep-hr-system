@@ -109,6 +109,71 @@ test('preview auto-fills employee data without persisting a settlement', async (
   }
 });
 
+test('draft settlements can be edited and recalculated, approved ones cannot', async () => {
+  const { db, employee, invoke } = fixture();
+  try {
+    const created = await invoke('/api/eosb', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'resignation',
+      unpaidSalaryDays: 3,
+      unusedLeaveDays: 5,
+      deductionsAmount: 10000,
+      deductionsNotes: 'First draft',
+    });
+    assert.equal(created.data.version, 1);
+
+    const edit = {
+      employeeId: employee.id,
+      hireDate: '2020-01-01',
+      lastWorkingDay: '2026-01-01',
+      exitReason: 'employer_termination',
+      lastMonthlyWage: 600000,
+      unpaidSalaryDays: 0,
+      unusedLeaveDays: 0,
+      deductionsAmount: 10000,
+      deductionsNotes: 'Corrected draft',
+    };
+
+    const updated = await invoke(`/api/eosb/${created.data.id}`, {
+      ...edit,
+      version: created.data.version,
+    }, 'PATCH');
+    assert.equal(updated.data.status, 'draft');
+    assert.equal(updated.data.version, 2);
+    assert.equal(updated.data.lastWorkingDay, '2026-01-01');
+    assert.equal(updated.data.unpaidSalaryDays, 0);
+    assert.equal(updated.data.deductionsNotes, 'Corrected draft');
+    assert.equal(updated.data.tenureYears, 6);
+    assert.notEqual(updated.data.finalNetPayout, created.data.finalNetPayout);
+
+    await assert.rejects(
+      invoke(`/api/eosb/${created.data.id}`, { ...edit, version: created.data.version }, 'PATCH'),
+      (error) => error.status === 409,
+    );
+
+    await assert.rejects(
+      invoke(`/api/eosb/${created.data.id}`, { ...edit, employeeId: 'someone-else', version: updated.data.version }, 'PATCH'),
+      (error) => error.status === 409,
+    );
+
+    const approved = await invoke(`/api/eosb/${created.data.id}/status`, {
+      status: 'approved',
+      version: updated.data.version,
+      markEmployeeEnded: false,
+      reason: '',
+    }, 'PATCH');
+    assert.equal(approved.data.status, 'approved');
+
+    await assert.rejects(
+      invoke(`/api/eosb/${created.data.id}`, { ...edit, version: approved.data.version }, 'PATCH'),
+      (error) => error.status === 409,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test('settlement lifecycle stores calculations and ends the employee on approval', async () => {
   const { db, user, employee, invoke } = fixture();
   try {

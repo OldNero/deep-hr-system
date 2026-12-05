@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import {calculateEosb, deadlineFor, EXIT_REASONS} from './eosb.calculator.ts';
-import {eosbCreateSchema, eosbPreviewSchema, eosbStatusSchema} from './eosb.schema.ts';
+import {eosbCreateSchema, eosbPreviewSchema, eosbStatusSchema, eosbUpdateSchema} from './eosb.schema.ts';
 import {createPdf} from './printing.mjs';
 import {getSetting} from './db.mjs';
 
@@ -170,6 +170,28 @@ function insertRecord(db, input, calculation, employee, user) {
     calculation.payoutDeadlineDate, user.id, now, now,
   );
   return recordById(db, id);
+}
+
+function updateDraftRecord(db, record, input, calculation) {
+  const now = stamp();
+  const result = db.prepare(`UPDATE end_of_service_settlements SET
+    hire_date=?,last_working_day=?,exit_reason=?,last_monthly_wage=?,
+    unpaid_salary_days=?,unused_leave_days=?,deductions_amount=?,deductions_notes=?,
+    tenure_years=?,tenure_months=?,tenure_days=?,total_tenure_decimal=?,
+    first_5_years_eosb=?,beyond_5_years_eosb=?,gross_eosb=?,eosb_multiplier=?,net_eosb=?,
+    unpaid_salary_amount=?,unused_leave_amount=?,total_gross_settlement=?,final_net_payout=?,
+    payout_deadline_date=?,updated_at=?,version=version+1
+    WHERE id=? AND version=?`).run(
+    input.hireDate, input.lastWorkingDay, input.exitReason, input.lastMonthlyWage,
+    input.unpaidSalaryDays, input.unusedLeaveDays, input.deductionsAmount, input.deductionsNotes,
+    calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
+    calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
+    calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
+    calculation.unusedLeaveAmount, calculation.totalGrossSettlement, calculation.finalNetPayout,
+    calculation.payoutDeadlineDate, now, record.id, record.version,
+  );
+  if (Number(result?.changes ?? 0) !== 1) fail('تم تعديل التسوية من مستخدم آخر؛ أعد التحميل / Settlement changed; refresh and retry', 409);
+  return recordById(db, record.id);
 }
 
 function listSettlements(db, user, query) {
@@ -445,6 +467,26 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
     const record = recordById(db, first);
     if (!record || !scopeAllowed(user, db, record.employeeId)) fail('التسوية غير موجودة / Settlement not found', 404);
     return {data:record};
+  }
+
+  if (!second && method === 'PATCH') {
+    const record = recordById(db, first);
+    if (!record || !scopeAllowed(user, db, record.employeeId)) fail('التسوية غير موجودة / Settlement not found', 404);
+    const input = parseInput(eosbUpdateSchema, body);
+    if (input.employeeId !== record.employeeId) fail('لا يمكن تغيير موظف التسوية / The settlement employee cannot be changed', 409);
+    if (record.status !== 'draft') fail('يمكن تعديل المسودات فقط / Only draft settlements can be edited', 409);
+    if (input.version !== record.version) fail('تم تعديل التسوية من مستخدم آخر؛ أعد التحميل / Settlement changed; refresh and retry', 409);
+    const calculation = calculateEosb(input);
+    const updated = updateDraftRecord(db, record, input, calculation);
+    audit?.({
+      action:'eosb.updated',
+      entity:'end_of_service_settlements',
+      recordId:record.id,
+      before:record,
+      after:updated,
+      reason:input.deductionsNotes || 'EOSB draft updated',
+    });
+    return {data:updated};
   }
 
   if (second === 'export' && method === 'GET') {

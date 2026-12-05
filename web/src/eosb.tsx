@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Plus, Receipt, RefreshCw, Save, Users, Wallet } from 'lucide-react';
+import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -195,6 +195,15 @@ export function EosbPage({
   const [records, setRecords] = useState<Row[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
+  const [editing, setEditing] = useState<Row | null>(null);
+
+  const employeeOptions = useMemo(() => {
+    const rows = [...employees];
+    if (editing?.employee && !rows.some((item: Row) => item.id === editing.employeeId)) {
+      rows.unshift(editing.employee);
+    }
+    return rows;
+  }, [employees, editing]);
 
   async function loadRecords(filter = statusFilter) {
     setListLoading(true);
@@ -280,14 +289,42 @@ export function EosbPage({
     if (!form.lastWorkingDay) return showToast(t('أدخل آخر يوم عمل', 'Enter the last working day'));
     setBusy(true);
     try {
-      const created = await api('/api/eosb', { method: 'POST', body: JSON.stringify(payload) });
-      setRecords(current => [created, ...current]);
-      showToast(t('تم حفظ التسوية كمسودة', 'Settlement saved as a draft'));
+      const body = editing ? { ...payload, version: editing.version } : payload;
+      const saved = await api(editing ? `/api/eosb/${editing.id}` : '/api/eosb', {
+        method: editing ? 'PATCH' : 'POST',
+        body: JSON.stringify(body),
+      });
+      setRecords(current => editing
+        ? current.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...current]);
+      showToast(editing ? t('تم تحديث المسودة', 'Draft updated') : t('تم حفظ التسوية كمسودة', 'Settlement saved as a draft'));
+      setEditing(null);
     } catch (error: any) {
-      showToast(error.message || t('تعذر حفظ التسوية', 'Unable to save the settlement'));
+      showToast(error.message || (editing ? t('تعذر تحديث التسوية', 'Unable to update the settlement') : t('تعذر حفظ التسوية', 'Unable to save the settlement')));
     } finally {
       setBusy(false);
     }
+  }
+
+  function startEdit(record: Row) {
+    setEditing(record);
+    setForm({
+      employeeId: record.employeeId,
+      hireDate: record.hireDate || '',
+      lastWorkingDay: record.lastWorkingDay || todayRiyadh(),
+      exitReason: record.exitReason || 'resignation',
+      lastMonthlyWage: (Number(record.lastMonthlyWage || 0) / 100).toFixed(2),
+      unpaidSalaryDays: String(record.unpaidSalaryDays ?? 0),
+      unusedLeaveDays: String(record.unusedLeaveDays ?? 0),
+      deductionsAmount: (Number(record.deductionsAmount || 0) / 100).toFixed(2),
+      deductionsNotes: record.deductionsNotes || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    resetForm();
   }
 
   async function changeStatus(record: Row, status: 'approved' | 'paid') {
@@ -314,6 +351,7 @@ export function EosbPage({
   }
 
   function resetForm() {
+    setEditing(null);
     const first = employees[0];
     if (first) chooseEmployee(first);
     else setForm({ employeeId: '', hireDate: '', lastWorkingDay: todayRiyadh(), exitReason: 'resignation', lastMonthlyWage: '', unpaidSalaryDays: '0', unusedLeaveDays: '0', deductionsAmount: '0', deductionsNotes: '' });
@@ -344,8 +382,8 @@ export function EosbPage({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <Card>
           <CardHeader>
-            <CardTitle>{t('بيانات التسوية', 'Settlement details')}</CardTitle>
-            <CardDescription>{t('اختر الموظف ثم راجع بياناته قبل الحساب.', 'Choose the employee, then review the details before calculating.')}</CardDescription>
+            <CardTitle>{editing ? t('تعديل مسودة التسوية', 'Edit settlement draft') : t('بيانات التسوية', 'Settlement details')}</CardTitle>
+            <CardDescription>{editing ? t('عدّل بيانات التسوية ثم احفظ التعديلات؛ يُعاد الحساب تلقائياً.', 'Update the settlement details and save; the values are recalculated automatically.') : t('اختر الموظف ثم راجع بياناته قبل الحساب.', 'Choose the employee, then review the details before calculating.')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -353,8 +391,9 @@ export function EosbPage({
                 <Label>{t('الموظف', 'Employee')}</Label>
                 <Select
                   value={form.employeeId || undefined}
+                  disabled={Boolean(editing)}
                   onValueChange={(value) => {
-                    const employee = employees.find((item: Row) => item.id === value);
+                    const employee = employeeOptions.find((item: Row) => item.id === value);
                     if (employee) chooseEmployee(employee);
                   }}
                 >
@@ -362,7 +401,7 @@ export function EosbPage({
                     <SelectValue placeholder={t('اختر موظفاً', 'Select an employee')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {employees.map((employee: Row) => (
+                    {employeeOptions.map((employee: Row) => (
                       <SelectItem key={employee.id} value={employee.id}>
                         {employee.nameAr || employee.nameEn}
                         {employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}
@@ -370,6 +409,9 @@ export function EosbPage({
                     ))}
                   </SelectContent>
                 </Select>
+                {editing && (
+                  <small className="text-xs text-muted-foreground">{t('لا يمكن تغيير الموظف في مسودة محفوظة.', 'The employee of a saved draft cannot be changed.')}</small>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -443,9 +485,14 @@ export function EosbPage({
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" onClick={saveDraft} disabled={busy || !form.employeeId}>
                 {busy ? <LoaderCircle className="animate-spin" /> : <Save />}
-                {t('حفظ كمسودة', 'Save draft')}
+                {editing ? t('حفظ التعديلات', 'Update draft') : t('حفظ كمسودة', 'Save draft')}
               </Button>
-              <small className="text-xs text-muted-foreground">{t('يمكن اعتماد التسوية بعد الحفظ، ثم تسجيل الدفع.', 'After saving, approve the settlement and then record payment.')}</small>
+              {editing && (
+                <Button type="button" variant="outline" onClick={cancelEdit} disabled={busy}>
+                  <X /> {t('إلغاء التعديل', 'Cancel edit')}
+                </Button>
+              )}
+              <small className="text-xs text-muted-foreground">{editing ? t('سيُعاد حساب المكافأة وفق البيانات المعدّلة.', 'The benefit is recalculated from the edited details.') : t('يمكن اعتماد التسوية بعد الحفظ، ثم تسجيل الدفع.', 'After saving, approve the settlement and then record payment.')}</small>
             </div>
           </CardContent>
         </Card>
@@ -522,6 +569,11 @@ export function EosbPage({
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {record.status === 'draft' && (
+                            <Button type="button" size="sm" variant="outline" onClick={() => startEdit(record)} disabled={busy}>
+                              <Pencil /> {t('تعديل', 'Edit')}
+                            </Button>
+                          )}
                           {record.status === 'draft' && (
                             <Button type="button" size="sm" variant="outline" onClick={() => changeStatus(record, 'approved')} disabled={busy}>
                               <CheckCircle2 /> {t('اعتماد', 'Approve')}
