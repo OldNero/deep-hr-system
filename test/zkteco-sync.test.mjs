@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../server/db.mjs';
-import { initBusiness, listRecords, createRecord, updateRecord } from '../server/business.mjs';
+import { initBusiness, listRecords, createRecord, updateRecord, recalculateAttendance } from '../server/business.mjs';
 import { aggregateDevicePunches, syncZkteco } from '../server/zkteco-sync.mjs';
 
 const WINDOWS = [{ start: '10:00', end: '18:00', startMinute: 600, endMinute: 1080 }];
@@ -116,6 +116,44 @@ test('syncZkteco merges a delta with existing device punches', async t => {
   assert.equal(saved.checkIn, '09:55');
   assert.equal(saved.checkOut, '18:05');
   assert.equal(saved.devicePunches.length, 2);
+});
+
+test('syncZkteco adopts an empty scheduled row instead of skipping the day', async t => {
+  const { db, worker } = fixture(t);
+  const calculated = recalculateAttendance(db, { fromDate: '2026-10-01', toDate: '2026-10-01', now: new Date('2026-10-01T00:05:00') });
+  assert.equal(calculated.created, 1);
+  const placeholder = listRecords(db, 'attendance').find(a => a.employeeId === worker.id);
+  assert.equal(placeholder.source, 'schedule');
+  assert.equal(placeholder.checkIn, null);
+  assert.equal(placeholder.checkOut, null);
+  const result = await syncZkteco({
+    db, ip: 'device-test', sinceDays: 60, now: new Date('2026-10-01T19:00:00'),
+    fetchPunches: async () => [punch('2026-10-01 09:55:00'), punch('2026-10-01 18:05:00')],
+  });
+  assert.equal(result.created, 0);
+  assert.equal(result.refreshed, 1);
+  assert.equal(listRecords(db, 'attendance').length, 1);
+  const saved = listRecords(db, 'attendance').find(a => a.id === placeholder.id);
+  assert.equal(saved.source, 'zkteco_device');
+  assert.equal(saved.checkIn, '09:55');
+  assert.equal(saved.checkOut, '18:05');
+});
+
+test('syncZkteco leaves the departure empty while only the arrival is punched', async t => {
+  const { db, worker } = fixture(t);
+  const shift = listRecords(db, 'shifts').find(s => s.builtinKey === 'attendance.hq');
+  const existing = createRecord(db, 'attendance', {
+    employeeId: worker.id, workDate: '2026-11-22', shiftId: shift.id,
+    checkIn: null, checkOut: null, source: 'zkteco_device', sourceReference: 'zkteco:device-test:1:2026-11-22',
+  });
+  const result = await syncZkteco({
+    db, ip: 'device-test', sinceDays: 60, now: new Date('2026-11-22T12:00:00'),
+    fetchPunches: async () => [punch('2026-11-22 09:55:00')],
+  });
+  assert.equal(result.refreshed, 1);
+  const saved = listRecords(db, 'attendance').find(a => a.id === existing.id);
+  assert.equal(saved.checkIn, '09:55');
+  assert.equal(saved.checkOut, null);
 });
 
 test('syncZkteco skips a locked payroll period', async t => {

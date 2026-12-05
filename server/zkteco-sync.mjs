@@ -2,6 +2,7 @@
 // Read-only towards the device: it only requests the attendance log.
 import { randomUUID } from 'node:crypto';
 import { createRecord, listRecords, updateRecord, inTransaction } from './business.mjs';
+import { getSetting } from './db.mjs';
 
 const pad = n => String(n).padStart(2, '0');
 const dateOnly = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -13,6 +14,34 @@ function addDays(date, days) {
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
 const minutesOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const weekdayOf = date => new Date(date + 'T00:00:00Z').getUTCDay();
+
+// Payroll follows the company cycle (by default the 21st to the 20th), so a settled
+// '2026-11' payroll locks 21 Oct–20 Nov — not the whole calendar month of November.
+// Locking by `workDate.slice(0, 7)` therefore dropped punches for the open days of a
+// partially settled month.
+function payrollStartDayOf(db) {
+  try {
+    const day = Number(getSetting(db, 'payrollRules', {})?.periodStartDay);
+    return Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1;
+  } catch {
+    return 1;
+  }
+}
+
+// Inverse of the app's periodBounds(): same rules as payrollPeriodForDate() in
+// business.mjs, so the sync locks exactly the cycles payroll considers closed.
+export function payrollPeriodForDate(workDate, startDayRaw = 1) {
+  const startDay = Math.min(Math.max(Number(startDayRaw) || 1, 1), 28);
+  const text = String(workDate || '').slice(0, 10);
+  if (startDay === 1) return text.slice(0, 7);
+  const [year, month, day] = text.split('-').map(Number);
+  let nextYear = year, nextMonth = month;
+  if (day >= startDay) {
+    nextMonth += 1;
+    if (nextMonth > 12) { nextMonth = 1; nextYear += 1; }
+  }
+  return `${nextYear}-${pad(nextMonth)}`;
+}
 
 function assignmentActive(assignment, date) {
   if (assignment.status !== 'active') return false;
@@ -51,7 +80,7 @@ function withinWindow(minutes, windows) {
   return minutes >= first.startMinute - 120 && minutes <= last.endMinute + 240;
 }
 
-export function aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing = new Set(), lockedPeriods = new Set() }) {
+export function aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing = new Set(), lockedPeriods = new Set(), payrollStartDay = 1 }) {
   const byDevice = new Map();
   for (const e of employees) {
     if (e.status !== 'active' || !e.zktecoId) continue;
@@ -102,7 +131,7 @@ export function aggregateDevicePunches({ punches, employees, assignments, sinceD
     const { employee, assignment, workDate, times } = group;
     const existingKey = `${employee.id}|${workDate}`;
     if (existing.has(existingKey)) { ignored.existing++; continue; }
-    if (lockedPeriods.has(workDate.slice(0, 7))) { ignored.locked++; continue; }
+    if (lockedPeriods.has(payrollPeriodForDate(workDate, payrollStartDay))) { ignored.locked++; continue; }
     times.sort();
     const windows = assignment ? windowsOf(assignment) : [];
     const single = times.length === 1;
@@ -179,22 +208,32 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
   const assignments = listRecords(db, 'shiftAssignments');
   const existingByKey = new Map(listRecords(db, 'attendance').map(a => [`${a.employeeId}|${a.workDate}`, a]));
   const lockedPeriods = new Set(listRecords(db, 'payroll').filter(p => ['locked', 'settled', 'paid'].includes(p.status)).map(p => p.period));
-  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing: new Set(), lockedPeriods });
+  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing: new Set(), lockedPeriods, payrollStartDay: payrollStartDayOf(db) });
   const openSince = addDays(dateOnly(now), -1);
   const toCreate = [], toRefresh = [];
   for (const row of rows) {
     const existing = existingByKey.get(`${row.employeeId}|${row.workDate}`);
     if (!existing) { toCreate.push(row); continue; }
-    const canRefresh = existing.source === 'zkteco_device' && row.workDate >= openSince && !existing.manualStatus && !(existing.corrections || []).length;
+    // recalculateAttendance() pre-creates an empty 'schedule' row for every scheduled
+    // employee at the start of the work date, so a day the device reports can already
+    // exist with no punches at all. Adopt only such untouched placeholders; a row that
+    // carries punches, a manual override or a correction is never overwritten.
+    const placeholder = existing.source === 'schedule' && !existing.checkIn && !existing.checkOut
+      && !existing.hasCheckIn && !existing.hasCheckOut && !existing.manualOverride
+      && !existing.manualStatus && !(existing.corrections || []).length;
+    const canRefresh = (existing.source === 'zkteco_device' || placeholder) && row.workDate >= openSince
+      && !existing.manualStatus && !(existing.corrections || []).length;
     const mergedPunches = [...new Set([...(existing.devicePunches || []), ...row.punches])].sort();
     const next = {
       ...row,
       punches: mergedPunches,
-      checkIn: mergedPunches[0]?.slice(11, 16) || row.checkIn,
-      checkOut: mergedPunches.at(-1)?.slice(11, 16) || row.checkOut,
+      // A single punch is either the arrival or the departure; taking both ends of a
+      // one-item list stored a zero-hour day whose checkOut equalled its checkIn.
+      checkIn: mergedPunches.length > 1 ? mergedPunches[0].slice(11, 16) : (row.checkIn ?? existing.checkIn ?? null),
+      checkOut: mergedPunches.length > 1 ? mergedPunches.at(-1).slice(11, 16) : (row.checkOut ?? existing.checkOut ?? null),
     };
     const changed = existing.checkIn !== next.checkIn || existing.checkOut !== next.checkOut || JSON.stringify(existing.devicePunches || []) !== JSON.stringify(next.punches);
-    if (canRefresh && changed) toRefresh.push({ row: next, existing });
+    if (canRefresh && changed) toRefresh.push({ row: next, existing, adopt: placeholder });
     else ignored.existing++;
   }
   const summary = {
@@ -227,14 +266,23 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
       }, { audit });
       created++;
     }
-    for (const { row, existing } of toRefresh) {
+    for (const { row, existing, adopt } of toRefresh) {
       updateRecord(db, 'attendance', existing.id, {
         version: existing.version,
+        // The adopted row keeps its id and version history but becomes a device row so
+        // the next same-day run can still refresh the departure time.
+        ...(adopt ? {
+          source: 'zkteco_device',
+          sourceReference: `zkteco:${device}:${row.employeeId}:${row.workDate}`,
+          device,
+        } : {}),
         checkIn: row.checkIn,
         checkOut: row.checkOut,
         devicePunches: row.punches,
         deviceSyncRefresh: true,
-        reason: 'تحديث مزامنة جهاز البصمة ZKTeco MB20-VL / ZKTeco MB20-VL device sync refresh',
+        reason: adopt
+          ? 'اعتماد سجل الجدولة الفارغ ببصمة الجهاز ZKTeco MB20-VL / ZKTeco MB20-VL device sync adopted an empty scheduled row'
+          : 'تحديث مزامنة جهاز البصمة ZKTeco MB20-VL / ZKTeco MB20-VL device sync refresh',
       }, { audit });
       refreshed++;
     }
