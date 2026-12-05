@@ -119,7 +119,7 @@ const definitions=[
     sourceFile:'مخالفة.docx',
     sourceHash:'0000000000000000000000000000000000000000000000000000000000000000',
     wordTemplate:'forms/word/violation-notice.docx',
-    financialEffect:'none',
+    financialEffect:'deduction',
     postsTo:'deductions',
     // The month and the legal basis of the deduction are derived from the form
     // (violation date and the schedule row), so they are no longer typed in.
@@ -142,10 +142,10 @@ const definitions=[
       input('penalty_2','جزاء ثاني مرة','Second repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
       input('penalty_3','جزاء ثالث مرة','Third repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
       input('penalty_4','جزاء رابع مرة','Fourth repetition penalty','text',{maxLength:200,readOnly:true,derived:'violation_penalty'}),
-      input('deduction_amount','الجزاء المعتمد','Approved penalty','text',{classification:'salary',maxLength:120,readOnly:true,derived:'violation_penalty_amount'}),
+      input('deduction_amount','إجمالي الحسم','Deduction total','text',{classification:'salary',maxLength:120,readOnly:true,derived:'violation_penalty_amount'}),
     ],
-    reviewNotesAr:'الجدول منسوخ من ملف الشركة «جدول المخالفات و العقوبات المحدث 2026». اختر المخالفة ورقم التكرار: تُحسب قيمة الحسم تلقائياً من الأجر الأساسي (الأجر اليومي = الأساسي ÷ 30، والنسبة تُخصم من الأجر اليومي). الحسم المسجل على المسير يُنشأ عند الإصدار بشهر تاريخ المخالفة. هذا النموذج لا يقر جزاءً ولا ينشئ حسمياً تلقائياً.',
-    reviewNotesEn:'The schedule is transcribed from the company file. Choosing a violation and its repetition computes the deduction from the basic wage (daily wage = basic ÷ 30; a percentage is taken from that day). Issuance posts the deduction in the month of the violation date. This form approves no penalty on its own.',
+    reviewNotesAr:'الجدول منسوخ من ملف الشركة «جدول المخالفات و العقوبات المحدث 2026». اختر المخالفة ورقم التكرار: يُحسب الجزاء تلقائياً من الأجر الأساسي (الأجر اليومي = الأساسي ÷ 30). في مخالفات الغياب يُضاف أجر أيام الغياب المنصوص عليها في الجدول إلى الجزاء. عند الإصدار يُسجل حسم معتمد بشهر تاريخ المخالفة ويظهر على مسير الرواتب.',
+    reviewNotesEn:'The schedule is transcribed from the company file. Choosing a violation and its repetition computes the penalty from the basic wage (daily wage = basic ÷ 30). For absence violations, the unpaid day(s) required by the schedule are added to the penalty. Issuing the form records an approved deduction in the month of the violation date, and it appears on the payroll.',
     content:[
       section('بيانات الموظف','Employee Data',[
         '| اسم الموظف | {{input.employee_name}} | Employee name |',

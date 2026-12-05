@@ -100,6 +100,9 @@ export function penaltyFor(sectionKey, violationNo, repetition) {
 // employee's basic salary instead of being typed. The day is a fixed 30th of the
 // month, the same divisor payroll uses for a daily wage.
 const DAYS_BY_NAME = { 'يوم': 1, 'يومان': 2, 'ثلاثة أيام': 3, 'أربعة أيام': 4, 'خمسة أيام': 5 };
+// Absence rows already cost the unpaid day itself in addition to the schedule penalty.
+// The form has no date range, so the row's minimum period is used.
+const ABSENCE_DAYS_BY_SECTION = { attendance: { 11: 1, 12: 2, 13: 7, 14: 11, 15: 16 } };
 
 export function dailyWageHalala(employee) {
   const basic = Number(employee?.basicSalaryHalala) || 0;
@@ -113,6 +116,13 @@ export function penaltyAmountHalala(value, dailyWage) {
   if (percent) return Math.round((dailyWage * Number(percent[1])) / 100);
   const days = DAYS_BY_NAME[text];
   return days ? dailyWage * days : 0;
+}
+
+/** The full violation deduction: the unpaid absence day(s) plus the schedule penalty. */
+export function violationAmountHalala(value, dailyWage, absenceDays = 0) {
+  const penaltyHalala = penaltyAmountHalala(value, dailyWage);
+  const absenceHalala = Math.max(0, Number(absenceDays) || 0) * dailyWage;
+  return { penaltyHalala, absenceHalala, amountHalala: penaltyHalala + absenceHalala };
 }
 
 /** "10% — 16.67 ر.س." for a monetary penalty, the wording alone otherwise. */
@@ -154,9 +164,13 @@ export function violationFill({ employee, violationRow, violationRepeat, lang = 
   const result = penaltyFor(section, Number(rawNo), violationRepeat);
   if (!result) return null;
   const dailyWage = dailyWageHalala(employee);
-  const amountHalala = penaltyAmountHalala(result.penalty, dailyWage);
+  const absenceDays = ABSENCE_DAYS_BY_SECTION[result.section.key]?.[result.row.no] || 0;
+  const { penaltyHalala, absenceHalala, amountHalala } = violationAmountHalala(result.penalty, dailyWage, absenceDays);
   return {
     dailyWageHalala: dailyWage,
+    absenceDays,
+    penaltyHalala,
+    absenceHalala,
     amountHalala,
     amountText: amountHalala ? (amountHalala / 100).toFixed(2) : '',
     repetitionLabel: result.repetitionLabel,
