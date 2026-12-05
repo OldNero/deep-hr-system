@@ -17,6 +17,7 @@ import { bankFileForPayroll, bankFileText } from './bank-file.mjs';
 import { isTrashed } from './trash.mjs';
 import { violationFill } from './penalty-schedule.mjs';
 import { handleEosb } from './eosb.mjs';
+import { handlePayslips, handlePayrollPayslips } from './payslips.mjs';
 
 export const collections = Object.freeze({branches:'branches',departments:'departments',jobs:'jobs',employees:'employees',customFields:'custom_fields',contracts:'contracts',documents:'documents',shifts:'shifts',shiftAssignments:'shift_assignments',attendance:'attendance',leave:'leave_records',advances:'advances',deductions:'deductions',shortages:'shortages',payroll:'payroll',templates:'templates',issued:'issued_documents',notifications:'notifications',policies:'policies',reminderRules:'reminder_rules'});
 const employeeCollections=new Set(['contracts','attendance','shiftAssignments','leave','advances','deductions','issued']);
@@ -725,6 +726,8 @@ if(method==='GET'&&collection==='bootstrap')return {data:bootstrap(db,user)};
 if(collection==='jobs'&&id==='run'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);const attendance=recalculateAttendance(db,{fromDate:addDays(dateOnly(now),-1),toDate:dateOnly(now),now,audit});return {data:{...runReminders(db,{audit,now}),attendance}};}
 if(collection==='jobs'&&id==='health'&&method==='GET')return {data:jobHealth(db)};
 if(collection==='demo'&&id==='seed'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);return {data:seedDemo(db,audit)};}
+if(collection==='payslips')return handlePayslips({db,user,method,path,body,query,audit});
+if(collection==='payroll'&&action==='payslips')return handlePayrollPayslips({db,user,method,path,body,audit});
 if(collection==='eosb')return handleEosb({db,user,method,path,body,query,audit,now,leaveBalance,updateEmployee:(database,employeeId,input,options)=>updateRecord(database,'employees',employeeId,input,options)});
 if(collection==='attendance'&&id==='import'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);return attendanceImport({db,action,body,user,audit,createRecord,listRecords});}
 if(collection==='attendance'&&id==='schedule'&&method==='GET'){const workDate=query?.get?.('workDate')||dateOnly(now);return {data:schedulesForDate(db,workDate).filter(r=>scopeAllowed(user,r,db))};}

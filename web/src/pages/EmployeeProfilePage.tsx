@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PayslipsPanel } from '@/components/payslips-panel';
 
 type Row = Record<string, any>;
 type ProfileProps = Record<string, any>;
@@ -19,7 +20,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
     isAdmin, openForm, fmtDate, ageFrom, monthsSince, labelStatus, nationalityLabel,
     profileHistory, money, setDocumentPreview, configs, profileTab,
     setProfileTab, setDialog, setForm, dateToday, openVacationForm,
-    attendanceProfileStatuses, ResourceTable,
+    attendanceProfileStatuses, ResourceTable, api, post,
   } = props;
 
   const employee = profile;
@@ -47,6 +48,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
     ['advances', 'السلف', 'Advances'],
     ['deductions', 'الحسميات', 'Deductions'],
     ['shortages', 'عجز الصندوق', 'Shortages'],
+    ['payslips', 'القسائم', 'Payslips'],
     ['issued', 'النماذج', 'Forms'],
     ['history', 'السجل', 'History'],
   ];
@@ -236,6 +238,10 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 </CardContent>
               </Card>
             )}
+          </TabsContent>
+
+          <TabsContent value="payslips">
+            <PayslipsPanel employeeId={emp.id} api={api} post={post} t={t} money={money} fmtDate={fmtDate} />
           </TabsContent>
 
           <TabsContent value="issued">

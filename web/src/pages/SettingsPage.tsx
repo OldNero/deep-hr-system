@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyProfile } from '@/components/company-profile';
+import { MailSettings } from '@/components/mail-settings';
 
 type Row = Record<string, any>;
 
@@ -40,6 +41,7 @@ type Props = {
 
 const TABS: [string, string, string][] = [
   ['company', 'ملف الشركة', 'Company profile'],
+  ['mail', 'البريد الإلكتروني', 'Email'],
   ['payroll', 'مسير الرواتب', 'Payroll'],
   ['branches', 'الفروع', 'Branches'],
   ['departments', 'الأقسام', 'Departments'],
@@ -93,6 +95,7 @@ export function SettingsPage(props: Props) {
           <BackupPanel t={t} lang={lang} />
         </TabsContent>
 
+        <TabsContent value="mail"><MailSettings data={data} api={api} run={run} t={t} /></TabsContent>
         <TabsContent value="payroll"><PayrollSettings /></TabsContent>
         <TabsContent value="security"><Security /></TabsContent>
 

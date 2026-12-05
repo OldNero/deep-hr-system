@@ -83,3 +83,21 @@ CREATE TRIGGER IF NOT EXISTS finance_immutable_update BEFORE UPDATE ON finance_l
 CREATE TRIGGER IF NOT EXISTS finance_immutable_delete BEFORE DELETE ON finance_ledger BEGIN SELECT RAISE(ABORT,'Financial ledger entries are immutable; use linked reversals'); END;
 CREATE TRIGGER IF NOT EXISTS leave_immutable_update BEFORE UPDATE ON leave_ledger BEGIN SELECT RAISE(ABORT,'Leave ledger entries are immutable; use linked reversals'); END;
 CREATE TRIGGER IF NOT EXISTS leave_immutable_delete BEFORE DELETE ON leave_ledger BEGIN SELECT RAISE(ABORT,'Leave ledger entries are immutable; use linked reversals'); END;
+
+CREATE TABLE IF NOT EXISTS payslips(
+  id TEXT PRIMARY KEY,
+  payroll_id TEXT NOT NULL REFERENCES payroll(id),
+  employee_id TEXT NOT NULL REFERENCES employees(id),
+  period TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'issued' CHECK(status IN ('issued','voided')),
+  net_halala INTEGER NOT NULL,
+  data TEXT NOT NULL CHECK(json_valid(data)),
+  issued_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(payroll_id, employee_id, version)
+);
+CREATE INDEX IF NOT EXISTS payslips_employee ON payslips(employee_id, period DESC);
+CREATE INDEX IF NOT EXISTS payslips_payroll ON payslips(payroll_id);
+CREATE INDEX IF NOT EXISTS payslips_period ON payslips(period DESC);
