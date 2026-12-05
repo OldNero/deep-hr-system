@@ -1,7 +1,10 @@
 import {renderSafeContent} from './template-layout.mjs';
 import { chromium } from 'playwright-core';
-import { readFileSync,existsSync } from 'node:fs';
+import { readFileSync,existsSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { which } from './word-pdf.mjs';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function companyFormLayout(html,document,company){
   const letterhead=document.snapshot?.template?.sourceLetterhead||document.sourceLetterhead||{},nameAr=letterhead.nameAr||company.nameAr,nameEn=letterhead.nameEn||company.nameEn;
@@ -31,8 +34,24 @@ export function renderIssued(document,company={}){
   const html=`<!doctype html><html lang="${rtl?'ar':'en'}" dir="${rtl?'rtl':'ltr'}"><head><meta charset="utf-8"><title>${escape(document.reference)}</title><style>${font}@page{size:A4;margin:19mm 18mm}*{box-sizing:border-box}body{font-family:Arabic,'Arial',sans-serif;color:#171717;font-size:13px;line-height:2}header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #243fae;padding-bottom:18px;gap:20px}header img{width:130px;object-fit:contain}header p{margin:0;font-size:12px}.meta{display:flex;justify-content:space-between;color:#666;font-size:11px;margin:20px 0}h1{text-align:center;font-size:22px;margin:36px 0 30px}.content{overflow-wrap:anywhere;line-height:2.3}.paragraph{margin:0 0 20px;break-inside:avoid}.page-break{break-before:page}.manual-signature{margin-top:50px;break-inside:avoid}.form-table{border-collapse:collapse;width:100%;margin:20px 0;break-inside:auto}.form-table th,.form-table td{border:1px solid #aaa;padding:8px}.form-table tr{break-inside:avoid}.content h2{font-size:17px;break-after:avoid}.signatures{display:flex;justify-content:space-between;gap:40px;margin-top:70px;break-inside:avoid}.signatures div{width:44%;border-top:1px solid #999;padding-top:12px;min-height:80px}footer{margin-top:35px;border-top:1px solid #ddd;padding-top:10px;font-size:10px;color:#666}bdi{unicode-bidi:isolate}</style></head><body><header><div><strong>${escape(snapshotCompany.nameAr)}</strong><p dir="ltr">${escape(snapshotCompany.nameEn)}</p><p>${escape(snapshotCompany.addressAr||snapshotCompany.addressEn||'')}</p></div><img src="data:image/png;base64,${logo}" alt="Deep HR"></header><div class="meta"><bdi>${escape(document.reference)}</bdi><span>${escape(String(document.issuedAt||'').slice(0,10))} · Asia/Riyadh</span></div><h1>${escape(rtl?document.nameAr:document.nameEn)}</h1><div class="content">${renderSafeContent(document.content,{layoutProfile:profile})}</div><div class="signatures"><div>الموظف / Employee<br>${escape(document.snapshot?.employee?.nameAr||'')}</div><div>المفوض / Authorized signatory<br>${escape(snapshotCompany.signatory||'')}</div></div><footer>${escape(document.reference)} · نموذج صادر من نظام ديب للموارد البشرية / Issued by Deep HR System<br>Signature spaces are for manual execution; this file does not certify an electronic signature.</footer></body></html>`;
   return profile==='company_form_v1'?companyFormLayout(html,document,snapshotCompany):html;
 }
+async function createPdfWithLibreOffice(html){
+  const office=process.env.SOFFICE_PATH||which('soffice')||which('libreoffice');
+  if(!office)throw Object.assign(new Error('Configure PDF_BROWSER_PATH with an installed Chromium browser, or install LibreOffice / يلزم إعداد متصفح أو LibreOffice لإنشاء PDF'),{status:503});
+  const directory=mkdtempSync(path.join(tmpdir(),'hr-pdf-'));
+  const source=path.join(directory,'document.html');
+  try{
+    writeFileSync(source,html,'utf8');
+    execFileSync(office,['--headless','--convert-to','pdf','--outdir',directory,source],{timeout:120000,stdio:'ignore'});
+    const output=path.join(directory,'document.pdf');
+    if(!existsSync(output))throw Object.assign(new Error('LibreOffice did not produce a PDF / لم ينشئ LibreOffice ملف PDF'),{status:503});
+    return readFileSync(output);
+  }finally{
+    rmSync(directory,{recursive:true,force:true});
+  }
+}
 export async function createPdf(html){
-  const candidates=[process.env.PDF_BROWSER_PATH,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome'].filter(Boolean);const executablePath=candidates.find(p=>existsSync(p));if(!executablePath)throw Object.assign(new Error('Configure PDF_BROWSER_PATH with an installed Chromium browser / يلزم إعداد متصفح لإنشاء PDF'),{status:503});
+  if(process.env.PDF_ENGINE==='libreoffice')return createPdfWithLibreOffice(html);
+  const candidates=[process.env.PDF_BROWSER_PATH,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome'].filter(Boolean);const executablePath=candidates.find(p=>existsSync(p));if(!executablePath)return createPdfWithLibreOffice(html);
   const browser=await chromium.launch({headless:true,executablePath,args:['--disable-background-networking','--disable-component-update','--no-first-run']});
   try{const page=await browser.newPage();await page.route('**/*',route=>route.request().url().startsWith('data:')?route.continue():route.abort());await page.setContent(html,{waitUntil:'load'});await page.evaluate(()=>document.fonts.ready);return await page.pdf({format:'A4',printBackground:true,preferCSSPageSize:true,displayHeaderFooter:false});}finally{await browser.close();}
 }
