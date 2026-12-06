@@ -53,16 +53,103 @@ export function EmployeeProfilePage(props: ProfileProps) {
     ['history', 'السجل', 'History'],
   ];
 
-  const details: [string, any][] = [
-    [t('الاسم', 'Name'), name(emp)],
-    [t('رقم الهوية / الإقامة', 'ID number'), emp.iqamaNumber],
-    [t('انتهاء الهوية', 'ID expiry'), fmtDate(emp.iqamaExpiry)],
-    [t('الفرع', 'Branch'), branchName(emp.branchId)],
-    [t('تاريخ الالتحاق', 'Joining date'), fmtDate(serviceStart)],
-    [t('الجنسية', 'Nationality'), nationalityLabel(emp.nationality, lang)],
-    [t('رقم الجوال', 'Phone'), emp.phone],
-    [t('البريد الإلكتروني', 'Email'), emp.email],
-    [t('المسمى الوظيفي', 'Job title'), emp.jobTitle || ''],
+  const employeeFieldOptions = (key: string): Row[] => {
+    const field = safeRows(configs?.employees?.fields).find((item: Row) => item.key === key);
+    return safeRows(field?.options);
+  };
+  const optionLabel = (key: string, value: any): string => {
+    if (value == null || value === '') return '';
+    const option = employeeFieldOptions(key).find((item: Row) => String(item.value) === String(value));
+    if (!option) return '';
+    const [ar, en] = String(option.label).split(' · ');
+    return lang === 'ar' ? ar : en || ar;
+  };
+  const departmentLabel = (() => {
+    if (!emp.departmentId) return '';
+    const department = safeRows(data.departments).find((row: Row) => row.id === emp.departmentId);
+    return department ? (lang === 'ar' ? department.nameAr || department.nameEn : department.nameEn || department.nameAr) : '';
+  })();
+  const jobTitleLabel = (() => {
+    if (emp.jobTitle) return emp.jobTitle;
+    if (!emp.jobTitleId) return '';
+    const job = safeRows(data.jobs).find((row: Row) => row.id === emp.jobTitleId);
+    return job ? (lang === 'ar' ? job.nameAr || job.nameEn : job.nameEn || job.nameAr) : '';
+  })();
+  const moneyText = (value: any) => (value == null || value === '' ? '' : money(value));
+  const customRows: [string, any][] = Object.entries(emp.customValues || {})
+    .filter(([, value]) => value != null && value !== '' && !(Array.isArray(value) && !value.length))
+    .map(([key, value]) => {
+      const field = safeRows(data.customFields).find((item: Row) => item.key === key);
+      const label = field ? (lang === 'ar' ? field.labelAr || field.labelEn : field.labelEn || field.labelAr) : key;
+      const text = Array.isArray(value)
+        ? value.join(lang === 'ar' ? '، ' : ', ')
+        : typeof value === 'boolean'
+          ? (value ? t('نعم', 'Yes') : t('لا', 'No'))
+          : value;
+      return [label, text] as [string, any];
+    });
+
+  const groups: { title: string; rows: [string, any][] }[] = [
+    {
+      title: t('البيانات الشخصية', 'Personal details'),
+      rows: [
+        [t('الاسم بالعربية', 'Arabic name'), emp.nameAr],
+        [t('الاسم بالإنجليزية', 'English name'), emp.nameEn],
+        ...(can('identity')
+          ? ([
+              [t('رقم الهوية / الإقامة', 'ID number'), emp.iqamaNumber],
+              [t('حالة الإقامة', 'Iqama status'), optionLabel('iqamaStatus', emp.iqamaStatus) || labelStatus(emp.iqamaStatus)],
+              [t('انتهاء الإقامة', 'Iqama expiry'), fmtDate(emp.iqamaExpiry)],
+              [t('العنوان الوطني', 'National address'), emp.nationalAddress],
+            ] as [string, any][])
+          : []),
+        [t('الجنسية', 'Nationality'), nationalityLabel(emp.nationality, lang)],
+        [t('تاريخ الميلاد', 'Date of birth'), fmtDate(emp.dateOfBirth)],
+        [t('السن', 'Age'), empAge == null ? '' : `${empAge} ${t('سنة', 'yrs')}`],
+      ],
+    },
+    {
+      title: t('بيانات الاتصال', 'Contact details'),
+      rows: [
+        [t('رقم الجوال', 'Mobile'), emp.phone],
+        [t('البريد الإلكتروني', 'Email'), emp.email],
+        ...(can('medical') ? ([[t('التأمين الطبي', 'Medical insurance'), emp.medicalInsurance]] as [string, any][]) : []),
+        ...(can('bank') ? ([[t('رقم الآيبان', 'IBAN'), emp.iban]] as [string, any][]) : []),
+      ],
+    },
+    {
+      title: t('بيانات التوظيف', 'Employment details'),
+      rows: [
+        [t('الفرع', 'Branch'), branchName(emp.branchId)],
+        [t('القسم', 'Department'), departmentLabel],
+        [t('المسمى الوظيفي', 'Job title'), jobTitleLabel],
+        [t('تاريخ المباشرة', 'Start date'), fmtDate(serviceStart)],
+        [t('مدة الخدمة', 'Tenure'), tenure],
+        [t('تاريخ انتهاء العقد', 'Contract end date'), fmtDate(emp.contractEndDate)],
+        [t('حالة الموظف', 'Employee status'), labelStatus(emp.status || 'active')],
+        [t('حالة العامل', 'Worker status'), optionLabel('workerStatus', emp.workerStatus) || (emp.workerStatus ? labelStatus(emp.workerStatus) : '')],
+        [t('شارة الموظف', 'Employee badge'), optionLabel('workerBadge', emp.workerBadge)],
+        [t('رخصة العمل', 'Work permit'), optionLabel('workPermitStatus', emp.workPermitStatus)],
+        [t('نقل الخدمات', 'Services transfer'), optionLabel('servicesTransfer', emp.servicesTransfer) || emp.servicesTransfer],
+        [t('مرات النقل', 'Transfer count'), emp.transferCount],
+      ],
+    },
+    ...(can('salary')
+      ? ([
+          {
+            title: t('الراتب والاستقطاعات', 'Salary and deductions'),
+            rows: [
+              [t('الراتب الإجمالي', 'Total salary'), moneyText(emp.totalSalaryHalala)],
+              [t('الأساسي 65%', 'Basic 65%'), moneyText(emp.basicSalaryHalala)],
+              [t('السكن 25%', 'Housing 25%'), moneyText(emp.housingAllowanceHalala)],
+              [t('النقل 10%', 'Transport 10%'), moneyText(emp.transportAllowanceHalala)],
+              [t('البدلات', 'Allowances'), moneyText(emp.allowancesHalala)],
+              [t('استقطاع gosi', 'GOSI deduction'), moneyText(emp.gosiDeductionHalala)],
+            ],
+          },
+        ] as { title: string; rows: [string, any][] }[])
+      : []),
+    ...(customRows.length ? [{ title: t('حقول مخصصة', 'Custom fields'), rows: customRows }] : []),
   ];
 
   const stat = (label: string, value: React.ReactNode, foot?: React.ReactNode) => (
@@ -152,16 +239,23 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 <CardTitle className="text-base">{t('المعلومات الأساسية', 'Basic information')}</CardTitle>
               </CardHeader>
               <CardContent>
-                <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-                  {details.map(([label, value], index) => (
-                    <div key={index} className="min-w-0 border-b border-border/60 pb-3">
-                      <dt className="text-xs text-muted-foreground">{label}</dt>
-                      <dd className="mt-1 truncate text-sm" dir="auto">
-                        {value == null || value === '' ? '—' : React.isValidElement(value) ? value : String(value)}
-                      </dd>
+                <div className="space-y-5">
+                  {groups.map((group) => (
+                    <div key={group.title}>
+                      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</h4>
+                      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                        {group.rows.map(([label, value], index) => (
+                          <div key={`${group.title}-${index}`} className="min-w-0 border-b border-border/60 pb-3">
+                            <dt className="text-xs text-muted-foreground">{label}</dt>
+                            <dd className="mt-1 truncate text-sm" dir="auto" title={value == null || React.isValidElement(value) ? undefined : String(value)}>
+                              {value == null || value === '' ? '—' : React.isValidElement(value) ? value : String(value)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
                     </div>
                   ))}
-                </dl>
+                </div>
               </CardContent>
             </Card>
 
