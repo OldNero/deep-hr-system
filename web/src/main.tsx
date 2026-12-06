@@ -227,7 +227,7 @@ const hasSupervisorBadge=(e:Row)=>['branch_supervisor','new_branch_supervisor'].
   {key:'email',ar:'البريد الإلكتروني',en:'Email',type:'email'},
   {key:'medicalInsurance',ar:'التأمين الطبي',en:'Medical insurance'},
   {key:'contractEndDate',ar:'تاريخ انتهاء العقد',en:'Contract end date',type:'date'},
-  {key:'servicesTransfer',ar:'نقل الخدمات',en:'Services transfer'},
+  {key:'servicesTransfer',ar:'نقل الخدمات',en:'Services transfer',type:'select',options:[{value:'تحت الكفالة',label:'تحت الكفالة · Under sponsorship'},{value:'ليس على الكفالة',label:'ليس على الكفالة · Not under sponsorship'}]},
   {key:'gosiDeductionHalala',ar:'استقطاع gosi',en:'GOSI deduction',type:'money'},
   {key:'iqamaStatus',ar:'حالة الإقامة',en:'Iqama status',type:'select',options:[{value:'valid',label:'سارية · Valid'},{value:'expired',label:'منتهية · Expired'},{value:'pending',label:'قيد الإصدار · Pending'}]},
   {key:'workerStatus',ar:'حالة العامل',en:'Worker status',type:'select',options:[{value:'active',label:'على رأس العمل · Active'},{value:'pending',label:'قيد مراجعة الفرع · Pending branch review'},{value:'vacation',label:'في إجازة · On leave'},{value:'suspended',label:'موقوف · Suspended'},{value:'ended',label:'منتهي · Ended'}]},{key:'workerBadge',ar:'شارة الموظف',en:'Employee badge',type:'select',options:[{value:'none',label:'بدون شارة · No badge'},{value:'new',label:'موظف جديد · New employee'},{value:'branch_supervisor',label:'مشرف فرع · Branch supervisor'},{value:'new_branch_supervisor',label:'جديد + مشرف فرع · New + branch supervisor'}]},

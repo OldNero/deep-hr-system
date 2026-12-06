@@ -63,7 +63,6 @@ export function DashboardPage(props: DashboardPageProps) {
 
   const onLeaveIds = new Set(onLeave.map(row => row.employeeId));
   const presentIds = new Set(todayAttendance.filter(row => hasCheckIn(row) && row.status !== 'invalid_sequence').map(row => row.employeeId));
-  const lateToday = todayAttendance.filter(row => Number(row.lateMinutes) > 0 && presentIds.has(row.employeeId));
   const scheduled = [...scheduledIds(today)];
   const expected = scheduled.filter(id => !onLeaveIds.has(id));
   const presentCount = expected.filter(id => presentIds.has(id)).length;
@@ -81,6 +80,13 @@ export function DashboardPage(props: DashboardPageProps) {
   const absentYesterdayIds = new Set<string>([...scheduledIds(yesterday)].filter(id => !onLeaveYesterday.has(id) && !presentYesterday.has(id)));
   for (const row of yesterdayAttendance) if (['absent', 'unpaid', 'excused'].includes(String(row.status)) && !presentYesterday.has(row.employeeId)) absentYesterdayIds.add(row.employeeId);
   const absentYesterday = [...absentYesterdayIds].map(id => findEmployee(id)).filter(employee => employee?.id);
+  // Late is reported for the previous day only, once that day has ended (closing punch or shift end);
+  // today's still-running shift reports zero lateness until it settles.
+  const lateYesterday = yesterdayAttendance.filter(row => row.status !== 'invalid_sequence'
+    && hasCheckIn(row)
+    && !['scheduled', 'awaiting_punch', 'in_progress'].includes(String(row.status))
+    && Number(row.lateMinutes) > 0);
+  const lateYesterdayMinutes = lateYesterday.reduce((sum, row) => sum + Number(row.lateMinutes || 0), 0);
   const onLeaveToday = new Set(onLeave.map(row => row.employeeId)).size;
 
   const daysLeft = (value: string) => {
@@ -196,8 +202,10 @@ export function DashboardPage(props: DashboardPageProps) {
         {stat(t('في إجازة اليوم', 'On leave today'), countText(onLeaveToday),
           pendingLeave.length ? t(`${countText(pendingLeave.length)} طلب بانتظار قرارك`, `${pendingLeave.length} awaiting your decision`) : t('لا طلبات معلّقة', 'No pending requests'),
           () => setPage('leave'))}
-        {stat(t('تأخير اليوم', 'Late today'), countText(new Set(lateToday.map(row => row.employeeId)).size),
-          lateToday.length ? t(`${countText(lateToday.reduce((sum, row) => sum + Number(row.lateMinutes || 0), 0))} دقيقة تأخير`, `${lateToday.reduce((sum, row) => sum + Number(row.lateMinutes || 0), 0)} minutes late`) : t('لا تأخير مسجّل', 'No late arrivals recorded'),
+        {stat(t('تأخير أمس', 'Late yesterday'), countText(new Set(lateYesterday.map(row => row.employeeId)).size),
+          lateYesterday.length
+            ? t(`${countText(lateYesterdayMinutes)} دقيقة تأخير في ${fmtDate(yesterday)}`, `${lateYesterdayMinutes} minutes late on ${fmtDate(yesterday)}`)
+            : t('لا تأخير مسجّل أمس', 'No late arrivals yesterday'),
           () => setPage('attendance'))}
         {stat(t('تنتهي خلال 30 يوماً', 'Expiring within 30 days'), countText(expiringSoon),
           t('إقامات وعقود تحتاج تجديداً', 'Iqamas and contracts to renew'),
