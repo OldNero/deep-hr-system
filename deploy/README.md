@@ -94,6 +94,20 @@ snap transitional package and is not present on the live host. PDF printing alre
 works through LibreOffice. Install Chromium only if a specific feature needs the
 `PDF_BROWSER_PATH` engine, and then from a repository that ships a real package.
 
+Recruitment reads resumes. PDFs with a text layer and DOCX files need nothing extra
+(`pdfjs-dist` and `jszip` already ship as dependencies), and `.doc` files use the
+LibreOffice install above. Scanned resumes and photos need an OCR engine; without it
+those uploads are stored but marked `unsupported` with the reason `no-ocr-engine`, so
+nothing is lost and nothing is silently empty:
+
+```bash
+# Optional, only if scanned resumes matter to you: ~250 MB with the Arabic model.
+sudo apt install -y tesseract-ocr tesseract-ocr-ara poppler-utils
+```
+
+OCR runs inside the upload request, so a five-page scan occupies the request for
+roughly half a minute. The engine is capped at the first five pages per document.
+
 `ufw` and `fail2ban` are not installed on the live host; network restriction is the
 OCI security list. If you add a host firewall, allow OpenSSH, 80 and 443 before
 enabling it.
