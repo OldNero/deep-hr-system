@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 type Row = Record<string, any>;
 
 export type AppShellProps = {
-  nav: readonly any[];
+  navGroups: readonly any[];
   page: string;
   heading: string;
   lang: 'ar' | 'en';
@@ -65,7 +65,7 @@ export type AppShellProps = {
 };
 
 export function AppShell({
-  nav,
+  navGroups,
   page,
   heading,
   lang,
@@ -114,6 +114,26 @@ export function AppShell({
     if (key === 'documents') setTab('documents');
     if (key === 'finance') setTab('advances');
     if (key === 'templates') setTab('templates');
+  };
+
+  const [closedGroups, setClosedGroups] = React.useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('deep-hr-nav-closed') || '[]');
+      return Array.isArray(stored) ? stored.filter((key) => typeof key === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = (key: string) => {
+    setClosedGroups((current) => {
+      const next = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      try {
+        window.localStorage.setItem('deep-hr-nav-closed', JSON.stringify(next));
+      } catch {
+        /* storage is optional; the sidebar still works without it */
+      }
+      return next;
+    });
   };
 
   return (
@@ -196,38 +216,62 @@ export function AppShell({
         )}
 
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-1">
-          {nav
-            .filter(([key]) => key !== 'trash' || isAdmin)
-            .map(([key, Icon, ar, en]) => {
-              const active = page === key;
-              return (
-                <Button
-                  key={key}
-                  variant={active ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className={cn(
-                    'relative h-9 w-full gap-2.5 px-2.5 text-[13px] font-medium',
-                    active
-                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                      : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
-                    sidebarCollapsed ? 'justify-center px-0' : 'justify-start',
-                  )}
-                  title={t(ar, en)}
-                  onClick={() => go(key)}
-                >
-                  <Icon className="size-[17px] shrink-0" strokeWidth={1.8} />
-                  {!sidebarCollapsed && <span className="truncate">{t(ar, en)}</span>}
-                  {!sidebarCollapsed && key === 'notifications' && notifications.length > 0 && (
-                    <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-sidebar-primary px-1 text-[10px] font-semibold text-sidebar-primary-foreground">
-                      {notifications.length}
-                    </span>
-                  )}
-                  {sidebarCollapsed && key === 'notifications' && notifications.length > 0 && (
-                    <span className="absolute end-1 top-1 size-2 rounded-full bg-destructive" />
-                  )}
-                </Button>
-              );
-            })}
+          {navGroups.map(([groupKey, groupAr, groupEn, groupItems]) => {
+            const items = (groupItems as any[]).filter(([key]) => key !== 'trash' || isAdmin);
+            if (!items.length) return null;
+            const open =
+              sidebarCollapsed || !closedGroups.includes(groupKey) || items.some(([key]) => key === page);
+            return (
+              <div key={groupKey} className="pb-1">
+                {sidebarCollapsed ? (
+                  <Separator className="my-1.5 opacity-25" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(groupKey)}
+                    aria-expanded={open}
+                    className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/45 transition-colors hover:text-sidebar-foreground/80"
+                  >
+                    <ChevronDown
+                      className={cn('size-3.5 shrink-0 transition-transform', !open && '-rotate-90')}
+                    />
+                    <span className="truncate">{t(groupAr, groupEn)}</span>
+                  </button>
+                )}
+                {open &&
+                  items.map(([key, Icon, ar, en]) => {
+                    const active = page === key;
+                    return (
+                      <Button
+                        key={key}
+                        variant={active ? 'secondary' : 'ghost'}
+                        size="sm"
+                        className={cn(
+                          'relative h-9 w-full gap-2.5 px-2.5 text-[13px] font-medium',
+                          active
+                            ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                            : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+                          sidebarCollapsed ? 'justify-center px-0' : 'justify-start',
+                        )}
+                        title={t(ar, en)}
+                        onClick={() => go(key)}
+                      >
+                        <Icon className="size-[17px] shrink-0" strokeWidth={1.8} />
+                        {!sidebarCollapsed && <span className="truncate">{t(ar, en)}</span>}
+                        {!sidebarCollapsed && key === 'notifications' && notifications.length > 0 && (
+                          <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-sidebar-primary px-1 text-[10px] font-semibold text-sidebar-primary-foreground">
+                            {notifications.length}
+                          </span>
+                        )}
+                        {sidebarCollapsed && key === 'notifications' && notifications.length > 0 && (
+                          <span className="absolute end-1 top-1 size-2 rounded-full bg-destructive" />
+                        )}
+                      </Button>
+                    );
+                  })}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="space-y-1 border-t border-sidebar-border p-2">
