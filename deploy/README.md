@@ -105,8 +105,11 @@ nothing is lost and nothing is silently empty:
 sudo apt install -y tesseract-ocr tesseract-ocr-ara poppler-utils
 ```
 
-OCR runs inside the upload request, so a five-page scan occupies the request for
-roughly half a minute. The engine is capped at the first five pages per document.
+OCR runs in the background, not inside the upload request: an upload is stored and
+accepted immediately with the status `pending`, and the reader parses it a moment
+later and updates the record. On this instance a scanned page costs about 25–30
+seconds of CPU, so the engine reads at most the first five pages of a document, and
+the health page shows each attempt under `resume-parse`.
 
 `ufw` and `fail2ban` are not installed on the live host; network restriction is the
 OCI security list. If you add a host firewall, allow OpenSSH, 80 and 443 before

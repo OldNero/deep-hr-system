@@ -39,6 +39,30 @@ export function createApplication(options={}){
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0,lastZktecoSync=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});try{if(process.env.ZKTECO_IP&&process.env.ZKTECO_SYNC!=='false'&&Date.now()-lastZktecoSync>=Number(process.env.ZKTECO_SYNC_MINUTES||5)*60000){lastZktecoSync=Date.now();const {syncZkteco}=await import('./zkteco-sync.mjs');const result=await syncZkteco({db,ip:process.env.ZKTECO_IP,port:Number(process.env.ZKTECO_PORT||4370),sinceDays:Number(process.env.ZKTECO_LOOKBACK_DAYS||60),audit:e=>auditEvent(db,{id:'system'},e)});if(result.created)console.log('ZKTeco sync: '+result.created+' attendance record(s) imported');}}catch(error){console.error('ZKTeco sync failed:',error.message);}const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
+  const readingResumes=new Set();
+  const systemAudit=e=>auditEvent(db,{id:'system'},e);
+  async function drainResumeQueue(){
+    let pending;
+    try{pending=db.prepare("SELECT id,data FROM candidate_documents WHERE parse_status='pending' ORDER BY created_at LIMIT 2").all();}catch(error){console.error('Resume queue lookup failed:',error.message);return;}
+    for(const row of pending){
+      if(readingResumes.has(row.id))continue;
+      readingResumes.add(row.id);
+      const runId=randomUUID(),startedMs=Date.now(),startedAt=new Date().toISOString(),document={...(JSON.parse(row.data)||{})};
+      db.prepare('INSERT INTO job_runs(id,kind,status,started_at,data) VALUES(?,?,?,?,?)').run(runId,'resume-parse','running',startedAt,JSON.stringify({documentId:row.id}));
+      try{
+        const stored=path.resolve(process.env.STORAGE_PATH||'storage',document.storedName||row.id+'.enc');
+        if(!existsSync(stored))throw new Error('Stored file is missing / الملف المخزن غير موجود');
+        const parsed=await extractResumeText(decrypt(readFileSync(stored)),document.mime||'');
+        updateRecord(db,'candidateDocuments',row.id,{...document,pageCount:parsed.pages||document.pageCount||null,parseStatus:parsed.status,parseEngine:parsed.engine,parseReason:parsed.reason,textChars:parsed.text.length,text:parsed.text,parsedAt:new Date().toISOString()},{internal:true,audit:systemAudit});
+        db.prepare('UPDATE job_runs SET status=?,completed_at=?,data=? WHERE id=?').run('succeeded',new Date().toISOString(),JSON.stringify({documentId:row.id,status:parsed.status,engine:parsed.engine,chars:parsed.text.length,ms:Date.now()-startedMs}),runId);
+      }catch(error){
+        try{updateRecord(db,'candidateDocuments',row.id,{...document,parseStatus:'failed',parseReason:String(error.message||error).slice(0,200),parsedAt:new Date().toISOString()},{internal:true,audit:systemAudit});}catch(ignored){console.error('Resume record could not be marked failed:',ignored.message);}
+        db.prepare('UPDATE job_runs SET status=?,completed_at=?,error=? WHERE id=?').run('failed',new Date().toISOString(),String(error.message||error).slice(0,500),runId);
+      }finally{readingResumes.delete(row.id);}
+    }
+  }
+  const resumeTimer=options.disableJobs?null:setInterval(()=>void drainResumeQueue(),3000);resumeTimer?.unref();
+  if(!options.disableJobs)setTimeout(()=>void drainResumeQueue(),2000).unref();
   async function filledWordFile(db,template,employee,body,user){
     if(!template.wordTemplate)fail('This form has no Word file',404);
     const templatePath=path.resolve(ROOT,String(template.wordTemplate));
@@ -263,20 +287,9 @@ export function createApplication(options={}){
         if(listRecords(db,'candidateDocuments').some(document=>document.candidateId===input.candidateId&&document.sha256===sha256))fail('This file is already attached to the candidate / هذا الملف مرفق بالمرشح بالفعل',409);
         const id=randomUUID(),filename=path.resolve(process.env.STORAGE_PATH||'storage',id+'.enc');
         writeFileSync(filename,encrypt(buffer),{flag:'wx',mode:0o600});
-        const runId=randomUUID(),startedAt=new Date().toISOString(),startedMs=Date.now();
-        db.prepare('INSERT INTO job_runs(id,kind,status,started_at,data) VALUES(?,?,?,?,?)').run(runId,'resume-parse','running',startedAt,JSON.stringify({documentId:id}));
-        let parsed;
-        try{
-          parsed=await extractResumeText(buffer,input.mime);
-          db.prepare('UPDATE job_runs SET status=?,completed_at=?,data=? WHERE id=?').run('succeeded',new Date().toISOString(),JSON.stringify({documentId:id,status:parsed.status,engine:parsed.engine,chars:parsed.text.length,ms:Date.now()-startedMs}),runId);
-        }catch(error){
-          db.prepare('UPDATE job_runs SET status=?,completed_at=?,error=? WHERE id=?').run('failed',new Date().toISOString(),String(error.message).slice(0,500),runId);
-          unlinkSync(filename);
-          throw error;
-        }
-        const record=createRecord(db,'candidateDocuments',{candidateId:input.candidateId,name:input.name,mime:input.mime,size:buffer.length,sha256,kind:input.kind,storedName:id+'.enc',pageCount:parsed.pages||null,parseStatus:parsed.status,parseEngine:parsed.engine,parseReason:parsed.reason,textChars:parsed.text.length,text:parsed.text,parsedAt:new Date().toISOString()},{audit});
-        const {text,...summary}=record;
-        return respond({...summary,preview:String(text||'').slice(0,300)},201);
+        const record=createRecord(db,'candidateDocuments',{candidateId:input.candidateId,name:input.name,mime:input.mime,size:buffer.length,sha256,kind:input.kind,storedName:id+'.enc',parseStatus:'pending'},{audit});
+        setTimeout(()=>void drainResumeQueue(),0).unref();
+        return respond({...record,queued:true},201);
       }
       if(/^\/api\/candidate-documents\/[^/]+\/text$/.test(pathname)&&method==='GET'){
         if(!canModule(user,'candidates'))fail('Not permitted / غير مصرح',403);

@@ -30,7 +30,7 @@ const financial=new Set(['advances','deductions','shortages','payroll']);
 const candidateRetentionDays=90;
 const applicationStages=['applied','screening','shortlisted','interview','offer','hired','rejected','withdrawn'];
 const applicationDecisions=['pending','advance','reject','hold','hire'];
-const lookupColumns={candidateDocuments:[['candidate_id','candidateId']],applications:[['candidate_id','candidateId'],['vacancy_id','vacancyId'],['stage','stage'],['decision','decision'],['score','score']],applicationEvents:[['application_id','applicationId'],['kind','kind'],['at','at']],interviews:[['application_id','applicationId'],['scheduled_at','scheduledAt'],['result','result']],offers:[['application_id','applicationId']]};
+const lookupColumns={candidateDocuments:[['candidate_id','candidateId'],['kind','kind'],['sha256','sha256'],['page_count','pageCount'],['parse_status','parseStatus']],applications:[['candidate_id','candidateId'],['vacancy_id','vacancyId'],['stage','stage'],['decision','decision'],['score','score']],applicationEvents:[['application_id','applicationId'],['kind','kind'],['at','at']],interviews:[['application_id','applicationId'],['scheduled_at','scheduledAt'],['result','result']],offers:[['application_id','applicationId']]};
 const isAdmin=user=>['admin','administrator','Administrator'].includes(user.role);
 const moneyKeys=['basicSalaryHalala','allowancesHalala','amountHalala','expectedHalala','countedHalala','disbursedHalala','repaidHalala','outstandingHalala','installmentHalala'];
 export function fail(message,status=400,code='VALIDATION'){throw Object.assign(new Error(message),{status,code});}
