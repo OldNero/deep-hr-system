@@ -220,6 +220,38 @@ export function ResourceTable({
       )
     );
   const columns: Row = {
+    candidates: [
+      ["nameAr", t("المرشح", "Candidate")],
+      ["phone", t("الجوال", "Mobile")],
+      ["email", t("البريد", "Email")],
+      ["nationality", t("الجنسية", "Nationality")],
+      ["totalYears", t("سنوات الخبرة", "Years")],
+      ["educationLevel", t("المؤهل", "Education")],
+      ["status", t("الحالة", "Status")],
+    ],
+    vacancies: [
+      ["titleAr", t("الوظيفة", "Vacancy")],
+      ["branchId", t("الفرع", "Branch")],
+      ["jobId", t("المسمى", "Job title")],
+      ["openings", t("الشواغر", "Openings")],
+      ["openedDate", t("تاريخ الفتح", "Opened")],
+      ["status", t("الحالة", "Status")],
+    ],
+    applications: [
+      ["candidateId", t("المرشح", "Candidate")],
+      ["vacancyId", t("الوظيفة", "Vacancy")],
+      ["stage", t("المرحلة", "Stage")],
+      ["score", t("الدرجة", "Score")],
+      ["appliedDate", t("تاريخ التقديم", "Applied")],
+      ["decision", t("القرار", "Decision")],
+    ],
+    interviews: [
+      ["applicationId", t("الطلب", "Application")],
+      ["scheduledAt", t("الموعد", "Scheduled")],
+      ["interviewerName", t("المقابل", "Interviewer")],
+      ["mode", t("الطريقة", "Mode")],
+      ["result", t("النتيجة", "Result")],
+    ],
     privacyRequests: [
       ["employee", t("الموظف", "Employee")],
       ["type", t("نوع الطلب", "Request type")],

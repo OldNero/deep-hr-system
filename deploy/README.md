@@ -1,10 +1,55 @@
 # Oracle Cloud Always Free deployment
 
-Target: Ubuntu 24.04 on an Ampere A1 instance (Always Free: up to 4 OCPU / 24 GB
-RAM, 200 GB block storage). The application and both SQLite databases live on the
-instance; nothing but a browser runs on the office PC.
+Two things live in this file: **section 0 records the instance as it actually runs**,
+verified on the live host; sections 1–9 are the runbook for rebuilding it. Keep
+section 0 current — earlier revisions of this file described a 4 OCPU / 24 GB shape
+that was never provisioned, and sizing decisions were made against it by mistake.
 
-This file is the runbook. It never contains credentials.
+This file never contains credentials.
+
+## 0. Current production instance (verified 7 December 2026)
+
+| | Value |
+|---|---|
+| Provider / shape | Oracle Cloud Always Free, `VM.Standard.A1.Flex` (Ampere ARM) |
+| CPU | **1 OCPU** — `nproc` reports 1 core |
+| RAM | **6 GB** (5.9 GiB usable, no swap) |
+| Disk | **46.6 GB** boot volume, single `/dev/sda`, 38 GB free |
+| OS / kernel | Ubuntu 24.04.5 LTS, `7.0.0-1016-oracle` |
+| Node | `v24.22.3` at `/usr/bin/node` |
+| Public IPv4 | `84.8.115.58` |
+| HTTPS hostname | `84.8.115.58.nip.io` (nip.io wildcard, Caddy 2.11.9 + zstd/gzip) |
+| Service | systemd `deep-hr`, user/group `hr`, `WorkingDirectory=/opt/deep-hr-system` |
+| Application | `/opt/deep-hr-system` |
+| Data root | **`/var/lib/deep-hr`** — not `/opt/deep-hr-system/data` |
+| PDF engine | LibreOffice (`"pdf":{"engine":"libreoffice"}`); Chromium is **not** installed |
+
+Data under `/var/lib/deep-hr` (~1.3 GB total):
+
+- `hr.sqlite` — live database (~60 MB, WAL mode)
+- `hr-archive.sqlite` — former-employee register
+- `storage/` — encrypted uploads (`*.enc`), ~5 MB, plus `storage.key`
+- `backups/` — both encrypted `.amhr` snapshots (~85 MB each, daily) and ad-hoc
+  `hr-*-pre-*.sqlite` snapshots taken before data repairs
+
+Always Free allowances are **up to** 4 OCPU / 24 GB / 200 GB total block storage.
+This instance uses 1 / 6 / 46.6, so roughly 150 GB of block storage is unattached
+and can be added without charge. ARM capacity in the Riyadh region is frequently
+exhausted, so do not assume the 4/24 ceiling is obtainable on demand.
+
+**Known gaps on this instance** (do not confuse them with working features):
+
+- **No off-instance backup copy.** `BACKUP_UPLOAD_URL` and `BACKUP_KEEP_LOCAL` are
+  not set, so the daily `.amhr` stays on the same disk. That is not an offsite
+  backup and does not satisfy the proposed RPO.
+- **No swap.** With 6 GB RAM, a Chromium print alongside any batch job can reach
+  the commit limit. Add 2–4 GB of swap before introducing heavy background work.
+- **No host firewall** (`ufw` absent) and no `fail2ban`; inbound exposure is
+  controlled only by the OCI security list. Confirm that list matches section 1.4.
+- **Test hostname.** `nip.io` works for TLS but is not a domain the company
+  controls; produce a real A record before treating sessions as trustworthy.
+- **No `/opt/deep-hr-system/data`**, despite the old runbook steps. Do not create
+  one and point configuration at it; the live database is in `/var/lib/deep-hr`.
 
 ## 1. What the owner must create in the Oracle console
 
@@ -13,7 +58,9 @@ This file is the runbook. It never contains credentials.
    in the Kingdom; Always Free ARM capacity is often exhausted in busy regions, so
    be prepared to retry later or choose another region before creating anything.
 3. Compute instance:
-   - Shape `VM.Standard.A1.Flex`, 4 OCPU / 24 GB (or 2/12 if capacity is short)
+   - Shape `VM.Standard.A1.Flex`. The proven working size is **1 OCPU / 6 GB**;
+     the Always Free ceiling is 4 OCPU / 24 GB if capacity allows
+   - Boot volume 50 GB is sufficient for the current workload
    - Image Ubuntu 24.04
    - An SSH public key pasted at creation
    - Public IPv4 address assigned
@@ -26,7 +73,7 @@ This file is the runbook. It never contains credentials.
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y curl git ufw chromium-browser fail2ban caddy
+sudo apt install -y curl git caddy
 # LibreOffice prints the owner's .docx forms on Linux (Word exists only on
 # Windows) and the fonts keep the Arabic letterhead identical to the office PC.
 sudo apt install -y libreoffice-writer fonts-liberation fonts-dejavu-core fonts-noto-naskh-arabic
@@ -34,22 +81,38 @@ sudo apt install -y libreoffice-writer fonts-liberation fonts-dejavu-core fonts-
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 node --version    # must be 24.x
-sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable
 sudo adduser --system --group --home /opt/deep-hr-system hr
+
+# Minimum 2 GB of swap on a 6 GB instance; Chromium printing is bursty.
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+
+Do **not** install `chromium-browser` on Ubuntu 24.04 expecting a binary: it is a
+snap transitional package and is not present on the live host. PDF printing already
+works through LibreOffice. Install Chromium only if a specific feature needs the
+`PDF_BROWSER_PATH` engine, and then from a repository that ships a real package.
+
+`ufw` and `fail2ban` are not installed on the live host; network restriction is the
+OCI security list. If you add a host firewall, allow OpenSSH, 80 and 443 before
+enabling it.
 
 ## 3. Application
 
 ```bash
-sudo mkdir -p /opt/deep-hr-system/{data,storage,backups}
-sudo chown -R hr:hr /opt/deep-hr-system
+sudo mkdir -p /opt/deep-hr-system /var/lib/deep-hr/{storage,backups}
+sudo chown -R hr:hr /opt/deep-hr-system /var/lib/deep-hr
+sudo chmod 750 /var/lib/deep-hr
 # Copy the repository (source only; data moves separately) as the hr user:
 #   rsync -a --exclude node_modules --exclude data --exclude storage \
 #     ./ hr@<ip>:/opt/deep-hr-system/
 sudo -u hr bash -lc 'cd /opt/deep-hr-system && npm ci && npm run build'
 ```
 
-Copy `deploy/deep-hr.service` to `/etc/systemd/system/deep-hr.service`, then:
+Copy `deploy/deep-hr.service` to `/etc/systemd/system/deep-hr.service`. Its
+`ReadWritePaths=` must cover the data root; the unit in this repository is kept in
+sync with the installed one. Then:
 
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now deep-hr
@@ -58,24 +121,32 @@ curl -s http://127.0.0.1:4310/api/health
 
 ## 4. Environment file `/opt/deep-hr-system/.env` (mode 600, owner hr)
 
+Paths below are the live ones. The data root is `/var/lib/deep-hr`, not the
+application directory.
+
 ```
 HOST=127.0.0.1
 PORT=4310
-DATABASE_PATH=data/hr.sqlite
-ARCHIVE_DATABASE_PATH=data/hr-archive.sqlite
-STORAGE_PATH=storage
-KEY_PATH=data/storage.key
+DATABASE_PATH=/var/lib/deep-hr/hr.sqlite
+ARCHIVE_DATABASE_PATH=/var/lib/deep-hr/hr-archive.sqlite
+STORAGE_PATH=/var/lib/deep-hr/storage
+KEY_PATH=/var/lib/deep-hr/storage.key
 APP_ORIGIN=https://<hostname>
 SECURE_COOKIES=true
 JOBS_DISABLED=false
 BACKUP_PASSWORD=<32+ random characters, stored in the owner's password manager>
-BACKUP_DIRECTORY=backups
+BACKUP_DIRECTORY=/var/lib/deep-hr/backups
+BACKUP_KEEP_LOCAL=7
 BACKUP_UPLOAD_URL=<Oracle Object Storage pre-authenticated request, write access>
-BACKUP_KEEP_LOCAL=14
-PDF_BROWSER_PATH=/usr/bin/chromium
 # Optional: only needed when soffice is not on PATH.
 # SOFFICE_PATH=/usr/bin/soffice
+# Optional: only when a Chromium/Edge binary is actually installed.
+# PDF_BROWSER_PATH=/usr/bin/chromium
 ```
+
+`BACKUP_KEEP_LOCAL` and `BACKUP_UPLOAD_URL` are **not currently set**; see the known
+gaps. Without `BACKUP_UPLOAD_URL` the only copy of a backup is on the same disk as
+the database.
 
 The Word forms print through Microsoft Word on Windows and through LibreOffice on
 Linux. `/api/health` reports the engine it found: `"pdf":{"engine":"libreoffice"}`.
@@ -98,9 +169,9 @@ Stop writes on the old machine first. Then:
 
 ```bash
 # from the Windows PC, into the instance:
-scp data/hr.sqlite data/hr-archive.sqlite data/storage.key hr@<ip>:/opt/deep-hr-system/data/
-scp -r storage/. hr@<ip>:/opt/deep-hr-system/storage/
-sudo chown -R hr:hr /opt/deep-hr-system/{data,storage}
+scp data/hr.sqlite data/hr-archive.sqlite data/storage.key hr@<ip>:/var/lib/deep-hr/
+scp -r storage/. hr@<ip>:/var/lib/deep-hr/storage/
+ssh hr@<ip> 'sudo chown -R hr:hr /var/lib/deep-hr'
 sudo systemctl restart deep-hr
 ```
 
@@ -110,15 +181,21 @@ let it checkpoint, or run `npm run backup` locally and restore from that archive
 ## 7. Cloud backups
 
 The application writes an encrypted `.amhr` every 24 hours when
-`BACKUP_PASSWORD` is set. Upload the newest archive daily:
+`BACKUP_PASSWORD` is set, into `BACKUP_DIRECTORY` (live: `/var/lib/deep-hr/backups`,
+~85 MB per snapshot and growing). Upload the newest archive daily:
 
 ```bash
 sudo -u hr crontab -e
-15 2 * * * cd /opt/deep-hr-system && /usr/bin/node --env-file-if-exists=.env scripts/upload-backup.mjs >> backups/upload.log 2>&1
+15 2 * * * cd /opt/deep-hr-system && /usr/bin/node --env-file-if-exists=.env scripts/upload-backup.mjs >> /var/lib/deep-hr/backups/upload.log 2>&1
 ```
 
+On the live instance that cron entry does **not** exist yet, so nothing leaves the
+host. Set `BACKUP_UPLOAD_URL` and add it before claiming an offsite RPO.
+
 Add a bucket lifecycle rule in the Oracle console to delete objects older than
-90 days. Rehearse a restore monthly into a throwaway directory:
+90 days. Keep local retention small: at ~85 MB per snapshot, `BACKUP_KEEP_LOCAL`
+above 7 visibly competes with the 38 GB of free disk. Rehearse a restore monthly
+into a throwaway directory:
 
 ```bash
 npm run restore -- /path/to/file.amhr /tmp/restore-test
@@ -129,8 +206,11 @@ npm run restore -- /path/to/file.amhr /tmp/restore-test
 - `/api/health` monitored from outside (UptimeRobot free tier works)
 - `journalctl -u deep-hr -n 100` after every upgrade
 - `npm ci && npm test && npm run build` before deploying a new version
-- Keep `data/storage.key` recoverable: without it, attachments and MFA secrets are
-  permanently unreadable
+- Keep `storage.key` recoverable: without it, attachments and MFA secrets are
+  permanently unreadable. It lives at `/var/lib/deep-hr/storage.key`.
+- Watch disk: `df -h /`, `du -sh /var/lib/deep-hr/*`. The ad-hoc
+  `hr-*-pre-*.sqlite` snapshots are never pruned automatically.
+- Watch memory: `free -m`. There is no swap on the current host.
 
 ## 9. Automatic deployment from GitHub Actions
 
@@ -142,8 +222,9 @@ the source to `/opt/deep-hr-build`, runs `npm ci`, the full test suite and
 
 The workflow needs one repository secret, `ORACLE_SSH_KEY`, containing the
 private key whose public half is in `ubuntu`'s `authorized_keys`. The matching
-public key comment is `github-actions-oracle-deploy`. A manual run can build
-without deploying by clearing the `deploy` input.
+public key comment is `github-actions-oracle-deploy`. On the operator workstation
+the private half is `~/.ssh/deep-hr-actions`. A manual run can build without
+deploying by clearing the `deploy` input.
 
 Each deployment writes a source and `web/dist` snapshot to
 `/opt/deep-hr-system/backups/pre-deploy-<timestamp>.tar.gz`. If the health check

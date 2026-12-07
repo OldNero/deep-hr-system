@@ -42,7 +42,7 @@ export function medicalRecordAllowed(db,user,collection,record){
 export function canModule(user,module){return user.role==='administrator'||!user.modules.length||user.modules.includes(module);}
 export function checkRecordScope(db,user,collection,record={}){
   if(!canModule(user,collection))fail('Access denied / غير مصرح',403);
-  if(['policies','templates','customFields','departments','jobs','shifts','reminderRules'].includes(collection)&&!record.branchId)return;
+  if(['policies','templates','customFields','departments','jobs','shifts','reminderRules','candidates','candidateDocuments','applications','applicationEvents','interviews','offers'].includes(collection)&&!record.branchId)return;
   if(user.branches.length){let branch=collection==='branches'?record.id:record.branchId;if(record.employeeId){try{const e=db.prepare('SELECT data FROM employees WHERE id=?').get(record.employeeId);branch=e?JSON.parse(e.data).branchId:branch;}catch{}}
     if(!branch||!user.branches.includes(branch))fail('Branch access denied / الفرع غير مصرح',403);
   }

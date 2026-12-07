@@ -202,6 +202,10 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
           : r[key === "nameAr" ? "nameEn" : "labelEn"] || r[key]}
       </strong>
     );
+  if (key === "titleAr")
+    return (
+      <strong>{lang === "ar" ? r[key] : r.titleEn || r[key] || "—"}</strong>
+    );
   if (key === "type")
     return (
       (
