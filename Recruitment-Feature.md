@@ -12,9 +12,9 @@ picked up on another machine with no other context.
 | `4b84eb3` | Read uploaded resumes into text                |
 | `0648191` | Read resumes in the background                 |
 | `5f71b4b` | Group the sidebar into sections                |
+| `d975055` | Parse resumes and compute a match score        |
 
-Phases 1 and 2 are complete and verified. **Phase 3 (parse the resume text + Match Score)
-is the next step.**
+Phases 1, 2 and 3 are complete and verified. **Phase 4 (pipeline board) is the next step.**
 
 ---
 
@@ -31,6 +31,17 @@ End to end, on a local instance:
 4. The dialog polls every 4 s while anything is `pending` and flips to *Show text*.
 5. The extracted text can be read through the API but **never** rides along in
    `/api/bootstrap`.
+6. The same worker tick turns the text into structured facts (years, current title,
+   employers, education, skills, languages, certifications, emails, phones) and stores
+   them as `parsed` on the document's JSON `data`. Interrupted parses are recovered on
+   the next boot: a `running` row is failed, a `pending` row is drained again.
+7. Applications are scored against their vacancy with a fixed, explainable rule set. The
+   score and its breakdown are stored on the application and recomputed whenever its
+   document finishes parsing; a per-vacancy bulk route re-scores a whole posting as a
+   `match-score` job.
+8. In the UI the applications table shows the score with a badge, the drill-down explains
+   every criterion, candidates show their parsed facts, and vacancies have a *Score all
+   applicants* action.
 
 Measured extraction, per document: text PDF 0.15 s (6,573 chars, 4 pages), DOCX 0.03 s,
 image-only PDF 27 s for 2 pages (OCR), PNG 2.6 s (OCR). The production box has **one
@@ -44,11 +55,16 @@ vCPU**, which is why parsing is background work and not part of the upload reque
 | `server/business.mjs` | `collections`, `lookupColumns`, `store()`, `normalize()` cases |
 | `server/security.mjs` | `checkRecordScope` exemption list |
 | `server/resume-text.mjs` | magic-byte detection + text extraction (pdfjs/docx/soffice/tesseract) |
-| `server/index.mjs` | upload route, text/file routes, `drainResumeQueue`, bootstrap stripping |
-| `web/src/main.tsx` | candidates dialog resume block, nav groups, `labelStatus` entries |
-| `web/src/components/resource-table/resource-table.tsx` | column maps for the four pages |
-| `web/src/components/resource-table/cells.tsx` | `titleAr` rendering for vacancies |
+| `server/resume-parse.mjs` | `normaliseResumeText`, fact extraction, skill alias vocabulary |
+| `server/match-score.mjs` | deterministic application scoring and breakdown |
+| `server/index.mjs` | upload route, text/file routes, `drainResumeQueue`, facts and score routes, bootstrap stripping |
+| `web/src/main.tsx` | candidates dialog resume block, score/dialog wiring, nav groups, `labelStatus` entries |
+| `web/src/components/resource-table/resource-table.tsx` | column maps and score cell for the pages |
+| `web/src/components/resource-table/cells.tsx` | `titleAr` rendering for vacancies, score badge and facts button |
+| `web/src/components/resource-table/row-actions.tsx` | score actions for applications and vacancies |
 | `web/src/components/app-shell.tsx` | collapsible sidebar sections |
+| `test/recruitment-parse.test.mjs` | normalisation, extraction, scoring and storage tests |
+| `scripts/dev.mjs` | `.env` parsing and explicit watch roots for the dev server |
 | `deploy/README.md` | corrected server runbook + OCR packages note |
 
 ### Routes that exist
@@ -57,6 +73,9 @@ vCPU**, which is why parsing is background work and not part of the upload reque
 POST /api/candidate-documents            admin only; {candidateId,name,mime,content,kind}
 GET  /api/candidate-documents/:id/text   permission: candidates module
 GET  /api/candidate-documents/:id/file   streams the decrypted original
+GET  /api/candidate-documents/:id/facts  parsed facts + textChars + parser version
+POST /api/applications/:id/score         recompute one application, audited
+POST /api/vacancies/:id/score            re-score every applicant as a job_runs entry
 ```
 
 Uploads are **base64 JSON**, not multipart: `{content: await readFile(file)}` in the SPA,
@@ -69,12 +88,15 @@ Uploads are **base64 JSON**, not multipart: `{content: await readFile(file)}` in
   `notes`, `status`, `retentionDays` (90), `purgeAfter` (set on create).
 - `candidate_documents` — `candidateId`, `name`, `mime`, `size`, `sha256`, `kind`,
   `storedName`, `pageCount`, `parseStatus` (`pending|parsed|ocr|unsupported|failed`),
-  `parseEngine`, `parseReason`, `textChars`, `text`, `parsedAt`.
+  `parseEngine`, `parseReason`, `textChars`, `text`, `parsedAt`. The parsed facts
+  (`{parserVersion, facts, scoredApplications}`) live in the record's JSON `data`, like
+  every other field, so no schema migration was needed.
 - `vacancies` — `titleAr`, `titleEn`, `jobId`, `branchId`, `departmentId`,
   `employmentType`, `openings`, `minYears`, `educationLevel`, `openedDate`,
   `mustHave[]`, `niceToHave[]`, `description`, `status`.
 - `applications` — `candidateId`, `vacancyId`, `stage`, `decision`, `score`, `source`,
-  `appliedDate`, `notes`; unique per candidate + vacancy.
+  `appliedDate`, `notes`; unique per candidate + vacancy. Phase 3 adds the score
+  breakdown, `scoreStatus`, `scoredAt` and `scoreSource` to the same record as JSON.
 - `application_events` — append-only trail (`kind`, `at`, free text in `data`).
 - `interviews` — `applicationId`, `scheduledAt`, `interviewerName`, `mode`, `result`.
 - `offers` — `applicationId`, `status` (exists server-side, no screens yet).
@@ -196,10 +218,11 @@ Patterns worth writing first (Arabic + English, both normalised):
 - emails/phones: normalise phone like `normalize()` does (`+9665…`), so they can be
   compared with `candidates.phone`.
 
-Store the result on the document: new columns `parsed TEXT` (JSON, `json_valid`),
-`parser_version TEXT`, `parsed_at TEXT`. Extend `schema.sql`, `lookupColumns.candidateDocuments`
-with `[['parser_version','parserVersion']]`, and keep `parsed` out of the bootstrap the
-same way `text` is stripped.
+Store the result on the document's JSON `data` as `{parserVersion, facts}`; the generic
+store already persists arbitrary record fields and `parse_status` is the only indexed
+column involved, so no schema change was needed (the original sketch suggested dedicated
+`parsed`/`parser_version`/`parsed_at` columns, but additive schema stayed untouched).
+Keep both `text` and `parsed` out of the bootstrap the same way `text` is stripped.
 
 Run the extractor inside `drainResumeQueue` right after `extractResumeText`, so parsing is
 a single pipeline and `parse_status` ends at `parsed` whether the source was a text layer
@@ -278,6 +301,39 @@ Definition of done for Phase 3: a recruiter can open an application, see a numbe
 it, and read line by line why the number is what it is — with the candidate never
 rejected by the machine.
 
+### 3.7 Delivered (2026-12-08, commit `d975055`)
+
+- `server/resume-parse.mjs` (`PARSER_VERSION = '2026-12-08.1'`): the normalisation chain
+  above plus `matchTokens`, `canonicalise` over a 21-entry skill vocabulary, and
+  `extractResumeFacts`. Years come from explicit counts, `7+`/`more than` forms and a
+  date-span fallback at low confidence; title evidence is taken from the header lines;
+  phones are normalised to `+9665…`; every value carries its evidence string.
+- `server/match-score.mjs`: the five criteria from §3.3 (45/20/15/10/10), an OCR cap of
+  90 expressed as a negative `ocrCap` row so the breakdown still sums to the score, and
+  `score: null` with `notes: ['لا يوجد نص لتحليله']` when there is no usable text.
+  `decision` stays `pending`; nothing auto-rejects.
+- `server/index.mjs`: the extractor runs in `drainResumeQueue` after text extraction and
+  recomputes affected applications' scores; `recoverInterruptedRuns` and
+  `requeueStaleResumes` run at boot; the three new routes; `parsed` stripped from the
+  bootstrap.
+- UI: score column, *Score breakdown* dialog (bars with `got / max`, matched and missing
+  items, notes), *Parsed facts* panel on candidates, score actions on application and
+  vacancy rows with a bulk re-score that reports counts.
+- Tests: `test/recruitment-parse.test.mjs` (10 tests) — glyph join, alef/digits, years,
+  education in both languages, `إكسل` ↔ `Excel` must-have matching, breakdown sums, OCR
+  cap, `score: null` for failed text, determinism, and the DB round-trip. Full suite:
+  **250 passing** (`test/*.test.mjs` + `web/test/*.test.mjs`), `vite build` exit 0.
+- Manual pass on `examples/rendered/bilingual-sample.pdf`: upload → `parsed` via
+  `pdfjs` (6,573 chars), application scored and stored, bootstrap free of `text` and
+  `parsed`. The fixture is a company layout rather than a CV, so its score is 0 with a
+  consistent breakdown — useful proof of transport and storage, not of content quality.
+- Known limitation: Chromium/LibreOffice PDFs hand Arabic back in visual order (glyphs
+  reversed inside the word and spaced apart). Normalisation fixes presentation forms,
+  spacing, alef/ta-marbuta and digits, but a full Unicode bidirectional reorder is not
+  included; fact extraction is reliable for logically ordered text (pasted text, most
+  Word exports) and can be partial for visually ordered Arabic PDFs. Improving this is
+  the main candidate for a follow-up if recruiters upload such files.
+
 ---
 
 ## 5. Later phases (not started)
@@ -303,6 +359,14 @@ rejected by the machine.
   plus the columns listed in `lookupColumns`. An indexed column that is not listed keeps
   its SQL default forever, which once made the resume worker re-read the same file every
   3 s. `parse_status`, `sha256`, `page_count`, `kind` and `candidate_id` are listed now.
+- **`--env-file-if-exists` widens the watch.** Passing it next to `--watch-path` makes
+  Node watch the whole working directory, so every SQLite write restarted the server (a
+  reopen loop that thrashed the resume queue). `scripts/dev.mjs` parses `.env` itself and
+  starts the server with explicit `--watch-path=server --watch-path=scripts` roots.
+- **Arabic PDFs are visual order.** Text extracted from LibreOffice/Chromium PDFs has the
+  glyphs of each word reversed and spaced; the normaliser joins the spacing but does not
+  undo the bidirectional reorder, so facts extracted from such PDFs can be partial. See
+  §3.7.
 - **`internal: true`** is required for worker updates; otherwise the optimistic version
   check rejects them with a 409.
 - **Bootstrap size.** `text` is stripped in `/api/bootstrap`; strip `parsed` too, or every
