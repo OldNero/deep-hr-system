@@ -143,6 +143,29 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
+          {collection === "applications" && (
+            <DropdownMenuItem onSelect={() => ctx.scoreApplication(r)}>
+              {t("حساب درجة المطابقة", "Calculate match score")}
+            </DropdownMenuItem>
+          )}
+          {collection === "applications" && r.scoreBreakdown?.length > 0 && (
+            <DropdownMenuItem
+              onSelect={() =>
+                setDialog({
+                  kind: "score-breakdown",
+                  record: r,
+                  title: t("تفاصيل درجة المطابقة", "Match score breakdown"),
+                })
+              }
+            >
+              {t("تفاصيل الدرجة", "Score breakdown")}
+            </DropdownMenuItem>
+          )}
+          {collection === "vacancies" && (
+            <DropdownMenuItem onSelect={() => ctx.scoreVacancy(r)}>
+              {t("حساب درجات المتقدمين", "Score all applicants")}
+            </DropdownMenuItem>
+          )}
           {collection === "payroll" &&
             ["draft", "calculated", "validated"].includes(
               String(r.status || "draft")

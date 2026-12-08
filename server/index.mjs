@@ -11,6 +11,8 @@ import { ingestDevicePunches } from './zkteco-sync.mjs';
 import { fillDocx } from './docx-fill.mjs';
 import { docxFillValues } from './docx-values.mjs';
 import { extractResumeText, detectKind as detectResumeKind } from './resume-text.mjs';
+import { normaliseResumeText, extractResumeFacts, PARSER_VERSION } from './resume-parse.mjs';
+import { scoreApplication as scoreMatch } from './match-score.mjs';
 import { moneyToHalalas,hijriToGregorian,calendarDate,gregorianToHijri } from './calculations.mjs';
 import { occupationByCode } from './occupations.mjs';
 import { makePreview,csv } from './imports.mjs';
@@ -41,6 +43,41 @@ export function createApplication(options={}){
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
   const readingResumes=new Set();
   const systemAudit=e=>auditEvent(db,{id:'system'},e);
+  // A restarted server used to leave a "running" parse behind and pick the same
+  // document up again on every drain tick. Anything the previous process left
+  // unfinished is closed here instead.
+  function recoverInterruptedRuns(){
+    try{
+      const result=db.prepare("UPDATE job_runs SET status='failed',completed_at=?,error=COALESCE(error,'Interrupted by a server restart') WHERE status='running'").run(new Date().toISOString());
+      if(result.changes)console.log('Recovered '+result.changes+' interrupted job run(s)');
+    }catch(error){console.error('Job recovery failed:',error.message);}
+  }
+  function resumeDocumentFor(candidateId){
+    return listRecords(db,'candidateDocuments')
+      .filter(document=>document.candidateId===candidateId&&['parsed','ocr'].includes(document.parseStatus))
+      .sort((left,right)=>String(right.parsedAt||right.createdAt||'').localeCompare(String(left.parsedAt||left.createdAt||'')))[0]||null;
+  }
+  function scoreOneApplication(application,audit=systemAudit){
+    const candidate=listRecords(db,'candidates').find(item=>item.id===application.candidateId)||null;
+    const vacancy=listRecords(db,'vacancies').find(item=>item.id===application.vacancyId)||null;
+    const job=vacancy?.jobId?listRecords(db,'jobs').find(item=>item.id===vacancy.jobId)||null:null;
+    const document=resumeDocumentFor(application.candidateId);
+    const result=scoreMatch({candidate,document,vacancy,job});
+    updateRecord(db,'applications',application.id,{
+      score:result.score,scoreBreakdown:result.breakdown,scoreMissing:result.missing,scoreMatches:result.matches,scoreNotes:result.notes,
+      scoreStatus:result.status||null,scoreSource:result.source||null,scoredDocumentId:document?.id||null,scoreAt:new Date().toISOString(),
+    },{internal:true,audit});
+    return {...result,documentId:document?.id||null};
+  }
+  // Documents parsed before the facts extractor carried a version are queued
+  // again when the pattern set changes, so code and corpus stay in step.
+  function requeueStaleResumes(){
+    try{
+      const stale=listRecords(db,'candidateDocuments').filter(document=>['parsed','ocr'].includes(document.parseStatus)&&document.parserVersion!==PARSER_VERSION&&document.text);
+      for(const document of stale)updateRecord(db,'candidateDocuments',document.id,{parseStatus:'pending'},{internal:true,audit:systemAudit});
+      if(stale.length)console.log('Re-queued '+stale.length+' resume(s) for parser '+PARSER_VERSION);
+    }catch(error){console.error('Resume re-queue failed:',error.message);}
+  }
   async function drainResumeQueue(){
     let pending;
     try{pending=db.prepare("SELECT id,data FROM candidate_documents WHERE parse_status='pending' ORDER BY created_at LIMIT 2").all();}catch(error){console.error('Resume queue lookup failed:',error.message);return;}
@@ -53,7 +90,13 @@ export function createApplication(options={}){
         const stored=path.resolve(process.env.STORAGE_PATH||'storage',document.storedName||row.id+'.enc');
         if(!existsSync(stored))throw new Error('Stored file is missing / الملف المخزن غير موجود');
         const parsed=await extractResumeText(decrypt(readFileSync(stored)),document.mime||'');
-        updateRecord(db,'candidateDocuments',row.id,{...document,pageCount:parsed.pages||document.pageCount||null,parseStatus:parsed.status,parseEngine:parsed.engine,parseReason:parsed.reason,textChars:parsed.text.length,text:parsed.text,parsedAt:new Date().toISOString()},{internal:true,audit:systemAudit});
+        const parsedAt=new Date().toISOString();
+        const normalised=normaliseResumeText(parsed.text||'');
+        const facts=['parsed','ocr'].includes(parsed.status)&&parsed.text?extractResumeFacts(normalised):null;
+        const updated=updateRecord(db,'candidateDocuments',row.id,{...document,pageCount:parsed.pages||document.pageCount||null,parseStatus:parsed.status,parseEngine:parsed.engine,parseReason:parsed.reason,textChars:parsed.text.length,text:parsed.text,parsedAt,parserVersion:PARSER_VERSION,parsed:facts?{version:PARSER_VERSION,at:parsedAt,facts}:null},{internal:true,audit:systemAudit});
+        for(const application of listRecords(db,'applications').filter(item=>item.candidateId===updated.candidateId)){
+          try{scoreOneApplication(application);}catch(error){console.error('Automatic scoring failed:',error.message);}
+        }
         db.prepare('UPDATE job_runs SET status=?,completed_at=?,data=? WHERE id=?').run('succeeded',new Date().toISOString(),JSON.stringify({documentId:row.id,status:parsed.status,engine:parsed.engine,chars:parsed.text.length,ms:Date.now()-startedMs}),runId);
       }catch(error){
         try{updateRecord(db,'candidateDocuments',row.id,{...document,parseStatus:'failed',parseReason:String(error.message||error).slice(0,200),parsedAt:new Date().toISOString()},{internal:true,audit:systemAudit});}catch(ignored){console.error('Resume record could not be marked failed:',ignored.message);}
@@ -63,6 +106,8 @@ export function createApplication(options={}){
   }
   const resumeTimer=options.disableJobs?null:setInterval(()=>void drainResumeQueue(),3000);resumeTimer?.unref();
   if(!options.disableJobs)setTimeout(()=>void drainResumeQueue(),2000).unref();
+  recoverInterruptedRuns();
+  if(!options.disableJobs)requeueStaleResumes();
   async function filledWordFile(db,template,employee,body,user){
     if(!template.wordTemplate)fail('This form has no Word file',404);
     const templatePath=path.resolve(ROOT,String(template.wordTemplate));
@@ -413,6 +458,36 @@ export function createApplication(options={}){
         db.exec('BEGIN IMMEDIATE');try{const targets=listRecords(db,'employees').filter(employee=>employee.status!=='archived');if(!Number.isInteger(body.expectedCount)||body.expectedCount!==targets.length)fail('Employee count changed; refresh and review the warning again',409);for(const employee of targets)moveToTrash(db,{collection:'employees',recordId:employee.id,userId:user.id,reason:body.reason||'Bulk employee removal to recycle bin',audit});audit({action:'employees.bulk-trashed',entity:'employees',details:{count:targets.length}});db.exec('COMMIT');return respond({trashed:targets.length});}catch(error){db.exec('ROLLBACK');throw error;}
       }
       const privacyResult=handlePrivacy({db,user,method,path:pathname,body,audit});if(privacyResult)return respond(privacyResult.data,privacyResult.status||200);
+      if(/^\/api\/candidate-documents\/[^/]+\/facts$/.test(pathname)&&method==='GET'){
+        if(!canModule(user,'candidates'))fail('Not permitted / غير مصرح',403);
+        const documentId=pathname.split('/')[3],document=listRecords(db,'candidateDocuments').find(item=>item.id===documentId);
+        if(!document)fail('Document not found / الملف غير موجود',404);
+        return respond({id:document.id,parseStatus:document.parseStatus,parseEngine:document.parseEngine||null,parseReason:document.parseReason||null,parserVersion:document.parserVersion||null,parsedAt:document.parsedAt||null,facts:document.parsed?.facts||null});
+      }
+      if(/^\/api\/applications\/[^/]+\/score$/.test(pathname)&&method==='POST'){
+        admin(user);if(!canModule(user,'applications'))fail('Module access denied',403);
+        const record=listRecords(db,'applications').find(item=>item.id===pathname.split('/')[3]);
+        if(!record)fail('Application not found / الطلب غير موجود',404);
+        const result=scoreOneApplication(record,audit);
+        audit({action:'application.scored',entity:'applications',recordId:record.id,details:{score:result.score,documentId:result.documentId}});
+        return respond(result);
+      }
+      if(/^\/api\/vacancies\/[^/]+\/score$/.test(pathname)&&method==='POST'){
+        admin(user);if(!canModule(user,'vacancies'))fail('Module access denied',403);
+        const vacancy=listRecords(db,'vacancies').find(item=>item.id===pathname.split('/')[3]);
+        if(!vacancy)fail('Vacancy not found / الوظيفة غير موجودة',404);
+        const runId=randomUUID(),startedAt=new Date().toISOString(),startedMs=Date.now();
+        db.prepare('INSERT INTO job_runs(id,kind,status,started_at,data) VALUES(?,?,?,?,?)').run(runId,'match-score','running',startedAt,JSON.stringify({vacancyId:vacancy.id}));
+        const applications=listRecords(db,'applications').filter(item=>item.vacancyId===vacancy.id);
+        let scored=0,empty=0,failed=0;
+        for(const application of applications){
+          try{const result=scoreOneApplication(application,audit);if(result.score==null)empty++;else scored++;}
+          catch(error){failed++;console.error('Application scoring failed:',error.message);}
+        }
+        db.prepare('UPDATE job_runs SET status=?,completed_at=?,data=? WHERE id=?').run('succeeded',new Date().toISOString(),JSON.stringify({vacancyId:vacancy.id,scored,empty,failed,ms:Date.now()-startedMs}),runId);
+        audit({action:'vacancy.scored',entity:'vacancies',recordId:vacancy.id,details:{scored,empty,failed}});
+        return respond({jobRunId:runId,scored,empty,failed,total:applications.length});
+      }
       const parts=pathname.split('/'),collection=parts[2];
       if(!['bootstrap','jobs','demo','calendar','eosb','payslips'].includes(collection)){
         if(!canModule(user,collection))fail('Module access denied',403);
@@ -422,7 +497,7 @@ export function createApplication(options={}){
       if(pathname==='/api/jobs/health')admin(user);
       const result=await handleBusiness({db,user,method,path:pathname,body,query:url.searchParams,audit,now:new Date()});
       if(result){let data=result.data??result;if(pathname==='/api/bootstrap'){
-          data=project(db,user,data);if(Array.isArray(data.candidateDocuments))data.candidateDocuments=data.candidateDocuments.map(document=>{const {text,...rest}=document;return {...rest,textChars:rest.textChars??String(text||'').length};});if(user.role!=='administrator'){delete data.stats;delete data.jobHealth;data.stats={};delete data.audit;delete data.users;data.company={nameAr:data.company?.nameAr,nameEn:data.company?.nameEn,demo:data.company?.demo};data.payrollRules={periodStartDay:data.payrollRules?.periodStartDay||1};}
+          data=project(db,user,data);if(Array.isArray(data.candidateDocuments))data.candidateDocuments=data.candidateDocuments.map(document=>{const {text,parsed,...rest}=document;return {...rest,textChars:rest.textChars??String(text||'').length};});if(user.role!=='administrator'){delete data.stats;delete data.jobHealth;data.stats={};delete data.audit;delete data.users;data.company={nameAr:data.company?.nameAr,nameEn:data.company?.nameEn,demo:data.company?.demo};data.payrollRules={periodStartDay:data.payrollRules?.periodStartDay||1};}
           if(user.role==='administrator'){data.users=db.prepare('SELECT * FROM users').all().map(safeUser);data.audit=db.prepare('SELECT * FROM audit_events ORDER BY rowid DESC LIMIT 100').all();data.backupStatus=getSetting(db,'backupStatus');data.privacyRequests=listPrivacy(db,'privacyRequests');data.processingPurposes=listPrivacy(db,'processingPurposes');data.trash=listTrash(db);data.files=db.prepare("SELECT id,name,mime,size,classification,employee_id AS employeeId,created_at AS createdAt FROM files WHERE NOT EXISTS(SELECT 1 FROM trash_items t WHERE t.collection='files' AND t.record_id=files.id) ORDER BY created_at DESC").all();}data.imports=user.role==='administrator'?db.prepare("SELECT id,filename,created_at,status FROM import_batches WHERE NOT EXISTS(SELECT 1 FROM trash_items t WHERE t.collection='imports' AND t.record_id=import_batches.id) ORDER BY created_at DESC").all():[];
         }else if(method==='GET'){data=project(db,user,data,collection);}return respond(data,result.status||200,result.headers||{},!!result.raw);}
       fail('Endpoint not found / الصفحة غير موجودة',404);
