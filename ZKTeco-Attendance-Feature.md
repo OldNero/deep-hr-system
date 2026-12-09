@@ -129,10 +129,12 @@ prefers `missing_*`, then `late`, then `early_leave` (full per-day numbers remai
 New page `web/src/zkteco-attendance-page.tsx` under the Attendance group, Administrator only,
 with five tabs:
 
-1. **Dashboard** — device badge (`Connected` green / `Offline` grey), device info (firmware if
-   readable, users, stored logs, device clock vs PC clock drift), buttons `Sync logs now` and
-   `Start/Stop live feed` (SSE polling). KPI cards for today: Present, Late, Missing punch,
-   Absent, Weekend. Live punch feed (employee name, ac_no, timestamp) while monitoring.
+1. **Dashboard** — device badge (`Connected` green / `Offline` grey), device info (users,
+   stored logs, note that the terminal clock is not readable in read-only mode), buttons
+   `Sync logs now` and `Start/Stop live feed` (SSE polling). There is deliberately **no**
+   clock-sync button because setting the device clock would be a device write. KPI cards for
+   today: Present, Late, Missing punch, Absent, Weekend. Live punch feed (employee name,
+   ac_no, timestamp) while monitoring.
 2. **Reports** — date range, employee, department, status filter; daily table (all requested
    columns, weekends included); monthly summary per employee (workdays, present, late minutes,
    early minutes, missing punches, absent days, worked hours); CSV and XLSX export; AR/EN +
@@ -239,3 +241,15 @@ Engine unit tests (Phase Z2) as listed above, plus:
    instant delivery.
 5. **Weekend with a punch** — plan keeps the row labelled `Weekend` and shows worked hours
    (no automatic overtime). Confirm if weekend work must be counted as present/overtime.
+
+## 11. Delivery status
+
+- **Phase Z1 — delivered.** `server/zkteco-client.mjs` (read-only session wrapper + single
+  process-wide lock + `initZkteco` settings seed), `server/zkteco-routes.mjs` (Administrator-only
+  settings/device/sync endpoints), `raw_punches` and `daily_overrides` tables in `server/schema.sql`,
+  `recordRawPunches` in `server/zkteco-sync.mjs`, and `test/zkteco-readonly.test.mjs` (5 guard
+  tests). Verified against the real terminal on `192.168.2.201`: 16 users and 1,986 attendance
+  logs were read; the settings PUT round-trips; `/api/health` stays green. The device clock
+  cannot be decoded from `node-zklib@1.3.0`'s undelimited `CMD_GET_TIME` reply, so the dashboard
+  reports it as unavailable instead of inventing a time, and syncing the clock is not offered
+  (it is a device write).

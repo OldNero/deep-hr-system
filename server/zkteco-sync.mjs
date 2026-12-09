@@ -249,6 +249,7 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
 
   let created = 0, refreshed = 0;
   inTransaction(db, () => {
+    recordRawPunches(db, punches, employees, device);
     for (const row of toCreate) {
       createRecord(db, 'attendance', {
         employeeId: row.employeeId,
@@ -289,6 +290,21 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
   });
   recordRun(db, kind, startedAt, 'success', { device, sinceDays, ...summary, created, refreshed });
   return { ...summary, created, refreshed };
+}
+
+// Every pulled punch is kept in raw_punches as well: reports read this table
+// directly, so they stay correct even when the payroll attendance rows are
+// locked, refreshed or replaced. The UNIQUE(ac_no, punch_time) key makes a
+// repeated sync idempotent.
+function recordRawPunches(db, punches, employees, device) {
+  const employeeByDevice = new Map(employees.filter(e => e.zktecoId).map(e => [String(e.zktecoId), e.id]));
+  const insert = db.prepare('INSERT OR IGNORE INTO raw_punches(id,ac_no,employee_id,punch_time,source,device,note,created_at) VALUES(?,?,?,?,?,?,?,?)');
+  const createdAt = new Date().toISOString();
+  for (const punch of punches) {
+    if (!punch?.deviceUserId || !punch?.at) continue;
+    const punchTime = `${String(punch.at).replace(' ', 'T')}+03:00`;
+    insert.run(randomUUID(), String(punch.deviceUserId), employeeByDevice.get(String(punch.deviceUserId)) || null, punchTime, 'device', device, null, createdAt);
+  }
 }
 
 function recordRun(db, kind, startedAt, status, data) {

@@ -8,6 +8,7 @@ import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
 import { ingestDevicePunches } from './zkteco-sync.mjs';
+import { handleZkteco } from './zkteco-routes.mjs';
 import { fillDocx } from './docx-fill.mjs';
 import { docxFillValues } from './docx-values.mjs';
 import { extractResumeText, detectKind as detectResumeKind } from './resume-text.mjs';
@@ -488,6 +489,7 @@ export function createApplication(options={}){
         audit({action:'vacancy.scored',entity:'vacancies',recordId:vacancy.id,details:{scored,empty,failed}});
         return respond({jobRunId:runId,scored,empty,failed,total:applications.length});
       }
+      const zktecoResult=await handleZkteco({db,user,method,path:pathname,body,url,audit});if(zktecoResult)return respond(zktecoResult.data,zktecoResult.status||200,zktecoResult.headers||{},!!zktecoResult.raw);
       const parts=pathname.split('/'),collection=parts[2];
       if(!['bootstrap','jobs','demo','calendar','eosb','payslips'].includes(collection)){
         if(!canModule(user,collection))fail('Module access denied',403);
