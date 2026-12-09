@@ -32,6 +32,8 @@ Use `npm run backup`. Copy successful encrypted archives to an approved independ
 
 ## Upgrade and rollback
 
+The production deploy path is the GitHub Actions workflow described in [deploy/README.md](../deploy/README.md) section 9 — one deployer only. A second poller that built inside `/opt/deep-hr-system` once served a new front end over an old API because the first deployer had stripped `vite` from that tree; see the "One deployer only" note there before adding any automation to the host.
+
 Stop scheduled changes; take and verify an encrypted backup; preserve source, lockfile and the current build; run tests and schema migration against a restored copy; build and start the upgrade; check health and owner workflows. Do not run two application versions against the same DB during migrations. On failure, stop the new process, restore the verified backup into a new target, point configuration to that target and run the preserved source/build. Reconcile any writes made after the backup before reopening business operations. Preserve old keys, payroll snapshots and issued documents throughout.
 
 ## Access handover

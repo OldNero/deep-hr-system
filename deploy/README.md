@@ -246,3 +246,50 @@ deploying by clearing the `deploy` input.
 Each deployment writes a source and `web/dist` snapshot to
 `/opt/deep-hr-system/backups/pre-deploy-<timestamp>.tar.gz`. If the health check
 fails, the workflow restores that snapshot and restarts the service again.
+
+Note what the workflow leaves behind: `/opt/deep-hr-system` ends up with
+**runtime dependencies only**, because the final step runs
+`npm ci --omit=dev`. The production tree is therefore not a place to build —
+`vite` and `tsc` are not there. All building happens in `/opt/deep-hr-build`.
+
+### One deployer only — do not add a second one
+
+A self-hosted `deep-hr-deploy.timer` (running `/usr/local/bin/deep-hr-deploy`)
+existed on this host from 18 November to 9 December 2026. It polled `origin/main`
+every two minutes, ran `git reset --hard` inside `/opt/deep-hr-system`, then
+`npm ci` and `npm run build`. It was removed after it corrupted a deployment:
+
+1. the workflow deployed `main` and finished with `npm ci --omit=dev` in
+   `/opt/deep-hr-system`, leaving no `vite` there;
+2. the next timer tick reset the tree to the new commit and ran `npm run build`,
+   which died with `sh: 1: vite: not found`;
+3. the timer's own rollback ran `git reset --hard` to the *previous* commit and
+   restarted the service — so production served the pre-recruitment server code
+   while the freshly built `web/dist` from step 1 stayed in place. New screens,
+   old API, and no `pre-deploy-*` backup recorded for the change.
+
+Two deployers cannot share one directory. If a fallback deploy path is ever
+wanted, it must build in `/opt/deep-hr-build` (which keeps dev dependencies) and
+copy the result here, exactly as the workflow does — never build in place.
+
+Manual deploy, should Actions be unavailable (run from the operator workstation;
+`$K` is the private key):
+
+```bash
+ssh -i "$K" ubuntu@84.8.115.58 'bash -s' <<'ENDSSH'
+set -euo pipefail
+TS=$(date +%Y%m%d-%H%M%S)
+BACKUP="/opt/deep-hr-system/backups/pre-deploy-$TS.tar.gz"
+sudo tar -czf "$BACKUP" -C /opt/deep-hr-system server web/src web/dist package.json package-lock.json
+sudo rsync -a --delete --chown=hr:hr --exclude data --exclude storage --exclude backups \
+  --exclude '.env*' --exclude node_modules --exclude web/dist --exclude .git --exclude test-output \
+  /opt/deep-hr-build/ /opt/deep-hr-system/
+sudo rsync -a --delete --chown=hr:hr /opt/deep-hr-build/web/dist/ /opt/deep-hr-system/web/dist/
+sudo -u hr bash -lc 'cd /opt/deep-hr-system && npm ci --omit=dev --no-audit --no-fund'
+sudo systemctl restart deep-hr
+curl -fsS http://127.0.0.1:4310/api/health || sudo tar -xzf "$BACKUP" -C /opt/deep-hr-system
+ENDSSH
+```
+
+That only copies a tree that was already built and tested. Refresh
+`/opt/deep-hr-build` first if it is older than the commit you intend to run.
