@@ -253,3 +253,9 @@ Engine unit tests (Phase Z2) as listed above, plus:
   cannot be decoded from `node-zklib@1.3.0`'s undelimited `CMD_GET_TIME` reply, so the dashboard
   reports it as unavailable instead of inventing a time, and syncing the clock is not offered
   (it is a device write).
+- **Phase Z2 — delivered.** `server/zkteco-attendance.mjs`: pure engine
+  (`computeDailyReport`, `dedupePunches`, `summarise`, `dayCounts`, timezone helpers) implementing
+  §5 exactly — weekend rows, 2-minute duplicate filter, first-in/last-out, 15-minute grace
+  (10:15:59 → 0, 10:16:00 → 16), exact early minutes, no fake 60-minute penalty, override
+  precedence, absent detection — pinned by 16 unit tests in `test/zkteco-attendance.test.mjs`
+  (all green).
