@@ -259,3 +259,26 @@ Engine unit tests (Phase Z2) as listed above, plus:
   (10:15:59 → 0, 10:16:00 → 16), exact early minutes, no fake 60-minute penalty, override
   precedence, absent detection — pinned by 16 unit tests in `test/zkteco-attendance.test.mjs`
   (all green).
+- **Phase Z3 — delivered.** `raw_punches` gained `kind` (`in`/`out`, recorded for manual
+  entries; the engine still pairs first-in/last-out), with an idempotent in-code migration.
+  `server/zkteco-routes.mjs` now serves punches (list with employee names, manual add with
+  required note and audit, manual-only delete), overrides (upsert + delete) and
+  `test/zkteco-punches.test.mjs` (7 tests, green). A live smoke test showed 13 mapped device
+  users and a correct daily report (4 absent on a no-punch workday).
+- **Phase Z4 — delivered.** `GET /api/zkteco/report` and `/report/export?format=csv|xlsx`
+  build per-employee daily rows, a monthly summary (workdays, present, late/early minutes,
+  missing punches, absent days, worked hours) and a six-status filter; the XLSX writer uses
+  `exceljs` with Arabic/English headers and tabular time formatting.
+- **Phase Z5 — delivered.** `web/src/zkteco-page.tsx` (Administrator-only nav item `zkteco`,
+  Attendance group) with Overview (device badge, KPI cards, latest punches, read-only feed
+  polling every 10 s after a sync), Reports (date/employee/department/status filters, summary
+  and daily tables, CSV/XLSX download), Manual punches, Overrides, Employees & device (device
+  users, one-badge-per-employee local mapping stored in the employee record), and Settings
+  (device IP/port/comm key, shifts defaults, grace, early tolerance, duplicate filter, weekend
+  days, auto-pull times). `tsc --noEmit` and `vite build` pass. Device names arrive in the
+  terminal's mangled non-UTF-8 encoding and are shown as read; local names are unaffected.
+- **Phase Z6 — delivered.** `GET /api/zkteco/backup` returns a consistent `VACUUM INTO`
+  snapshot as a download; `server/index.mjs` auto-pulls the terminal once per configured
+  `autoSyncTimes` minute (Riyadh time, `ZKTECO_AUTO_SYNC=false` disables it); the module stays
+  entirely read-only toward the device (no `setUser`, no clock write). Full suite and `tsc`
+  green.

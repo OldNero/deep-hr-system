@@ -1,12 +1,16 @@
 // Administrator-only HTTP surface for the read-only ZKTeco module.
 // Every handler is synchronous except the device reads; no device write exists.
 import { randomUUID } from 'node:crypto';
+import { readFileSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { getSetting, setSetting } from './db.mjs';
 import { readDeviceInfo, readPunches, normaliseZktecoSettings, ZKTECO_DEFAULTS } from './zkteco-client.mjs';
 import { syncZkteco } from './zkteco-sync.mjs';
 import { computeDailyReport, summarise, dayCounts, localDateOf, addDays } from './zkteco-attendance.mjs';
+import { updateRecord } from './business.mjs';
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 const weekday = z.number().int().min(0).max(6);
@@ -277,6 +281,21 @@ function adminOnly(user) {
   }
 }
 
+/** Pull the terminal log into raw_punches. Shared by the HTTP route and the scheduler. */
+export async function pullZkteco(db, { audit } = {}) {
+  const settings = storedSettings(db);
+  const result = await syncZkteco({
+    db,
+    ip: settings.ip,
+    port: settings.port,
+    sinceDays: 60,
+    audit,
+    fetchPunches: () => readPunches(settings),
+  });
+  audit?.({ action: 'zkteco.synced', entity: 'attendance', details: { ip: settings.ip, created: result.created, refreshed: result.refreshed, fetched: result.fetchedPunches } });
+  return result;
+}
+
 export async function handleZkteco({ db, user, method, path: pathname, url, body, audit }) {
   if (!pathname.startsWith('/api/zkteco')) return null;
   // The global write gate already limits writes to administrators; reads are
@@ -311,16 +330,28 @@ export async function handleZkteco({ db, user, method, path: pathname, url, body
 
   if (pathname === '/api/zkteco/sync' && method === 'POST') {
     const settings = storedSettings(db);
-    const result = await syncZkteco({
-      db,
-      ip: settings.ip,
-      port: settings.port,
-      sinceDays: 60,
-      audit,
-      fetchPunches: () => readPunches(settings),
-    });
-    audit({ action: 'zkteco.synced', entity: 'attendance', details: { ip: settings.ip, created: result.created, refreshed: result.refreshed, fetched: result.fetchedPunches } });
+    const result = await pullZkteco(db, { audit });
     return { data: { ...result, settings: { ip: settings.ip, port: settings.port } } };
+  }
+
+  if (pathname === '/api/zkteco/backup' && method === 'GET') {
+    // VACUUM INTO produces a consistent snapshot without closing the live connection.
+    const target = join(tmpdir(), `attendance-${Date.now()}.db`);
+    try {
+      db.exec(`VACUUM INTO '${target.replaceAll("'", "''")}'`);
+      const buffer = readFileSync(target);
+      audit({ action: 'zkteco.backup-created', entity: 'attendance', details: { bytes: buffer.length } });
+      return {
+        data: buffer,
+        headers: {
+          'Content-Type': 'application/vnd.sqlite3',
+          'Content-Disposition': `attachment; filename="attendance-${todayLocal()}.db"`,
+        },
+        raw: true,
+      };
+    } finally {
+      try { unlinkSync(target); } catch { /* already gone */ }
+    }
   }
 
   if (pathname === '/api/zkteco/report' && method === 'GET') {
@@ -435,6 +466,58 @@ export async function handleZkteco({ db, user, method, path: pathname, url, body
     db.prepare('DELETE FROM daily_overrides WHERE id=?').run(id);
     audit({ action: 'zkteco.override-deleted', entity: 'attendance', recordId: id, before: row });
     return { data: { id, deleted: true } };
+  }
+
+  if (pathname === '/api/zkteco/employees' && method === 'GET') {
+    const settings = storedSettings(db);
+    const employees = listEmployees(db).map((employee) => ({
+      id: employee.id,
+      name: employee.name,
+      department: employee.department || '',
+      acNo: employee.acNo || '',
+      // `listEmployees` already resolves the legacy zktecoAcNo fallback, so expose the
+      // resolved badge as the link value the UI compares against device users.
+      zktecoId: employee.acNo || '',
+    }));
+    let device = { connected: false, users: [], error: null };
+    try {
+      const info = await readDeviceInfo(settings);
+      const mapped = new Map(employees.filter((employee) => employee.zktecoId).map((employee) => [employee.zktecoId, employee]));
+      device = {
+        connected: true,
+        error: info.usersError || null,
+        users: (info.usersSample || []).map((user) => ({
+          uid: user.uid,
+          acNo: user.acNo,
+          name: user.name,
+          role: user.role,
+          localEmployeeId: mapped.get(user.acNo)?.id || null,
+          localName: mapped.get(user.acNo)?.name || null,
+        })),
+      };
+    } catch (error) {
+      device.error = error.message;
+    }
+    return { data: { employees, device } };
+  }
+
+  if (pathname === '/api/zkteco/employees/map' && method === 'POST') {
+    const employeeId = String(body?.employeeId || '');
+    const acNo = String(body?.acNo ?? '').trim();
+    const row = db.prepare('SELECT data,version FROM employees WHERE id=?').get(employeeId);
+    if (!row) fail('الموظف غير موجود / Employee not found', 404);
+    if (acNo && !/^\d{1,10}$/.test(acNo)) fail('رقم المستخدم غير صالح / Invalid device user number', 400);
+    // One employee per badge: detach the previous holder before assigning this badge.
+    if (acNo) {
+      for (const candidate of db.prepare('SELECT id,data,version FROM employees').all()) {
+        const data = parseJson(candidate.data);
+        if (candidate.id !== employeeId && String(data.zktecoId || '') === acNo) {
+          updateRecord(db, 'employees', candidate.id, { version: candidate.version, zktecoId: '' }, { audit });
+        }
+      }
+    }
+    const employee = updateRecord(db, 'employees', employeeId, { version: row.version, zktecoId: acNo || '' }, { audit });
+    return { data: { employee: { id: employee.id, acNo: employee.zktecoId || '' } } };
   }
 
   return null;
