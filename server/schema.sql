@@ -101,3 +101,24 @@ CREATE TABLE IF NOT EXISTS payslips(
 CREATE INDEX IF NOT EXISTS payslips_employee ON payslips(employee_id, period DESC);
 CREATE INDEX IF NOT EXISTS payslips_payroll ON payslips(payroll_id);
 CREATE INDEX IF NOT EXISTS payslips_period ON payslips(period DESC);
+
+-- Recruitment / applicant tracking.
+-- Same record shape as every other collection (JSON data + version + timestamps)
+-- so these rows inherit history, the recycle bin and the audit trail. Lookup
+-- columns exist only for the joins the lists need; everything else stays in data.
+CREATE TABLE IF NOT EXISTS candidates(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,purge_after TEXT);
+CREATE INDEX IF NOT EXISTS candidates_purge ON candidates(purge_after);
+CREATE TABLE IF NOT EXISTS candidate_documents(id TEXT PRIMARY KEY,candidate_id TEXT NOT NULL REFERENCES candidates(id),kind TEXT NOT NULL DEFAULT 'resume',sha256 TEXT,page_count INTEGER,parse_status TEXT NOT NULL DEFAULT 'pending',data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS candidate_documents_candidate ON candidate_documents(candidate_id,created_at);
+CREATE TABLE IF NOT EXISTS vacancies(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS vacancies_created ON vacancies(created_at);
+CREATE TABLE IF NOT EXISTS applications(id TEXT PRIMARY KEY,candidate_id TEXT NOT NULL REFERENCES candidates(id),vacancy_id TEXT NOT NULL REFERENCES vacancies(id),stage TEXT NOT NULL DEFAULT 'applied',decision TEXT NOT NULL DEFAULT 'pending',score INTEGER,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(candidate_id,vacancy_id));
+CREATE INDEX IF NOT EXISTS applications_vacancy ON applications(vacancy_id,stage);
+CREATE INDEX IF NOT EXISTS applications_candidate ON applications(candidate_id);
+CREATE TABLE IF NOT EXISTS application_events(id TEXT PRIMARY KEY,application_id TEXT NOT NULL REFERENCES applications(id),kind TEXT NOT NULL DEFAULT 'note',at TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS application_events_application ON application_events(application_id,at);
+CREATE TABLE IF NOT EXISTS interviews(id TEXT PRIMARY KEY,application_id TEXT NOT NULL REFERENCES applications(id),scheduled_at TEXT,result TEXT NOT NULL DEFAULT 'pending',data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS interviews_application ON interviews(application_id);
+CREATE INDEX IF NOT EXISTS interviews_scheduled ON interviews(scheduled_at);
+CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY,application_id TEXT NOT NULL REFERENCES applications(id),status TEXT NOT NULL DEFAULT 'draft',data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS offers_application ON offers(application_id);

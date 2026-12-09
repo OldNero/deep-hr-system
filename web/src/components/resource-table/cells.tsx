@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Info } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge as UiBadge } from "@/components/ui/badge";
@@ -35,6 +36,47 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   const fieldDef = (configs[collection]?.fields || []).find(
     (field: Field) => field.key === key
   );
+  // A match score is a stored decision aid: shown as a colour band, with the
+  // per-criterion breakdown one click away.
+  if (collection === "applications" && key === "score") {
+    if (r.score == null) {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {t("لا يوجد نص", "No text")}
+        </span>
+      );
+    }
+    const value = Number(r.score);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <UiBadge
+          variant={value >= 75 ? "default" : value >= 50 ? "secondary" : "outline"}
+          className="tabular"
+        >
+          {value}
+        </UiBadge>
+        {Array.isArray(r.scoreBreakdown) && r.scoreBreakdown.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-6"
+            aria-label={t("تفاصيل الدرجة", "Score breakdown")}
+            title={t("تفاصيل الدرجة", "Score breakdown")}
+            onClick={() =>
+              ctx.setDialog?.({
+                kind: "score-breakdown",
+                record: r,
+                title: t("تفاصيل درجة المطابقة", "Match score breakdown"),
+              })
+            }
+          >
+            <Info size={14} />
+          </Button>
+        )}
+      </span>
+    );
+  }
   if (fieldDef && key !== "employee") {
     if (fieldDef.type === "money")
       return (
@@ -201,6 +243,10 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
           ? r[key]
           : r[key === "nameAr" ? "nameEn" : "labelEn"] || r[key]}
       </strong>
+    );
+  if (key === "titleAr")
+    return (
+      <strong>{lang === "ar" ? r[key] : r.titleEn || r[key] || "—"}</strong>
     );
   if (key === "type")
     return (

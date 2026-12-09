@@ -27,7 +27,7 @@ ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=true
 MemoryDenyWriteExecute=false
-ReadWritePaths=/opt/deep-hr-system/data /opt/deep-hr-system/storage /opt/deep-hr-system/backups
+ReadWritePaths=/opt/deep-hr-system/backups /var/lib/deep-hr
 UMask=0077
 
 [Install]
