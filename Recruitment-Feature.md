@@ -14,7 +14,7 @@ picked up on another machine with no other context.
 | `5f71b4b` | Group the sidebar into sections                |
 | `d975055` | Parse resumes and compute a match score        |
 
-Phases 1, 2 and 3 are complete and verified. **Phase 4 (pipeline board) is the next step.**
+Phases 1, 2, 3 and 4 are complete and verified. **Phase 5 (interviews and offers) is the next step.**
 
 ---
 
@@ -336,17 +336,53 @@ rejected by the machine.
 
 ---
 
-## 5. Later phases (not started)
+## 5. Later phases
 
-- **Phase 4 — pipeline board.** Kanban over `applicationStages` with drag and drop,
-  replacing the plain applications table for the recruiting view; every move writes an
-  `application_events` row.
-- **Phase 5 — interviews and offers.** Screens for `interviews` and `offers` (records
-  exist), reminder integration in `reminder_rules`, and a "hire" action that copies the
-  candidate into `employees` with an `employment_history` entry.
-- **Phase 6 — retention.** Nightly job deleting candidates whose `purgeAfter` has passed:
-  documents, blobs, applications, events, then the candidate row. 90 days is the agreed
-  policy because storage is 38 GB free. Log each purge to `job_runs`.
+- **Phase 4 — pipeline board (delivered 2026-12-09).** The recruiting view now renders a
+  Kanban board (`web/src/pipeline-board.tsx`) instead of the applications table. One column
+  per `applicationStages` entry, bilingual column labels, HTML5 drag and drop with a
+  highlighted target column, and a per-card stage `<select>` so keyboard and screen-reader
+  users can move candidates too. Toolbar: vacancy filter, candidate/vacancy search, visible
+  count. Each card shows candidate name, vacancy title and score (or "بدون درجة" when no
+  analysis exists); clicking a card opens the details dialog with a stage select. Recruiters
+  see the same board read-only. Moves call `POST /api/applications/:id/stage` with
+  `{stage, version}`: unknown stages fail 422, stale versions fail 409, a no-op stage returns
+  the record unchanged with `event: null`, and a real move runs inside a transaction that
+  updates `stage`/`stageChangedAt` and appends an `application_events` row (`kind:
+  'stage_changed'`, `fromStage`, `toStage`, optional `note`, `actorId`) plus an
+  `application.stage-changed` audit entry. Covered by `test/recruitment-pipeline.test.mjs`
+  (6 tests). The applications table stays available for bulk archive/edit and every other
+  collection.
+- **Phase 5 — interviews and offers (delivered 2026-12-09).** Two new screens,
+  `web/src/interviews-page.tsx` and `web/src/offers-page.tsx`, join the hiring navigation
+  group. Interviews list upcoming/past/all with candidate, vacancy, scheduled time, mode,
+  interviewer, status and result; administrators can record `passed`/`failed`/`no_show`/
+  `cancelled` (optional 0–100 score) through `POST /api/interviews/:id/result`, which stores
+  `completedAt`, closes the interview and audits `interview.result`. Offers list
+  active/closed/all and walk `draft → sent → accepted → declined → withdrawn → hired`
+  through `POST /api/offers/:id/{send|accept|decline|withdraw|hire}`; decline requires a
+  reason, and `hire` runs in one transaction that creates the `employees` row
+  (`sourceCandidateId`, `sourceApplicationId`, `sourceOfferId`, salary split
+  65% basic / 25% housing / rest transport, `joinDate` from the offer start date), writes
+  the `employment_history` entry through `createRecord`, marks the offer `hired`, moves the
+  application to `hired` and appends a `stage_changed` event. A candidate can only be hired
+  once (409 on a second attempt) and only after the offer is accepted. Reminders: a second
+  seeded rule (`تذكيرات المقابلات`, `documentTypes:['interview']`, thresholds 7/1/0) makes
+  `runReminders` emit interview reminders for `scheduled` interviews with a future date and
+  resolve them when the interview is cancelled; the rules screen offers the
+  `المقابلات` document type. Covered by `test/recruitment-phases5.test.mjs` (6 tests).
+- **Phase 6 — retention (delivered 2026-12-09).** `runRetention` runs inside
+  `POST /api/jobs/run` (the minute scheduler behind `/api/health`), selects candidates
+  whose `purge_after` is due, deletes each candidate's encrypted resume blobs first, then
+  the `candidate_documents`, `applications`, `application_events`, `interviews`, `offers`,
+  reminder notifications and `record_versions` rows, and finally the candidate. Blob files
+  are removed before the rows, so a locked file leaves that candidate due for the next
+  nightly attempt and shows up as a `failures` entry. Every run is logged to `job_runs`
+  (`kind:'retention-purge'`) with counts and failures, and each purge writes a
+  `candidate.purged` audit entry. `record_versions` is normally append-only; the purge
+  drops and recreates the delete trigger around the deletion so the history of purged
+  applicants cannot outlive them. Covered by `test/recruitment-retention.test.mjs`
+  (4 tests).
 - **Phase 7 — release.** Merge `recruitment-ats` into `main` (this is the deploy),
   install `tesseract-ocr tesseract-ocr-ara poppler-utils` on the Oracle host first, and
   watch `/api/health` plus `job_runs` after the restart.
@@ -376,5 +412,8 @@ rejected by the machine.
 - **Windows file locks.** The editor replaces files through a `.tmpdir`, and Vite's
   watcher holds it; `edit` fails with `ReplaceFileW EIO (Win32 32)` and the dev server
   logs `EBUSY`. Just retry the edit.
+- **`--watch-path` still sees editor temp files.** Saving through an atomic `.tmpdir`
+  makes `node --watch` restart once per save burst (and Vite log `EBUSY`); it settles by
+  itself. Do not treat those restart lines as the old resume-queue loop.
 - **One vCPU.** OCR is ~13.5 s per scanned page; keep the five-page cap and keep it in the
   worker.
