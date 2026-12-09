@@ -26,6 +26,16 @@ Owner decision, 7 November 2026: keep the system local for now. Remote deploymen
 - `.env.example`: configuration template without credentials. Copy to `.env` only when needed. Never commit real secrets or personnel records.
 - `server/schema.sql` and `server/db.mjs`: idempotent first schema migration. Future changes require explicit versioned migrations and restore rehearsal before upgrade.
 
+## ZKTeco attendance (read-only)
+
+The ZKTeco MB20-VL module runs inside the same server and UI — no second application or cloud service. Install `zkteco-js` (already in `package.json`) and point it at the terminal under **ZKTeco attendance → Settings**: IP `192.168.2.201`, port `4370`, comm key `0`, timeout `10000 ms`.
+
+- Every device call is a read (`getUsers`, `getAttendances`) behind one process-wide lock, and the socket always disconnects in `finally`. There is deliberately no enrollment, name-push or clock-sync call: the terminal is never written.
+- Manual punches are stored locally with `source='manual'` and an audit entry; deleting them never touches device history. Badge↔employee mapping is stored on the local employee record only.
+- Pulls run on **Sync logs now**, or automatically at each `autoSyncTimes` minute (Riyadh time, default `10:30`/`18:30`); set `ZKTECO_AUTO_SYNC=false` to disable auto-pull. Scheduled runs require jobs enabled (the dev script sets `JOBS_DISABLED=true`).
+- Reports export to CSV/XLSX from the Reports tab; **Backup database** downloads a consistent `VACUUM INTO` snapshot of the local database (nothing is read back into the device).
+- Tests: `node --test test/zkteco-attendance.test.mjs test/zkteco-punches.test.mjs test/zkteco-readonly.test.mjs`. Design and delivery notes live in [ZKTeco-Attendance-Feature.md](ZKTeco-Attendance-Feature.md).
+
 ## Back up and restore
 
 Set a strong `BACKUP_PASSWORD` using the host secret manager or the process environment. `npm run backup` takes an online SQLite snapshot and encrypts the database, private uploads and storage key in an authenticated `.amhr` archive. When the running server has this variable, its background worker attempts a daily backup and reports status in Settings; failed attempts retry after an hour. Reminders run each minute while the server is running, independently of any browser.
