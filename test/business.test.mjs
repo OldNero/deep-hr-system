@@ -136,7 +136,7 @@ test('reminder retries deduplicate and a renewal resolves stale reminders',async
 });
 
 test('reminder titles name the employee, document type and remaining days',async()=>{
-  const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules')[0];
+  const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules').find(r=>(r.documentTypes||[]).includes('contract'));
   await call(`/api/reminderRules/${rule.id}`,{version:rule.version,thresholds:[30,7,0],documentTypes:['iqama','contract']},'PUT');
   await call(`/api/employees/${employee.id}`,{version:1,iqamaExpiry:'2026-11-27'},'PUT');
   await call('/api/contracts',{employeeId:employee.id,type:'fixed',startDate:'2026-01-01',endDate:'2026-12-07'});
@@ -154,7 +154,7 @@ test('reminder titles name the employee, document type and remaining days',async
 });
 
 test('configured reminder thresholds distinguish due today, overdue and contract action dates',async()=>{
-  const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules')[0];
+  const {db,employee,call}=fixture();const rule=listRecords(db,'reminderRules').find(r=>(r.documentTypes||[]).includes('contract'));
   await call(`/api/reminderRules/${rule.id}`,{version:rule.version,thresholds:[30,7,0],documentTypes:['contract','contract_notice','iqama']},'PUT');
   await call(`/api/employees/${employee.id}`,{version:1,iqamaExpiry:'2026-11-07'},'PUT');
   await call('/api/contracts',{employeeId:employee.id,type:'fixed',startDate:'2026-01-01',endDate:'2026-12-07',noticeDays:30});

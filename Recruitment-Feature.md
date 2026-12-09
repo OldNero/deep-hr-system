@@ -383,9 +383,13 @@ rejected by the machine.
   drops and recreates the delete trigger around the deletion so the history of purged
   applicants cannot outlive them. Covered by `test/recruitment-retention.test.mjs`
   (4 tests).
-- **Phase 7 — release.** Merge `recruitment-ats` into `main` (this is the deploy),
-  install `tesseract-ocr tesseract-ocr-ara poppler-utils` on the Oracle host first, and
-  watch `/api/health` plus `job_runs` after the restart.
+- **Phase 7 — release (delivered 2026-12-09).** `recruitment-ats` merged into `main`
+  with `--no-ff` and pushed to GitHub (`origin`), which is the release the team consumes;
+  the branch stays available for follow-up work. The owner decision recorded in
+  `README.md` keeps remote deployment deferred, so the Oracle `server` remote was not
+  touched: before any future host deploy, install `tesseract-ocr tesseract-ocr-ara
+  poppler-utils`, restart, then watch `/api/health` plus `job_runs` (`expiry-reminders`,
+  `retention-purge`) for one pass.
 
 ---
 
