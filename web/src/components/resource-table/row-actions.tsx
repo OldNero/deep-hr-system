@@ -27,6 +27,8 @@ const STATUS_ACTION_LABELS: Row = {
   validate: ["تحقق", "Validate"],
   lock: ["إقفال", "Lock"],
   settle: ["تسوية", "Settle"],
+  reopen: ["فك الإقفال", "Undo lock"],
+  discard: ["حذف المسير", "Remove payroll"],
 };
 
 export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
@@ -92,7 +94,7 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
       draft: ["calculate", "validate"],
       validated: ["approve"],
       approved: ["lock"],
-      locked: ["settle"],
+      locked: ["reopen", "settle", "discard"],
     },
   };
   const actions = acts[collection]?.[r.status || "draft"] || [];
