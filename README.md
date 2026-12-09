@@ -34,7 +34,7 @@ The ZKTeco MB20-VL module runs inside the same server and UI — no second appli
 - Manual punches are stored locally with `source='manual'` and an audit entry; deleting them never touches device history. Badge↔employee mapping is stored on the local employee record only.
 - Pulls run on **Sync logs now**, or automatically at each `autoSyncTimes` minute (Riyadh time, default `10:30`/`18:30`); set `ZKTECO_AUTO_SYNC=false` to disable auto-pull. Scheduled runs require jobs enabled (the dev script sets `JOBS_DISABLED=true`).
 - Reports export to CSV/XLSX from the Reports tab; **Backup database** downloads a consistent `VACUUM INTO` snapshot of the local database (nothing is read back into the device).
-- Tests: `node --test test/zkteco-attendance.test.mjs test/zkteco-punches.test.mjs test/zkteco-readonly.test.mjs`. Design and delivery notes live in [ZKTeco-Attendance-Feature.md](ZKTeco-Attendance-Feature.md).
+- Tests: `node --test test/zkteco-attendance.test.mjs test/zkteco-sync.test.mjs test/zkteco-api.test.mjs test/zkteco-readonly.test.mjs`. Design and delivery notes live in [ZKTeco-Attendance-Feature.md](ZKTeco-Attendance-Feature.md); the branch guide is [README-zkteco-attendance.md](README-zkteco-attendance.md).
 
 ## Back up and restore
 
