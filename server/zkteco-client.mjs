@@ -84,6 +84,12 @@ export function initZkteco(db) {
   const stored = getSetting(db, 'zktecoSettings', null);
   const next = normaliseZktecoSettings({ ...ZKTECO_DEFAULTS, ...(stored || {}) });
   if (!stored || JSON.stringify(stored) !== JSON.stringify(next)) setSetting(db, 'zktecoSettings', next);
+  // Existing databases predate the manual punch direction column; the guarded
+  // ALTER keeps the migration idempotent and preserves every stored punch.
+  const punchColumns = db.prepare('PRAGMA table_info(raw_punches)').all();
+  if (punchColumns.length && !punchColumns.some((column) => column.name === 'kind')) {
+    db.exec("ALTER TABLE raw_punches ADD COLUMN kind TEXT CHECK(kind IN ('in','out'))");
+  }
 }
 
 function delay(ms) {

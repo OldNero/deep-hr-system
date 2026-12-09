@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS raw_punches(
   source TEXT NOT NULL CHECK(source IN ('device','manual')),
   device TEXT,
   note TEXT,
+  kind TEXT CHECK(kind IN ('in','out')),
   created_at TEXT NOT NULL,
   UNIQUE(ac_no,punch_time)
 );
