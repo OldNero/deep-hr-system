@@ -57,6 +57,43 @@ export function createApplication(options={}){
       .filter(document=>document.candidateId===candidateId&&['parsed','ocr'].includes(document.parseStatus))
       .sort((left,right)=>String(right.parsedAt||right.createdAt||'').localeCompare(String(left.parsedAt||left.createdAt||'')))[0]||null;
   }
+  // The resume-only intake asks for a file and nothing else, so the candidate
+  // row is created from the file name and filled in when the parser finishes.
+  function provisionalCandidateName(fileName) {
+    const base = String(fileName || '').replace(/\\/g, '/').split('/').pop().replace(/\.[A-Za-z0-9]{1,6}$/, '');
+    return base.replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+  function settleResumeIntake(candidateId, documentId, facts, failure) {
+    try {
+      const candidate = listRecords(db, 'candidates').find(item => item.id === candidateId);
+      if (!candidate || candidate.intakeStatus !== 'pending' || (candidate.intakeDocumentId && candidate.intakeDocumentId !== documentId)) return;
+      if (failure) {
+        updateRecord(db, 'candidates', candidateId, { intakeStatus: 'failed', intakeReason: String(failure).slice(0, 200) }, { internal: true, audit: systemAudit });
+        return;
+      }
+      const patch = { intakeStatus: 'parsed', intakeAt: new Date().toISOString() };
+      const name = facts?.name;
+      if (name?.value) {
+        if (name.script === 'ar') {
+          patch.nameAr = name.value;
+          if (candidate.intakeNameField === 'nameEn') patch.nameEn = '';
+        } else {
+          patch.nameEn = name.value;
+          if (candidate.intakeNameField === 'nameAr') patch.nameAr = '';
+        }
+      }
+      if (!candidate.email && facts?.emails?.[0]) patch.email = facts.emails[0];
+      if (!candidate.phone && facts?.phones?.[0]) patch.phone = facts.phones[0];
+      if (!candidate.currentJobTitle && facts?.currentTitle?.value) patch.currentJobTitle = facts.currentTitle.value;
+      if ((candidate.totalYears === undefined || candidate.totalYears === null || candidate.totalYears === '') && Number.isFinite(facts?.years?.value)) patch.totalYears = facts.years.value;
+      if (!candidate.educationLevel && facts?.education?.value) patch.educationLevel = facts.education.value;
+      const fields = Object.keys(patch).filter(key => !['intakeStatus', 'intakeAt'].includes(key));
+      if (fields.length) patch.intakeFields = fields;
+      updateRecord(db, 'candidates', candidateId, patch, { internal: true, audit: systemAudit });
+    } catch (error) {
+      console.error('Resume intake could not be completed:', error.message);
+    }
+  }
   function scoreOneApplication(application,audit=systemAudit){
     const candidate=listRecords(db,'candidates').find(item=>item.id===application.candidateId)||null;
     const vacancy=listRecords(db,'vacancies').find(item=>item.id===application.vacancyId)||null;
@@ -94,12 +131,14 @@ export function createApplication(options={}){
         const normalised=normaliseResumeText(parsed.text||'');
         const facts=['parsed','ocr'].includes(parsed.status)&&parsed.text?extractResumeFacts(normalised):null;
         const updated=updateRecord(db,'candidateDocuments',row.id,{...document,pageCount:parsed.pages||document.pageCount||null,parseStatus:parsed.status,parseEngine:parsed.engine,parseReason:parsed.reason,textChars:parsed.text.length,text:parsed.text,parsedAt,parserVersion:PARSER_VERSION,parsed:facts?{version:PARSER_VERSION,at:parsedAt,facts}:null},{internal:true,audit:systemAudit});
+        settleResumeIntake(updated.candidateId,row.id,facts,facts?null:(parsed.reason||parsed.status||'No text was found in this file'));
         for(const application of listRecords(db,'applications').filter(item=>item.candidateId===updated.candidateId)){
           try{scoreOneApplication(application);}catch(error){console.error('Automatic scoring failed:',error.message);}
         }
         db.prepare('UPDATE job_runs SET status=?,completed_at=?,data=? WHERE id=?').run('succeeded',new Date().toISOString(),JSON.stringify({documentId:row.id,status:parsed.status,engine:parsed.engine,chars:parsed.text.length,ms:Date.now()-startedMs}),runId);
       }catch(error){
         try{updateRecord(db,'candidateDocuments',row.id,{...document,parseStatus:'failed',parseReason:String(error.message||error).slice(0,200),parsedAt:new Date().toISOString()},{internal:true,audit:systemAudit});}catch(ignored){console.error('Resume record could not be marked failed:',ignored.message);}
+        settleResumeIntake(document.candidateId,row.id,null,String(error.message||error).slice(0,200));
         db.prepare('UPDATE job_runs SET status=?,completed_at=?,error=? WHERE id=?').run('failed',new Date().toISOString(),String(error.message||error).slice(0,500),runId);
       }finally{readingResumes.delete(row.id);}
     }
@@ -335,6 +374,25 @@ export function createApplication(options={}){
         const record=createRecord(db,'candidateDocuments',{candidateId:input.candidateId,name:input.name,mime:input.mime,size:buffer.length,sha256,kind:input.kind,storedName:id+'.enc',parseStatus:'pending'},{audit});
         setTimeout(()=>void drainResumeQueue(),0).unref();
         return respond({...record,queued:true},201);
+      }
+      if(pathname==='/api/recruitment/intake'&&method==='POST'){
+        admin(user);
+        if(!canModule(user,'candidates'))fail('Not permitted / غير مصرح',403);
+        const input=z.object({name:z.string().min(1).max(200),mime:z.string().min(3).max(120),content:z.string().min(1)}).parse(body);
+        const buffer=Buffer.from(input.content,'base64');
+        if(!buffer.length)fail('The uploaded file is empty / الملف فارغ',400);
+        if(buffer.length>15*1024*1024)fail('Upload limit is 15 MB / الحد الأقصى للرفع ١٥ ميغابايت',413);
+        if(!detectResumeKind(input.mime,buffer))fail('File contents do not match the declared file type / محتوى الملف لا يطابق نوعه',400);
+        const sha256=createHash('sha256').update(buffer).digest('hex');
+        if(listRecords(db,'candidateDocuments').some(document=>document.sha256===sha256))fail('This resume is already in the system / هذه السيرة موجودة في النظام بالفعل',409);
+        const raw=provisionalCandidateName(input.name),arabic=/[\u0600-\u06FF]/.test(raw),provisional=raw||'مرشح جديد',nameField=raw&&!arabic?'nameEn':'nameAr';
+        const candidate=createRecord(db,'candidates',{[nameField]:provisional,source:'resume-upload',intakeStatus:'pending',intakeNameField:nameField,intakeFileName:input.name},{audit});
+        const id=randomUUID(),filename=path.resolve(process.env.STORAGE_PATH||'storage',id+'.enc');
+        writeFileSync(filename,encrypt(buffer),{flag:'wx',mode:0o600});
+        const document=createRecord(db,'candidateDocuments',{candidateId:candidate.id,name:input.name,mime:input.mime,size:buffer.length,sha256,kind:'resume',storedName:id+'.enc',parseStatus:'pending'},{audit});
+        const saved=updateRecord(db,'candidates',candidate.id,{intakeDocumentId:document.id},{internal:true,audit});
+        setTimeout(()=>void drainResumeQueue(),0).unref();
+        return respond({candidate:saved,document:{...document,queued:true}},201);
       }
       if(/^\/api\/candidate-documents\/[^/]+\/text$/.test(pathname)&&method==='GET'){
         if(!canModule(user,'candidates'))fail('Not permitted / غير مصرح',403);

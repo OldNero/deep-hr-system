@@ -17,6 +17,26 @@ function factsOf(text) {
   return extractResumeFacts(normaliseResumeText(text));
 }
 
+test('the name is read next to the contact block, in either script', () => {
+  const english = factsOf('CURRICULUM VITAE\nAhmed Ali Saleh\nAccountant\nahmed.ali@example.com\n7 years of experience');
+  assert.equal(english.name.value, 'Ahmed Ali Saleh');
+  assert.equal(english.name.script, 'en');
+  assert.equal(english.name.confidence, 'high');
+  const arabic = factsOf('محمد عبدالله الحربي\nمحاسب\nجوال 0551234567\nخبره 5 سنوات');
+  assert.equal(arabic.name.value, 'محمد عبدالله الحربي');
+  assert.equal(arabic.name.script, 'ar');
+});
+
+test('a section heading or a degree is never mistaken for the name', () => {
+  assert.equal(factsOf('Professional Summary\nExperienced accountant with 9 years of accounting work.\nEducation\nBachelor of Accounting').name, null);
+});
+
+test('the detected name is not reused as the current title', () => {
+  const facts = factsOf('Sara Khalid Al Otaibi\nsara@example.com\nCivil Engineer');
+  assert.equal(facts.name.value, 'Sara Khalid Al Otaibi');
+  assert.notEqual(facts.currentTitle?.value, 'Sara Khalid Al Otaibi');
+});
+
 test('normalisation joins glyph-spaced words, unifies alef and converts Arabic-Indic digits', () => {
   assert.equal(normaliseResumeText('ا ل م و ظ ف'), 'الموظف');
   assert.equal(normaliseResumeText('أحمد'), 'احمد');

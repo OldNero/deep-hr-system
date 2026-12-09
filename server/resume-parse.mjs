@@ -187,6 +187,66 @@ function extractDateSpan(text) {
   return { value: span, evidence: `${start}–${end}`, confidence: 'low' };
 }
 
+// A resume never labels the name, so it is found by position rather than by
+// pattern: the line next to the email or phone, and failing that the top of the
+// page. Anything that reads like a heading, a job title or a list is refused,
+// because a wrong name is worse than no name at all.
+const NAME_BLOCKLIST = /(?:resume|curriculum|vitae|\bcv\b|profile|personal|contact|summary|address|phone|email|education|qualification|experience|skills|languages|degree|bachelor|master|diploma|university|college|company|سيره|ذاتيه|معلومات|بيانات|الشخصيه|التواصل|ملخص|العنوان|الجوال|البريد|مؤهل|تعليم|خبرات|مهارات|لغات|شهادات|جامعه|كليه|شركه)/i;
+const NAME_CONNECTORS = new Set(['of', 'and', 'in', 'for', 'the', 'at', 'with', '&', 'or']);
+const NAME_TITLE_WORDS = /(?:engineer|manager|accountant|developer|designer|specialist|supervisor|officer|coordinator|teacher|nurse|technician|analyst|consultant|director|secretary|driver|worker|intern|leader|head|chief|president|chairman|assistant|محاسب|مهندس|مدير|مطور|مسؤول|منسق|معلم|ممرض|فني|محلل|مستشار|سكرتير|سائق|عامل|اداري|إداري|متدرب)/i;
+const NAME_SENIORITY = new Set(['senior', 'junior', 'lead', 'principal', 'chief', 'head', 'deputy', 'acting', 'assistant', 'sr', 'jr', 'i', 'ii', 'iii']);
+
+function nameCandidate(line) {
+  const value = String(line ?? '').replace(/\s+/g, ' ').trim();
+  if (value.length < 4 || value.length > 60) return null;
+  if (/[0-9@\\/|:：<>()\[\]]/.test(value)) return null;
+  if (/[,،؛]/.test(value)) return null;
+  if (!/^[\p{L}\s.'’\-\u0640]+$/u.test(value)) return null;
+  const tokens = value.split(' ').filter(Boolean);
+  if (tokens.length < 2 || tokens.length > 5) return null;
+  if (tokens.some(token => NAME_CONNECTORS.has(token.toLowerCase()))) return null;
+  if (NAME_BLOCKLIST.test(value)) return null;
+  const arabic = (value.match(/[\u0600-\u06FF]/g) || []).length;
+  const latin = (value.match(/[A-Za-z]/g) || []).length;
+  const titleLike = NAME_TITLE_WORDS.test(value);
+  if (arabic >= 3 && arabic >= latin) return { value, script: 'ar', titleLike };
+  if (latin >= 3 && latin > arabic) return { value, script: 'en', titleLike };
+  return null;
+}
+
+// A single line often carries the name and the job title, because a PDF has no
+// bold-to-plain cue once the text is flattened. The title words are peeled off
+// the end so the line can still contribute a name.
+function nameFromLine(line) {
+  const candidate = nameCandidate(line);
+  if (!candidate) return null;
+  if (!candidate.titleLike) return candidate;
+  const tokens = candidate.value.split(' ');
+  let end = tokens.length;
+  while (end > 2 && (NAME_TITLE_WORDS.test(tokens[end - 1]) || NAME_SENIORITY.has(tokens[end - 1].toLowerCase()))) end -= 1;
+  if (end === tokens.length) return null;
+  const stripped = nameCandidate(tokens.slice(0, end).join(' '));
+  return stripped && !stripped.titleLike ? { ...stripped, trimmed: true } : null;
+}
+
+function extractName(lines) {
+  const contactAt = lines.findIndex(line => line.includes('@') || /(?:\+?966|0)?5[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{3}/.test(line));
+  if (contactAt >= 0) {
+    for (const distance of [0, 1, 2, 3]) {
+      const indexes = distance === 0 ? [contactAt] : [contactAt - distance, contactAt + distance];
+      for (const index of indexes) {
+        const found = index >= 0 && index < lines.length ? nameFromLine(lines[index]) : null;
+        if (found) return { ...found, confidence: found.trimmed ? 'medium' : 'high', evidence: lines[index].slice(0, 120) };
+      }
+    }
+  }
+  for (let index = 0; index < Math.min(8, lines.length); index += 1) {
+    const found = nameFromLine(lines[index]);
+    if (found) return { ...found, confidence: found.trimmed ? 'low' : (index < 4 ? 'medium' : 'low'), evidence: lines[index].slice(0, 120) };
+  }
+  return null;
+}
+
 function extractEducation(text) {
   for (const level of EDUCATION_LEVELS) {
     for (const term of level.terms) {
@@ -203,6 +263,7 @@ export function extractResumeFacts(normalised) {
   const text = String(normalised ?? '');
   const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
   const canonical = new Set(canonicalise(matchTokens(text)));
+  const name = extractName(lines);
 
   const explicit = extractYears(text).sort((a, b) => b.value - a.value)[0] || null;
   const span = extractDateSpan(text);
@@ -243,7 +304,9 @@ export function extractResumeFacts(normalised) {
     }
   }
   if (!currentTitle) {
-    const header = lines.slice(0, 15).find(line => /[\p{L}]/u.test(line) && line.length <= 80 && !/(?:سيره|resume|curriculum|vitae|cv)/i.test(line));
+    const header = lines.slice(0, 15)
+      .map(line => name?.value && line.startsWith(name.value + ' ') ? line.slice(name.value.length).trim() : line)
+      .find(line => line && line !== name?.value && /[\p{L}]/u.test(line) && line.length <= 80 && !/(?:سيره|resume|curriculum|vitae|cv)/i.test(line));
     if (header) currentTitle = { value: header, evidence: header };
   }
 
@@ -273,6 +336,7 @@ export function extractResumeFacts(normalised) {
   }));
 
   return {
+    name,
     years,
     currentTitle,
     employers: [...new Set(employers)].slice(0, 5),

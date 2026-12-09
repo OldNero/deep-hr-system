@@ -42,6 +42,14 @@ End to end, on a local instance:
 8. In the UI the applications table shows the score with a badge, the drill-down explains
    every criterion, candidates show their parsed facts, and vacancies have a *Score all
    applicants* action.
+9. A resume can be uploaded on its own, without a candidate: *Upload resume* on the
+   candidates page sends the file to `POST /api/recruitment/intake`, which creates the
+   candidate from the file name (`source: 'resume-upload'`, `intakeStatus: 'pending'`),
+   queues the document, and lets the same worker fill the empty fields — name (Arabic or
+   Latin, picked by the script of the file name and corrected from the text), email, phone,
+   current title, years and education — before flipping `intakeStatus` to `parsed` or
+   `failed`. The button polls until it settles, then opens nothing: the new row is simply
+   refreshed, so a wrong guess is edited like any other candidate.
 
 Measured extraction, per document: text PDF 0.15 s (6,573 chars, 4 pages), DOCX 0.03 s,
 image-only PDF 27 s for 2 pages (OCR), PNG 2.6 s (OCR). The production box has **one
@@ -71,6 +79,7 @@ vCPU**, which is why parsing is background work and not part of the upload reque
 
 ```
 POST /api/candidate-documents            admin only; {candidateId,name,mime,content,kind}
+POST /api/recruitment/intake             admin only; {name,mime,content} creates the candidate
 GET  /api/candidate-documents/:id/text   permission: candidates module
 GET  /api/candidate-documents/:id/file   streams the decrypted original
 GET  /api/candidate-documents/:id/facts  parsed facts + textChars + parser version
