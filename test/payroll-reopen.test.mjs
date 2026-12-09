@@ -62,3 +62,21 @@ test('a settled payroll cannot be removed or reopened',async()=>{
   assert.equal(listRecords(db,'payroll').length,1,'the settled payroll stays');
   db.close();
 });
+
+test('undoing a settlement reverses the settlement rows and returns the run to locked',async()=>{
+  const {db,call}=fixture();
+  const locked=await lockedPayroll(call);
+  const settled=await call(`/api/payroll/${locked.id}/settle`,{reference:'BANK-REF-2'});
+  assert.equal(settled.status,'settled');
+  const settlementRows=()=>ledgerRows(db,locked.id).filter(row=>row.kind.startsWith('payroll_settlement'));
+  assert.equal(ledgerNet(settlementRows()),payrollNet(settled));
+  const undone=await call(`/api/payroll/${locked.id}/unsettle`,{reason:'Bank returned the transfer',version:settled.version});
+  assert.equal(undone.status,'locked');
+  assert.equal(undone.settlementReference,null);
+  assert.equal(ledgerNet(settlementRows()),0,'the settlement reversal mirrors the settlement rows');
+  assert.equal(ledgerNet(ledgerRows(db,locked.id)),payrollNet(undone),'the prepared rows are untouched by the settlement reversal');
+  const reopened=await call(`/api/payroll/${locked.id}/reopen`,{reason:'Correct the November run'});
+  assert.equal(reopened.status,'draft');
+  assert.equal(ledgerNet(ledgerRows(db,locked.id)),0);
+  db.close();
+});
