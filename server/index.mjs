@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from 'node:fs';
 import { z } from 'zod';
+import { clientErrorStatus,validStatus } from './http-status.mjs';
 import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
@@ -162,7 +163,7 @@ export function createApplication(options={}){
     let pathname='';const method=req.method;
     const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"};
     if(process.env.SECURE_COOKIES==='true')headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
-    function respond(data,status=200,extra={},raw=false){res.writeHead(status,{...headers,'Content-Type':raw?'application/octet-stream':'application/json; charset=utf-8',...extra});res.end(raw?data:JSON.stringify(data));}
+    function respond(data,status=200,extra={},raw=false){status=validStatus(status,500);res.writeHead(status,{...headers,'Content-Type':raw?'application/octet-stream':'application/json; charset=utf-8',...extra});res.end(raw?data:JSON.stringify(data));}
     try{
       let url;try{url=new URL(req.url,'http://'+(req.headers.host||'localhost'));pathname=decodeURIComponent(url.pathname);}catch{fail('Invalid request path',400);}
       if(!pathname.startsWith('/api/')){
@@ -560,7 +561,7 @@ export function createApplication(options={}){
         }else if(method==='GET'){data=project(db,user,data,collection);}return respond(data,result.status||200,result.headers||{},!!result.raw);}
       fail('Endpoint not found / الصفحة غير موجودة',404);
     }catch(error){
-      const status=error instanceof z.ZodError?400:error.status||(/UNIQUE constraint/.test(error.message)?409:500);
+      const status=error instanceof z.ZodError?400:clientErrorStatus(error.status,(/UNIQUE constraint/.test(error.message)?409:500));
       const message=error instanceof z.ZodError?error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '):status<500||error.expose?error.message:'Unable to complete this request / تعذر إكمال الطلب';
       if(status>=500)console.error('Request failed',method,pathname,error.stack);respond({error:message},status);
     }
