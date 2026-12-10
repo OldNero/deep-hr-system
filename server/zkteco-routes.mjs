@@ -330,8 +330,15 @@ export async function handleZkteco({ db, user, method, path: pathname, url, body
 
   if (pathname === '/api/zkteco/sync' && method === 'POST') {
     const settings = storedSettings(db);
-    const result = await pullZkteco(db, { audit });
-    return { data: { ...result, settings: { ip: settings.ip, port: settings.port } } };
+    try {
+      const result = await pullZkteco(db, { audit });
+      return { data: { ...result, settings: { ip: settings.ip, port: settings.port } } };
+    } catch (error) {
+      // The device being offline or busy is a normal, retryable state — return
+      // the reason instead of the generic 500 the UI would otherwise show.
+      audit({ action: 'zkteco.sync-failed', entity: 'attendance', details: { message: error.message } });
+      return { status: 503, data: { error: `Device sync failed / تعذرت المزامنة مع الجهاز: ${error.message}` } };
+    }
   }
 
   if (pathname === '/api/zkteco/backup' && method === 'GET') {

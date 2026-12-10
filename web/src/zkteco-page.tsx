@@ -94,16 +94,26 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
 
   const loadOverview = () =>
     guarded(async () => {
-      const [settingsResult, deviceResult, reportResult, punchesResult] = await Promise.all([
-        client('/api/zkteco/settings'),
-        client('/api/zkteco/device'),
-        client(`/api/zkteco/report?from=${today()}&to=${today()}`),
-        client(`/api/zkteco/punches?from=${today()}&to=${today()}&limit=15`),
-      ]);
-      setSettings(settingsResult.settings);
-      setDevice(deviceResult);
-      setTodayReport(reportResult);
-      setRecentPunches(punchesResult.punches || []);
+      const attempt = async () => {
+        const [settingsResult, deviceResult, reportResult, punchesResult] = await Promise.all([
+          client('/api/zkteco/settings'),
+          client('/api/zkteco/device'),
+          client(`/api/zkteco/report?from=${today()}&to=${today()}`),
+          client(`/api/zkteco/punches?from=${today()}&to=${today()}&limit=15`),
+        ]);
+        setSettings(settingsResult.settings);
+        setDevice(deviceResult);
+        setTodayReport(reportResult);
+        setRecentPunches(punchesResult.punches || []);
+      };
+      try {
+        await attempt();
+      } catch {
+        // A server restart or a busy terminal can fail the very first load;
+        // retry once before showing the error to the user.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await attempt();
+      }
     });
 
   useEffect(() => {
