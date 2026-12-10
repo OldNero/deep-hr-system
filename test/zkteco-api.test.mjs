@@ -64,7 +64,7 @@ test('daily report labels weekend, missing and absent rows with exact minutes', 
   const { db } = fixture();
   seedWeek(db);
   const result = await report(db, 'from=2026-12-03&to=2026-12-06');
-  assert.equal(result.data.totalRows, 5);
+  assert.equal(result.data.totalRows, 8);
   const byKey = new Map(result.data.rows.map((row) => [`${row.acNo}|${row.date}`, row]));
 
   const weekend = byKey.get('1001|2026-12-04');
@@ -85,6 +85,7 @@ test('daily report labels weekend, missing and absent rows with exact minutes', 
   const unmapped = byKey.get('9999|2026-12-03');
   assert.equal(unmapped.status, 'missing_check_out');
   assert.match(unmapped.name, /غير مربوط/);
+  assert.equal(byKey.get('9999|2026-12-06').status, 'absent');
 
   const summaryRow = result.data.summary.find((row) => row.acNo === '1001');
   assert.equal(summaryRow.absentDays, 1);
@@ -93,7 +94,7 @@ test('daily report labels weekend, missing and absent rows with exact minutes', 
   assert.equal(summaryRow.weekendDays, 1);
   assert.equal(summaryRow.workdays, 3);
 
-  assert.equal(result.data.counts.absent, 1);
+  assert.equal(result.data.counts.absent, 2);
   assert.equal(result.data.counts.weekend, 0);
   db.close();
 });
@@ -103,8 +104,8 @@ test('report filters by status, department and employee', async () => {
   seedWeek(db);
   const range = 'from=2026-12-03&to=2026-12-06';
   const weekends = await report(db, `${range}&status=weekend`);
-  assert.equal(weekends.data.rows.length, 1);
-  assert.equal(weekends.data.rows[0].date, '2026-12-04');
+  assert.equal(weekends.data.rows.length, 2);
+  assert.equal(weekends.data.rows.every((row) => row.date === '2026-12-04'), true);
 
   const departmentRows = await report(db, `${range}&department=${encodeURIComponent(department.nameAr)}`);
   assert.equal(departmentRows.data.rows.every((row) => row.department === department.nameAr), true);
@@ -112,6 +113,22 @@ test('report filters by status, department and employee', async () => {
   const oneEmployee = await report(db, `${range}&acNo=1001`);
   assert.equal(oneEmployee.data.rows.length, 4);
   assert.equal(oneEmployee.data.rows.some((row) => row.acNo === '9999'), false);
+  db.close();
+});
+
+test('archived employees stop appearing as employees in the report', async () => {
+  const { db } = fixture();
+  const archived = createRecord(db, 'employees', {
+    nameAr: 'موظف مؤرشف',
+    status: 'archived',
+    zktecoId: '1002',
+  });
+  addPunch(db, '1002', '2026-12-03T09:00:00+03:00');
+  const result = await report(db, 'from=2026-12-03&to=2026-12-03');
+  const archivedRow = result.data.rows.find((row) => row.acNo === '1002');
+  assert.equal(archivedRow.employeeId, null);
+  assert.match(archivedRow.name, /غير مربوط/);
+  assert.equal(result.data.rows.some((row) => row.employeeId === archived.id), false);
   db.close();
 });
 

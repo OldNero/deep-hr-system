@@ -87,7 +87,7 @@ function listEmployees(db) {
         name: data.nameAr || data.nameEn || acNo,
         department: data.departmentId ? departments.get(data.departmentId) || '' : '',
         shiftId: data.zktecoShiftId || data.shiftId || null,
-        active: !['inactive', 'terminated'].includes(data.status),
+        active: !['inactive', 'terminated', 'archived'].includes(data.status),
       };
     })
     .filter(Boolean);
@@ -95,6 +95,10 @@ function listEmployees(db) {
 
 function listShifts(db) {
   return db.prepare('SELECT id,data FROM shifts').all().map((row) => ({ id: row.id, ...parseJson(row.data) }));
+}
+
+function listAssignments(db) {
+  return db.prepare('SELECT id,data FROM shift_assignments').all().map((row) => ({ id: row.id, ...parseJson(row.data) }));
 }
 
 function punchesBetween(db, from, to) {
@@ -124,7 +128,7 @@ function buildReport(db, params = {}) {
     weekendDays: stored.defaultWeekendDays,
     duplicateMinutes: stored.duplicateMinutes,
   };
-  const employees = listEmployees(db);
+  const employees = listEmployees(db).filter((employee) => employee.active);
   const punches = punchesBetween(db, from, to).map((row) => ({ acNo: row.ac_no, at: row.punch_time, kind: row.kind || null }));
   for (const acNo of new Set(punches.map((punch) => punch.acNo))) {
     if (!employees.some((employee) => employee.acNo === acNo)) {
@@ -135,12 +139,13 @@ function buildReport(db, params = {}) {
     punches,
     employees,
     shifts: listShifts(db),
+    assignments: listAssignments(db),
     overrides: overridesBetween(db, from, to),
     settings,
     from,
     to,
     timeZone: ZKT_ZONE,
-  }).filter((row) => row.punches.length > 0 || row.employeeId != null);
+  });
   const statuses = String(params.status || '')
     .split(',')
     .map((value) => value.trim())
@@ -168,7 +173,7 @@ const STATUS_LABELS = {
   missing_check_in: { ar: 'بصمة خروج فقط', en: 'Missing check-in' },
   missing_check_out: { ar: 'بصمة دخول فقط', en: 'Missing check-out' },
   absent: { ar: 'غائب', en: 'Absent' },
-  weekend: { ar: 'نهاية الأسبوع', en: 'Weekend' },
+  weekend: { ar: 'عطلة أسبوعية', en: 'Weekly off' },
   leave: { ar: 'إجازة معتمدة', en: 'Approved leave' },
   excused: { ar: 'غياب بعذر', en: 'Excused absence' },
   holiday: { ar: 'عطلة', en: 'Holiday' },
@@ -186,6 +191,7 @@ function exportColumns(lang) {
     { key: 'acNo', label: ar ? 'الرقم' : 'Employee no.', width: 10 },
     { key: 'name', label: ar ? 'الاسم' : 'Name', width: 24 },
     { key: 'department', label: ar ? 'القسم' : 'Department', width: 18 },
+    { key: 'shiftName', label: ar ? 'الوردية' : 'Shift', width: 18 },
     { key: 'clockIn', label: ar ? 'الدخول' : 'Clock in', width: 10 },
     { key: 'clockOut', label: ar ? 'الخروج' : 'Clock out', width: 10 },
     { key: 'lateMinutes', label: ar ? 'دقائق التأخير' : 'Late minutes', width: 12 },
@@ -203,6 +209,7 @@ function exportRow(row, lang) {
     acNo: row.acNo,
     name: row.name,
     department: row.department || '',
+    shiftName: row.shiftName || '',
     clockIn: hhmm(row.clockInMinutes),
     clockOut: hhmm(row.clockOutMinutes),
     lateMinutes: row.lateMinutes ?? 0,
@@ -478,7 +485,9 @@ export async function handleZkteco({ db, user, method, path: pathname, url, body
 
   if (pathname === '/api/zkteco/employees' && method === 'GET') {
     const settings = storedSettings(db);
-    const employees = listEmployees(db).map((employee) => ({
+    const employees = listEmployees(db)
+      .filter((employee) => employee.active)
+      .map((employee) => ({
       id: employee.id,
       name: employee.name,
       department: employee.department || '',

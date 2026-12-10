@@ -82,15 +82,38 @@ export function normaliseSettings(settings = {}) {
   };
 }
 
-function shiftOf(employee, shifts) {
-  return (shifts || []).find(shift => shift.id === employee.shiftId) || null;
+function shiftFields(shift) {
+  return shift?.data || shift || {};
 }
 
-function rulesOf(employee, shifts, settings) {
+/** True when the employee works this assignment on `date` (YYYY-MM-DD). */
+export function assignmentActiveOn(assignment, date) {
+  if ((assignment.status ?? 'active') !== 'active') return false;
+  if (assignment.startDate && assignment.startDate > date) return false;
+  if (assignment.endDate && assignment.endDate < date) return false;
+  const weekdays = Array.isArray(assignment.weekdays) ? assignment.weekdays.map(Number) : null;
+  if (weekdays && weekdays.length && !weekdays.includes(weekdayOf(date))) return false;
+  return true;
+}
+
+/**
+ * The shift an employee works on a given day. An effective-dated shift
+ * assignment (latest start wins) overrides the employee's default shift.
+ */
+export function shiftForDate(employee, shifts = [], assignments = [], date) {
+  const byId = new Map((shifts || []).map(shift => [shift.id, shift]));
+  const active = (assignments || [])
+    .filter(assignment => employee?.id && assignment.employeeId === employee.id && assignmentActiveOn(assignment, date))
+    .sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
+  const chosen = active.find(assignment => byId.has(assignment.shiftId));
+  if (chosen) return byId.get(chosen.shiftId);
+  return byId.get(employee?.shiftId) || null;
+}
+
+function rulesOf(shift, settings) {
   const base = normaliseSettings(settings);
-  const shift = shiftOf(employee, shifts);
   if (!shift) return base;
-  const data = shift.data || shift;
+  const data = shiftFields(shift);
   return normaliseSettings({
     startTime: data.startTime ?? base.startTime,
     endTime: data.endTime ?? base.endTime,
@@ -132,13 +155,14 @@ function dayStatus({ override, weekend, clockIn, clockOut, lateMinutes, earlyMin
  * @param {Array<{acNo:string, at:string}>} input.punches
  * @param {Array<{id:string, acNo:string, name:string, department?:string, shiftId?:string, active?:boolean}>} input.employees
  * @param {Array<{id:string, data?:object}>} [input.shifts]
+ * @param {Array<{employeeId:string, shiftId:string, startDate:string, endDate?:string, weekdays?:number[], status?:string}>} [input.assignments] effective-dated shift assignments from `shift_assignments`
  * @param {Array<{acNo:string, date:string, status:'leave'|'excused'|'holiday', note?:string}>} [input.overrides]
  * @param {object} [input.settings]
  * @param {string} input.from YYYY-MM-DD
  * @param {string} input.to YYYY-MM-DD
  * @param {string} [input.timeZone]
  */
-export function computeDailyReport({ punches = [], employees = [], shifts = [], overrides = [], settings = {}, from, to, timeZone = DEFAULT_TZ }) {
+export function computeDailyReport({ punches = [], employees = [], shifts = [], assignments = [], overrides = [], settings = {}, from, to, timeZone = DEFAULT_TZ }) {
   const start = from || localDateOf(new Date().toISOString(), timeZone);
   const end = to || start;
   const overrideIndex = new Map(overrides.map(entry => [`${entry.acNo}|${entry.date}`, entry]));
@@ -160,7 +184,8 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
 
   for (const employee of employees.filter(person => person.active !== false)) {
     for (const date of dates) {
-      const rules = rulesOf(employee, shifts, settings);
+      const shift = shiftForDate(employee, shifts, assignments, date);
+      const rules = rulesOf(shift, settings);
       const weekend = rules.weekendDays.includes(weekdayOf(date));
       const override = overrideIndex.get(`${employee.acNo}|${date}`) || null;
       const times = (byEmployeeDay.get(`${employee.acNo}|${date}`) || []).sort((a, b) => a.at.localeCompare(b.at));
@@ -216,7 +241,8 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
         employeeId: employee.id ?? null,
         name: employee.name ?? '',
         department: employee.department ?? '',
-        shiftId: employee.shiftId ?? null,
+        shiftId: shift?.id ?? employee.shiftId ?? null,
+        shiftName: shiftFields(shift).nameAr || shiftFields(shift).nameEn || '',
         clockIn: clockInAt,
         clockOut: clockOutAt,
         clockInMinutes: clockIn === null ? null : Math.floor(clockIn),
@@ -309,6 +335,8 @@ export default {
   minutesOfDay,
   localDateOf,
   weekdayOf,
+  shiftForDate,
+  assignmentActiveOn,
   summarise,
   dayCounts,
   addDays,

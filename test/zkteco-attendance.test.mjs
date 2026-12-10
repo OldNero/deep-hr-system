@@ -12,6 +12,8 @@ import {
   summarise,
   dayCounts,
   addDays,
+  shiftForDate,
+  assignmentActiveOn,
   STATUS,
 } from '../server/zkteco-attendance.mjs';
 
@@ -27,6 +29,7 @@ function report(punches = [], options = {}) {
     punches,
     employees: options.employees || [EMPLOYEE],
     shifts: options.shifts || [],
+    assignments: options.assignments || [],
     overrides: options.overrides || [],
     settings: options.settings || SETTINGS,
     from: options.from || THURSDAY,
@@ -180,6 +183,38 @@ test('a shift can move the weekend day away from the default Friday', () => {
   const saturday = '2026-12-12';
   const row = one([], { employees: [{ ...EMPLOYEE, shiftId: 's2' }], shifts, from: saturday });
   assert.equal(row.status, STATUS.weekend);
+});
+
+test('an effective-dated assignment overrides the default shift and reports its name', () => {
+  const shifts = [
+    { id: 'day', data: { nameAr: 'نهاري', startTime: '10:00', endTime: '18:00', weekendDays: [5] } },
+    { id: 'night', data: { nameAr: 'ليلي', startTime: '02:00', endTime: '14:00', weekendDays: [5] } },
+  ];
+  const assignments = [{ employeeId: 'e1', shiftId: 'night', startDate: '2026-12-10', status: 'active', weekdays: [0, 1, 2, 3, 4, 5, 6] }];
+  assert.equal(shiftForDate({ ...EMPLOYEE, shiftId: 'day' }, shifts, [], THURSDAY)?.id, 'day');
+  assert.equal(shiftForDate({ ...EMPLOYEE, shiftId: 'day' }, shifts, assignments, THURSDAY)?.id, 'night');
+  assert.equal(assignmentActiveOn(assignments[0], '2026-12-09'), false);
+  assert.equal(assignmentActiveOn(assignments[0], THURSDAY), true);
+
+  const onTime = one([{ acNo: '1001', at: at(THURSDAY, '02:00') }, { acNo: '1001', at: at(THURSDAY, '14:00') }], { shifts, assignments });
+  assert.equal(onTime.shiftId, 'night');
+  assert.equal(onTime.shiftName, 'ليلي');
+  assert.equal(onTime.status, STATUS.present);
+  assert.equal(onTime.lateMinutes, 0);
+  assert.equal(onTime.workedMinutes, 720);
+});
+
+test('assignment weekdays restrict the shift to selected days only', () => {
+  const shifts = [{ id: 'friday', data: { startTime: '09:00', endTime: '17:00' } }];
+  const assignments = [{ employeeId: 'e1', shiftId: 'friday', startDate: '2026-12-01', weekdays: [5], status: 'active' }];
+  assert.equal(shiftForDate(EMPLOYEE, shifts, assignments, FRIDAY)?.id, 'friday');
+  assert.equal(shiftForDate(EMPLOYEE, shifts, assignments, THURSDAY), null);
+});
+
+test('every day of the range appears for a linked employee, even with no punches', () => {
+  const rows = report([], { from: '2026-12-10', to: '2026-12-13' });
+  assert.deepEqual(rows.map(row => row.date), ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']);
+  assert.deepEqual(rows.map(row => row.status), [STATUS.absent, STATUS.weekend, STATUS.absent, STATUS.absent]);
 });
 
 test('summarise totals each employee across the range', () => {

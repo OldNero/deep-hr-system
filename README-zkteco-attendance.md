@@ -9,10 +9,13 @@ Read-only ZKTeco attendance for Deep HR: the MB20-VL terminal is only ever *read
 | Area | File | What it does |
 | --- | --- | --- |
 | Device client | `server/zkteco-client.mjs` | Single-flight read lock, `timeout`/`inport`, always `disconnect()` in `finally`. Exposes only `getUsers`/`getAttendances` — no enroll, no name push, no clock write. |
-| Calculation engine | `server/zkteco-attendance.mjs` | Pure, testable: weekend rows, 2-minute duplicate filter, first-in/last-out (latest session wins per column), 15-min grace, exact early minutes, missing check-in/out, absent, local overrides. |
+| Calculation engine | `server/zkteco-attendance.mjs` | Pure, testable: weekend rows, 2-minute duplicate filter, first-in/last-out (latest session wins per column), 15-min grace, exact early minutes, missing check-in/out, absent, local overrides, per-employee dated shift assignments. |
 | API + data | `server/zkteco-routes.mjs`, `server/index.mjs`, `server/schema.sql` | Settings, device probe, sync, punches, report/export, overrides, employee mapping, backup; auto-pull scheduler. |
-| UI | `web/src/zkteco-page.tsx` + `web/src/main.tsx` | Administrator-only "ZKTeco attendance" tab: overview/device KPIs + live feed, reports, manual punches, overrides, employees & device mapping, settings. |
-| Tests | `test/zkteco-*.test.mjs` | 38 tests: engine rules (16), sync/idempotency (10), API + manual-punch audit (7), read-only guards (5). |
+| UI | `web/src/zkteco-page.tsx`, `web/src/shift-bulk-dialog.tsx` + `web/src/main.tsx` | Administrator-only "ZKTeco attendance" tab: overview/device KPIs + live feed, reports, manual punches, overrides, employees & device mapping, settings. **Bulk assign** on the Shifts page assigns one shift to many employees (start date, weekdays, optional end date) and archives each employee's previous active assignment first. |
+| Tests | `test/zkteco-*.test.mjs` | 46 tests: engine rules (19), sync/idempotency (10), API + manual-punch audit (10), read-only guards (7). |
+
+The report spans **every day of the requested range** for every active mapped employee (and for any device badge with punches), not just days with a fingerprint: days without a punch appear as `absent`, and configured weekend days (default Friday) appear as `weekend` — labelled **عطلة أسبوعية / Weekly off** in the UI. Archived employees drop out of the report.
+
 
 New tables (created by `initZkteco` in `server/db.mjs`, idempotent): `raw_punches` (device + manual punches, `UNIQUE(ac_no, punch_time, source, kind)`), `daily_overrides` (`UNIQUE(employee_id, work_date)`). The badge link is stored on the employee (`zktecoAcNo`, plus a resolvable `zktecoId` in API responses); `employees.ac_no` stays read-only legacy.
 
@@ -51,7 +54,8 @@ All endpoints are behind the normal session + Administrator guard except the reg
 
 | Rule | Behaviour |
 | --- | --- |
-| Weekend | Shift-weekend days produce a `weekend` row with no required minutes (mirrors the existing channel-rule behaviour). |
+| Weekend | Shift-weekend days produce a `weekend` row with no required minutes, even when nobody punches; the UI labels it **عطلة أسبوعية / Weekly off**. |
+| Per-employee shift | Each date resolves the effective shift assignment (start date, optional end date, weekdays) from **Shifts → Employee assignments**, falling back to the employee's own shift and then the terminal defaults. The report carries the resulting shift name per row. |
 | Duplicates | Punches within 2 minutes of the previous one are ignored. |
 | First in / last out | Earliest check-in and latest check-out of the day (if a second session starts later than the last out, the latest session wins). |
 | Grace | Up to 15 minutes after shift start is not late; the first minute past grace is minute 16. |
@@ -63,7 +67,7 @@ All endpoints are behind the normal session + Administrator guard except the reg
 
 ```bash
 node --test test/zkteco-attendance.test.mjs test/zkteco-sync.test.mjs test/zkteco-api.test.mjs test/zkteco-readonly.test.mjs
-node --test                     # full suite (305 tests at delivery)
+node --test                     # full suite (290 tests at delivery)
 npx tsc --noEmit
 cd web && npx vite build        # production bundle
 ```
@@ -72,7 +76,8 @@ Verified against the real terminal at delivery: 16 users / ~1,986 logs read, 13 
 
 ## Known limitations / notes
 
-- Device user names arrive from the MB20-VL in its own non-UTF-8 encoding; the UI shows them as received. Names are cosmetic — mapping uses `acNo`, which is correct.
+- Device user names arrive from the MB20-VL in its own legacy encoding; the API/UI decode them to Arabic via the derived `server/zkteco-arabic.mjs` table (mapping still keys on `acNo`).
+- Shift assignments with overlapping windows for the same employee are rejected with `409`; the bulk-assign dialog archives each employee's previous active assignment before creating the new one, so it never trips that guard.
 - The live feed is polling (`/api/zkteco/punches` every 10 s) after an initial sync — the MB20 has no push/adms contract; nothing is installed on the device.
 - Auto-pull runs only when jobs are enabled (production `npm start`); the dev entry point disables it on purpose.
 - Login throttle is DB-backed (12 per IP / 8 per email in 15 minutes); rapid repeated logins return `429` until the window resets — not a branch bug.

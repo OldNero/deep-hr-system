@@ -53,6 +53,11 @@ function firstOfMonth() {
   return `${today().slice(0, 8)}01`;
 }
 
+function lastOfMonth() {
+  const [year, month] = today().split('-').map(Number);
+  return `${today().slice(0, 8)}${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0')}`;
+}
+
 export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
   const [tab, setTab] = useState<'overview' | 'reports' | 'punches' | 'overrides' | 'employees' | 'settings'>('overview');
   const [live, setLive] = useState(false);
@@ -65,7 +70,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
   const [todayReport, setTodayReport] = useState<Row | null>(null);
   const [recentPunches, setRecentPunches] = useState<Row[]>([]);
   const [report, setReport] = useState<Row | null>(null);
-  const [filters, setFilters] = useState({ from: firstOfMonth(), to: today(), acNo: '', department: '', status: '' });
+  const [filters, setFilters] = useState({ from: firstOfMonth(), to: lastOfMonth(), acNo: '', department: '', status: '' });
   const [punchForm, setPunchForm] = useState({ acNo: '', date: today(), time: '10:00', kind: 'in', note: '' });
   const [punchRows, setPunchRows] = useState<Row[]>([]);
   const [overrideForm, setOverrideForm] = useState({ acNo: '', date: today(), status: 'leave', note: '' });
@@ -304,7 +309,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
       missing_check_in: t('بصمة خروج فقط', 'Missing check-in'),
       missing_check_out: t('بصمة دخول فقط', 'Missing check-out'),
       absent: t('غائب', 'Absent'),
-      weekend: t('نهاية الأسبوع', 'Weekend'),
+      weekend: t('عطلة أسبوعية', 'Weekly off'),
       leave: t('إجازة معتمدة', 'Approved leave'),
       excused: t('غياب بعذر', 'Excused absence'),
       holiday: t('عطلة', 'Holiday'),
@@ -442,7 +447,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                   <strong className="text-2xl tabular-nums text-destructive">{counts.absent ?? 0}</strong>
                 </div>
                 <p className="col-span-2 text-xs text-muted-foreground">
-                  {t('نهاية الأسبوع: ', 'Weekend: ')}
+                  {t('عطلة أسبوعية: ', 'Weekly off: ')}
                   {counts.weekend ?? 0} · {t('أيام العمل: ', 'Workdays: ')}
                   {counts.workdays ?? 0}
                 </p>
@@ -553,7 +558,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                     <option value="early_leave">{t('انصراف مبكر', 'Early leave')}</option>
                     <option value="missing_check_in,missing_check_out">{t('بصمة ناقصة', 'Missing punch')}</option>
                     <option value="absent">{t('غائب', 'Absent')}</option>
-                    <option value="weekend">{t('نهاية الأسبوع', 'Weekend')}</option>
+                    <option value="weekend">{t('عطلة أسبوعية', 'Weekly off')}</option>
                     <option value="leave,excused,holiday">{t('التجاوزات', 'Overrides')}</option>
                   </select>
                 </label>
@@ -627,6 +632,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                         <tr className="border-b border-border text-muted-foreground">
                           <th className="px-2 py-2 text-start font-medium">{t('التاريخ', 'Date')}</th>
                           <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('الوردية', 'Shift')}</th>
                           <th className="px-2 py-2 text-start font-medium">{t('الدخول', 'In')}</th>
                           <th className="px-2 py-2 text-start font-medium">{t('الخروج', 'Out')}</th>
                           <th className="px-2 py-2 text-start font-medium">{t('التأخير', 'Late')}</th>
@@ -642,6 +648,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                               {row.name}
                               {row.department && <span className="text-xs text-muted-foreground"> · {row.department}</span>}
                             </td>
+                            <td className="px-2 py-2 text-xs text-muted-foreground">{row.shiftName || '—'}</td>
                             <td className="px-2 py-2 tabular-nums">{hhmm(row.clockInMinutes)}</td>
                             <td className="px-2 py-2 tabular-nums">{hhmm(row.clockOutMinutes)}</td>
                             <td className="px-2 py-2 tabular-nums">{row.lateMinutes ?? '—'}</td>

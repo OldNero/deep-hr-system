@@ -1,5 +1,6 @@
 import React from 'react';
-import { Info } from 'lucide-react';
+import { Info, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -8,6 +9,7 @@ type Props = {
   setTab: (value: string) => void;
   setCurrentPage: (value: number) => void;
   openForm: (collection: string) => void;
+  onBulkAssign: () => void;
   configs: Record<string, any>;
   scoped: (collection: string) => any[];
   t: (ar: string, en: string) => string;
@@ -16,7 +18,7 @@ type Props = {
 };
 
 export function ShiftsPage(props: Props) {
-  const { tab, setTab, setCurrentPage, openForm, configs, scoped, t, ResourceTable, PageHeading } = props;
+  const { tab, setTab, setCurrentPage, openForm, onBulkAssign, configs, scoped, t, ResourceTable, PageHeading } = props;
   const collection = tab === 'shiftAssignments' ? 'shiftAssignments' : 'shifts';
   const change = (value: string) => {
     setTab(value);
@@ -35,22 +37,28 @@ export function ShiftsPage(props: Props) {
         actionLabel={t(`إضافة ${configs[collection].singular[0]}`, `Add ${configs[collection].singular[1]}`)}
       />
 
-      <Tabs value={collection} onValueChange={change} className="mb-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start">
-          <TabsTrigger value="shifts">
-            {t('تعريف الورديات', 'Shift definitions')}
-            <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-              {scoped('shifts').length}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="shiftAssignments">
-            {t('تكليفات الموظفين', 'Employee assignments')}
-            <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-              {scoped('shiftAssignments').length}
-            </span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={collection} onValueChange={change}>
+          <TabsList className="h-auto w-full flex-wrap justify-start">
+            <TabsTrigger value="shifts">
+              {t('تعريف الورديات', 'Shift definitions')}
+              <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                {scoped('shifts').length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="shiftAssignments">
+              {t('تكليفات الموظفين', 'Employee assignments')}
+              <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                {scoped('shiftAssignments').length}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Button type="button" variant="outline" onClick={onBulkAssign}>
+          <Users className="size-4" />
+          {t('تعيين جماعي', 'Bulk assign')}
+        </Button>
+      </div>
 
       <Card className="mb-4">
         <CardContent className="flex items-start gap-3 p-4 text-sm text-muted-foreground">
