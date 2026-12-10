@@ -22,7 +22,7 @@ and disabled controls that explain why.
 | --- | --- |
 | Runtime | Existing Node 24 ESM server (`server/index.mjs`), React + Vite front end |
 | Database | Existing `data/hr.sqlite` (node:sqlite, WAL) — no second database |
-| Device library | `node-zklib@1.3.0`, already a dependency and already used read-only by `scripts/zkteco-agent.mjs` and `server/zkteco-sync.mjs` |
+| Device library | `node-zklib@1.3.0`, already a dependency and used read-only by `server/zkteco-sync.mjs` through the single `server/zkteco-client.mjs` wrapper |
 | Device access | `createSocket()` → `getUsers()`, `getAttendances()`, `getTime()` only; single-flight queue + `disconnect()` in `finally` |
 | Ports | UI `5173`, API `4311` (existing dev setup). No new server process |
 | Scheduler | Existing minute `job()` in `server/index.mjs`; configured pull times, no new `node-cron` dependency |
@@ -57,8 +57,8 @@ come from `getUsers()`/`getAttendances()`.
 Enforcement:
 
 - A single wrapper `server/zkteco-client.mjs` exposes only those calls. Feature code never
-  imports `node-zklib` directly; `scripts/zkteco-agent.mjs` keeps its own existing wrapper.
-- A unit test scans `server/zkteco-*.mjs`, `scripts/zkteco-agent.mjs` and `web/src` for the
+  imports `node-zklib` directly.
+- A unit test scans `server/zkteco-*.mjs` and `web/src` for the
   forbidden identifiers (`setUser`, `setDeviceTime`, `setTime`, `clearAttendance`,
   `clearData`, `deleteUser`) and fails the suite if any appears in executable code.
 - UI controls for name push and clock setting are rendered disabled with the Arabic/English

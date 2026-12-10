@@ -1,14 +1,13 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from 'node:fs';
 import { z } from 'zod';
 import { clientErrorStatus,validStatus } from './http-status.mjs';
 import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
-import { ingestDevicePunches } from './zkteco-sync.mjs';
 import { handleZkteco } from './zkteco-routes.mjs';
 import { fillDocx } from './docx-fill.mjs';
 import { docxFillValues } from './docx-values.mjs';
@@ -201,28 +200,8 @@ export function createApplication(options={}){
       if(writeMethods.has(method)){
         const origin=req.headers.origin,devOrigins=(process.env.DEV_APP_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN,...devOrigins].filter(Boolean).includes(origin))fail('Origin not allowed',403);
         if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail('JSON request required',415);
-        let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:pathname==='/api/device/punches'?2*1024*1024:pathname==='/api/candidate-documents'?24*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(`Request exceeds ${Math.round(bodyLimit/1048576)} MB`,413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
+        let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:pathname==='/api/candidate-documents'?24*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(`Request exceeds ${Math.round(bodyLimit/1048576)} MB`,413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
         if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');
-      }
-      if(pathname==='/api/device/punches'&&method==='POST'){
-        throttle(db,'device-ingest:'+req.socket.remoteAddress,120);
-        const expected=process.env.DEVICE_INGEST_TOKEN;
-        if(!expected||expected.length<24)fail('Device ingest is not configured / لم تُفعّل مزامنة الجهاز',503);
-        const provided=String(req.headers['x-device-token']||req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
-        const digest=value=>createHash('sha256').update(value).digest();
-        if(!provided||!timingSafeEqual(digest(provided),digest(expected)))fail('Invalid device token',401);
-        const deviceId=String(body.deviceId||'zkteco-agent').trim();
-        if(!/^[A-Za-z0-9._-]{1,64}$/.test(deviceId))fail('Invalid device id',400);
-        if(process.env.DEVICE_ID&&body.deviceId!==process.env.DEVICE_ID)fail('Unknown device',403);
-        if(!Array.isArray(body.punches)||!body.punches.length||body.punches.length>5000)fail('Provide 1–5000 punches',400);
-        const punches=body.punches.map(punch=>{
-          const deviceUserId=String(punch?.deviceUserId??'').trim(),at=String(punch?.at??'').trim();
-          if(!/^\d{1,20}$/.test(deviceUserId)||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at))fail('Invalid punch row',400);
-          return {deviceUserId,at};
-        });
-        const result=ingestDevicePunches({db,punches,deviceId,audit:e=>auditEvent(db,{id:'device-agent'},e)});
-        auditEvent(db,{id:'device-agent'},{action:'device.ingest',entity:'attendance',details:{deviceId,punches:punches.length,created:result.created,refreshed:result.refreshed}});
-        return respond({data:{created:result.created,refreshed:result.refreshed,fetchedPunches:result.fetchedPunches,ignored:result.ignored}});
       }
       let user=readSession(db,req.headers.cookie);const audit=e=>auditEvent(db,user,e);
       if(pathname==='/api/status')return respond({setupRequired:!db.prepare('SELECT id FROM users LIMIT 1').get(),setupTokenRequired:!!process.env.SETUP_TOKEN||!!(process.env.HOST&&process.env.HOST!=='127.0.0.1'),company:getSetting(db,'company')?{nameAr:getSetting(db,'company').nameAr,nameEn:getSetting(db,'company').nameEn}:null,user});

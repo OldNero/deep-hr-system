@@ -197,11 +197,6 @@ export async function syncZkteco({ db, ip, port = 4370, sinceDays = 60, now = ne
   return applyDevicePunches({ db, punches, device: ip, sinceDays, now, audit, dryRun, startedAt, kind: 'zkteco-sync' });
 }
 
-/** Accepts punches already read by a work-PC agent; the cloud never contacts the device. */
-export function ingestDevicePunches({ db, punches, deviceId = 'zkteco-agent', sinceDays = 60, now = new Date(), audit }) {
-  return applyDevicePunches({ db, punches, device: deviceId, sinceDays, now, audit, dryRun: false, startedAt: new Date().toISOString(), kind: 'zkteco-ingest' });
-}
-
 function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun, startedAt, kind }) {
   const sinceDate = addDays(dateOnly(now), -(Math.max(1, sinceDays) - 1));
   const employees = listRecords(db, 'employees');

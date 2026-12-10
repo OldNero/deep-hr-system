@@ -12,7 +12,7 @@ Company identity is not baked into the build. Owner enrollment asks for the comp
 4. Complete owner enrollment. There is no default administrator or permanent password. Use an individual business email and a password of at least 12 characters. Setup is available only until the first account exists.
 5. The workspace starts empty. The explicit demonstration action adds fictional records only to an empty employee database and marks the database as demonstration. Use a new database for actual company records.
 
-`Start-HR.cmd` starts the installed application. It does not reinstall or publish it. `npm run dev` runs the API at 4310 and Vite at 5173 while developing. The default listener is loopback only; it is not accessible from the internet or other computers.
+`npm start` serves the built interface (build it first with `npm run build`). It does not reinstall or publish the application. `npm run dev` runs the API at 4311 and Vite at 5173 while developing. The default listener is loopback only; it is not accessible from the internet or other computers.
 
 Owner decision, 7 November 2026: keep the system local for now. Remote deployment is deferred.
 

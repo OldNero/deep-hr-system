@@ -2,7 +2,7 @@
 
 ## البدء / Getting started
 
-شغّل `Start-HR.cmd` وافتح الرابط المحلي. أنشئ حساب مدير النظام الأول بكلمة مرور طويلة. لا توجد كلمة مرور افتراضية. تنقل بين العربية والإنجليزية من أعلى الشاشة؛ تبقى الصفحة والبيانات المُدخلة محفوظة أثناء التبديل.
+شغّل `npm start` وافتح الرابط المحلي. أنشئ حساب مدير النظام الأول بكلمة مرور طويلة. لا توجد كلمة مرور افتراضية. تنقل بين العربية والإنجليزية من أعلى الشاشة؛ تبقى الصفحة والبيانات المُدخلة محفوظة أثناء التبديل.
 
 Start the application and enroll the first named administrator. Language switching preserves the current screen and form state. Company records are initially empty. Optional demonstration data is fictional and visibly marked; use a separate database for actual company work.
 

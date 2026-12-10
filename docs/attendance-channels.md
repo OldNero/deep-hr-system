@@ -48,4 +48,4 @@ Punches are grouped into one record per employee and assigned work date: first p
 
 Backfilled evidence: 300 attendance records for 2026-09-24 → 2026-11-22 (51 distinct work dates), 0 duplicates, 23 missing-punch days, 132 late arrivals and 19 early departures calculated from the configured shift. The audit hash chain remained valid. `test/zkteco-sync.test.mjs` covers grouping, the since-date cut, existing-record and payroll-lock skips, stray-punch rejection, overnight attribution and retry safety; the full suite passed **161/161**.
 
-For a cloud deployment, do not expose the terminal. Leave `ZKTECO_IP` empty on the cloud and run `scripts/zkteco-agent.mjs` on the office PC; it pushes punches to the token-protected `/api/device/punches` endpoint over HTTPS. See [device-agent.md](device-agent.md). The device stays LAN-only and the cloud never connects to it.
+Cloud deployments no longer use a separate work-PC agent. The ZKTeco page reads the terminal directly, so the application process must run on the office network (the same LAN as the terminal) while `ZKTECO_IP` points at it. The device stays LAN-only and the application never writes to it.

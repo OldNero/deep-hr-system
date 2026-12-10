@@ -16,8 +16,7 @@
     "restore": "node --env-file-if-exists=.env scripts/backup.mjs restore",
     "archive": "node --env-file-if-exists=.env scripts/archive.mjs",
     "upload:backup": "node --env-file-if-exists=.env scripts/upload-backup.mjs",
-    "verify:audit": "node --env-file-if-exists=.env scripts/verify-audit.mjs",
-    "agent:zkteco": "node --env-file-if-exists=.env.agent scripts/zkteco-agent.mjs"
+    "verify:audit": "node --env-file-if-exists=.env scripts/verify-audit.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-arabic": "5.3.0",
