@@ -122,3 +122,34 @@ CREATE INDEX IF NOT EXISTS interviews_application ON interviews(application_id);
 CREATE INDEX IF NOT EXISTS interviews_scheduled ON interviews(scheduled_at);
 CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY,application_id TEXT NOT NULL REFERENCES applications(id),status TEXT NOT NULL DEFAULT 'draft',data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS offers_application ON offers(application_id);
+
+-- Read-only ZKTeco attendance module.
+-- raw_punches keeps every punch pulled from the terminal (or added manually) in
+-- its own table so reports never depend on the payroll attendance rows being
+-- refreshed first. daily_overrides records approved leave, excused absence and
+-- holidays per employee and work date.
+CREATE TABLE IF NOT EXISTS raw_punches(
+  id TEXT PRIMARY KEY,
+  ac_no TEXT NOT NULL,
+  employee_id TEXT REFERENCES employees(id),
+  punch_time TEXT NOT NULL,
+  source TEXT NOT NULL CHECK(source IN ('device','manual')),
+  device TEXT,
+  note TEXT,
+  kind TEXT CHECK(kind IN ('in','out')),
+  created_at TEXT NOT NULL,
+  UNIQUE(ac_no,punch_time)
+);
+CREATE INDEX IF NOT EXISTS raw_punches_employee_time ON raw_punches(employee_id,punch_time);
+CREATE INDEX IF NOT EXISTS raw_punches_time ON raw_punches(punch_time);
+CREATE TABLE IF NOT EXISTS daily_overrides(
+  id TEXT PRIMARY KEY,
+  ac_no TEXT NOT NULL,
+  employee_id TEXT REFERENCES employees(id),
+  work_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('leave','excused','holiday')),
+  note TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(ac_no,work_date)
+);
+CREATE INDEX IF NOT EXISTS daily_overrides_date ON daily_overrides(work_date);

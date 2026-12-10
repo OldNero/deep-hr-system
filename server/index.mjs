@@ -9,6 +9,7 @@ import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
 import { ingestDevicePunches } from './zkteco-sync.mjs';
+import { handleZkteco } from './zkteco-routes.mjs';
 import { fillDocx } from './docx-fill.mjs';
 import { docxFillValues } from './docx-values.mjs';
 import { extractResumeText, detectKind as detectResumeKind } from './resume-text.mjs';
@@ -42,6 +43,27 @@ export function createApplication(options={}){
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0,lastZktecoSync=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});try{if(process.env.ZKTECO_IP&&process.env.ZKTECO_SYNC!=='false'&&Date.now()-lastZktecoSync>=Number(process.env.ZKTECO_SYNC_MINUTES||5)*60000){lastZktecoSync=Date.now();const {syncZkteco}=await import('./zkteco-sync.mjs');const result=await syncZkteco({db,ip:process.env.ZKTECO_IP,port:Number(process.env.ZKTECO_PORT||4370),sinceDays:Number(process.env.ZKTECO_LOOKBACK_DAYS||60),audit:e=>auditEvent(db,{id:'system'},e)});if(result.created)console.log('ZKTeco sync: '+result.created+' attendance record(s) imported');}}catch(error){console.error('ZKTeco sync failed:',error.message);}const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
+  // Scheduled ZKTeco auto-pull: fires once per configured minute of the Riyadh day.
+  let lastZktecoAutoPull='';
+  async function autoPullZkteco(){
+    if(process.env.ZKTECO_AUTO_SYNC==='false')return;
+    try{
+      const settings=getSetting(db,'zktecoSettings');
+      const times=Array.isArray(settings?.autoSyncTimes)?settings.autoSyncTimes:[];
+      if(!times.length)return;
+      const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+      const get=type=>parts.find(part=>part.type===type)?.value||'';
+      const now=`${get('hour')}:${get('minute')}`;
+      if(!times.includes(now))return;
+      const dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date());
+      if(lastZktecoAutoPull===dayKey+now)return;
+      lastZktecoAutoPull=dayKey+now;
+      const {pullZkteco}=await import('./zkteco-routes.mjs');
+      const result=await pullZkteco(db,{audit:event=>auditEvent(db,{id:'system'},event)});
+      if(result.created)console.log('ZKTeco auto-pull: '+result.created+' punch(es) imported');
+    }catch(error){console.error('ZKTeco auto-pull failed:',error.message);}
+  }
+  const zktecoTimer=options.disableJobs?null:setInterval(()=>void autoPullZkteco(),30000);zktecoTimer?.unref();
   const readingResumes=new Set();
   const systemAudit=e=>auditEvent(db,{id:'system'},e);
   // A restarted server used to leave a "running" parse behind and pick the same
@@ -547,6 +569,7 @@ export function createApplication(options={}){
         audit({action:'vacancy.scored',entity:'vacancies',recordId:vacancy.id,details:{scored,empty,failed}});
         return respond({jobRunId:runId,scored,empty,failed,total:applications.length});
       }
+      const zktecoResult=await handleZkteco({db,user,method,path:pathname,body,url,audit});if(zktecoResult)return respond(zktecoResult.data,zktecoResult.status||200,zktecoResult.headers||{},!!zktecoResult.raw);
       const parts=pathname.split('/'),collection=parts[2];
       if(!['bootstrap','jobs','demo','calendar','eosb','payslips'].includes(collection)){
         if(!canModule(user,collection))fail('Module access denied',403);
