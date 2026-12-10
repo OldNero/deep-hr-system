@@ -96,7 +96,7 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function connect(settings) {
+async function connectOnce(settings) {
   const ZKLib = require('node-zklib');
   const zk = new ZKLib(settings.ip, settings.port, settings.timeoutMs, settings.inport);
   const originalLog = console.log;
@@ -114,6 +114,22 @@ async function connect(settings) {
     console.log = originalLog;
   }
   return zk;
+}
+
+/**
+ * Terminals drop a session now and then when an earlier process was killed
+ * mid-read, and the protocol layer then never completes the handshake. One
+ * fresh retry recovers that case without hiding a genuinely offline device,
+ * which answers the second attempt with the same error.
+ */
+async function connect(settings) {
+  try {
+    return await connectOnce(settings);
+  } catch (error) {
+    if (!/did not answer within/.test(error.message)) throw error;
+    await delay(1500);
+    return connectOnce(settings);
+  }
 }
 
 /**
