@@ -275,8 +275,10 @@ Engine unit tests (Phase Z2) as listed above, plus:
   and daily tables, CSV/XLSX download), Manual punches, Overrides, Employees & device (device
   users, one-badge-per-employee local mapping stored in the employee record), and Settings
   (device IP/port/comm key, shifts defaults, grace, early tolerance, duplicate filter, weekend
-  days, auto-pull times). `tsc --noEmit` and `vite build` pass. Device names arrive in the
-  terminal's mangled non-UTF-8 encoding and are shown as read; local names are unaffected.
+  days, auto-pull times). `tsc --noEmit` and `vite build` pass. Device names are stored in the
+  terminal's own single-byte Arabic glyph code page, so `server/zkteco-arabic.mjs` decodes them
+  for display (a fixed, read-only substitution table verified against every linked employee);
+  the raw value stays available for diagnostics and local names are unaffected.
 - **Phase Z6 — delivered.** `GET /api/zkteco/backup` returns a consistent `VACUUM INTO`
   snapshot as a download; `server/index.mjs` auto-pulls the terminal once per configured
   `autoSyncTimes` minute (Riyadh time, `ZKTECO_AUTO_SYNC=false` disables it); the module stays

@@ -8,6 +8,7 @@ import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { getSetting, setSetting } from './db.mjs';
 import { readDeviceInfo, readPunches, normaliseZktecoSettings, ZKTECO_DEFAULTS } from './zkteco-client.mjs';
+import { decodeDeviceName } from './zkteco-arabic.mjs';
 import { syncZkteco } from './zkteco-sync.mjs';
 import { computeDailyReport, summarise, dayCounts, localDateOf, addDays } from './zkteco-attendance.mjs';
 import { updateRecord } from './business.mjs';
@@ -497,6 +498,7 @@ export async function handleZkteco({ db, user, method, path: pathname, url, body
           uid: user.uid,
           acNo: user.acNo,
           name: user.name,
+          nameAr: decodeDeviceName(user.name),
           role: user.role,
           localEmployeeId: mapped.get(user.acNo)?.id || null,
           localName: mapped.get(user.acNo)?.name || null,

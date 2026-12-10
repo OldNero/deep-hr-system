@@ -855,7 +855,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                     <tr key={user.acNo} className="border-b border-border/60">
                       <td className="py-2 font-mono tabular-nums">{user.acNo}</td>
                       <td className="py-2 font-mono tabular-nums">{user.uid}</td>
-                      <td className="py-2">{user.name || '—'}</td>
+                      <td className="py-2" title={user.nameAr ? user.name : undefined}>{user.nameAr || user.name || '—'}</td>
                       <td className="py-2">{user.role === 14 ? t('مدير', 'Admin') : t('مستخدم', 'User')}</td>
                       <td className="py-2">
                         {user.localName ? <Badge variant="secondary">{user.localName}</Badge> : <span className="text-muted-foreground">{t('غير مرتبط', 'Unlinked')}</span>}
