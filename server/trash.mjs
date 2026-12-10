@@ -66,12 +66,19 @@ function referencingRows(db, table, id) {
   return out.sort((a, b) => b.count - a.count);
 }
 
-function restrictTrash(db,collection,row) {
+function restrictTrash(db,collection,row,opts={}) {
   const record=jsonRecord(row),status=record.status;
   if(collection==='leave'&&['approved','completed'].includes(status))throw Object.assign(new Error('Cancel approved leave and reverse its balance entry before moving it to trash'),{status:409});
   if(collection==='advances'){const outstanding=Number(record.outstandingHalala||0);if(['disbursed','partially_repaid'].includes(status)||outstanding>0)throw Object.assign(new Error('This advance still has an outstanding balance. Settle or reverse it before moving it to trash'),{status:409});}
   if(collection==='deductions'&&status==='posted')throw Object.assign(new Error('Reverse the posted deduction before moving it to trash'),{status:409});
-  if(collection==='payroll'&&['validated','approved','locked','settled','paid'].includes(status))throw Object.assign(new Error('Only draft payroll can be moved to trash'),{status:409});
+  if(collection==='payroll'){
+    // A payroll the run has already prepared carries payroll_prepared ledger rows.
+    // Removal is only safe after the caller wrote their reversals, which only the
+    // payroll discard action does; through the plain recycle-bin route a locked,
+    // approved or validated payroll must first be undone.
+    const blocked=opts.preparationReversed?['settled','paid']:['validated','approved','locked','settled','paid'];
+    if(blocked.includes(status))throw Object.assign(new Error(opts.preparationReversed?'A settled or paid payroll cannot be removed':'Only draft payroll can be moved to trash'),{status:409});
+  }
   if(collection==='attendance'&&record.workDate){
     const locked=db.prepare("SELECT id FROM payroll WHERE json_extract(data,'$.period')=? AND json_extract(data,'$.status') IN ('locked','settled','paid') LIMIT 1").get(record.workDate.slice(0,7));
     if(locked)throw Object.assign(new Error('Attendance in a locked payroll period cannot be moved to trash'),{status:409});
@@ -79,11 +86,11 @@ function restrictTrash(db,collection,row) {
   if(collection==='files'&&hasFileReferences(db,row.id))throw Object.assign(new Error('Remove or retain records that reference this attachment before moving it to trash'),{status:409});
 }
 
-export function moveToTrash(db,{collection,recordId,userId,reason,audit}) {
+export function moveToTrash(db,{collection,recordId,userId,reason,audit,preparationReversed=false}) {
   const row=rawRow(db,collection,recordId);
   if(!row)throw Object.assign(new Error('Record not found'),{status:404});
   if(isTrashed(db,collection,recordId))throw Object.assign(new Error('Record is already in the recycle bin'),{status:409});
-  restrictTrash(db,collection,row);
+  restrictTrash(db,collection,row,{preparationReversed});
   if(typeof reason!=='string'||!reason.trim()||reason.trim().length>4000)throw Object.assign(new Error('A reason of 1–4000 characters is required'),{status:400});
   const id=randomUUID(),deletedAt=new Date().toISOString(),snapshot=JSON.stringify(row);
   db.prepare('INSERT INTO trash_items(id,collection,record_id,snapshot,deleted_by,deleted_at,reason) VALUES(?,?,?,?,?,?,?)').run(id,collection,recordId,snapshot,userId||null,deletedAt,reason.trim());
