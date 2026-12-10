@@ -38,7 +38,7 @@ Then open **ZKTeco attendance → Settings** (Administrator account) and set:
 - Port: `4370`
 - Comm key: `0`
 - Timeout: `10000` ms
-- Shifts (default `10:16–16:00`, early leave `16:00`), grace minutes `15`, duplicate window `2`, weekend days `SA,SU`
+- Shifts (default `10:00–18:00`), grace minutes `15`, duplicate window `2` minutes, weekend day `Friday` (`defaultWeekendDays:[5]`)
 - Auto-pull times (Riyadh, `HH:MM` list) — default `10:30`, `18:30`; set `ZKTECO_AUTO_SYNC=false` to disable.
 
 Use **Sync logs now** for the first import, then map each device user to a local employee under **Employees & device** (`badge → employee`). The overview shows device status, today's KPIs, mapped/unlinked counts, and the latest punches (live feed polls every 10 s after a sync).
@@ -63,7 +63,7 @@ All endpoints are behind the normal session + Administrator guard except the reg
 
 ```bash
 node --test test/zkteco-attendance.test.mjs test/zkteco-sync.test.mjs test/zkteco-api.test.mjs test/zkteco-readonly.test.mjs
-node --test                     # full suite (294 tests at delivery)
+node --test                     # full suite (305 tests at delivery)
 npx tsc --noEmit
 cd web && npx vite build        # production bundle
 ```
