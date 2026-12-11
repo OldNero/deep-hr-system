@@ -1,6 +1,6 @@
 import {type Translator} from './i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Users, Wallet, X } from 'lucide-react';
+import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Trash2, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -429,6 +429,22 @@ export function EosbPage({
     }
   }
 
+  async function deleteDraft(record: Row) {
+    if (!window.confirm(`${t('delete-this-draft-settlement')}\n${t('this-action-cannot-be-undone')}`)) return;
+    setBusy(true);
+    try {
+      await api(`/api/eosb/${record.id}`, { method: 'DELETE', body: JSON.stringify({}) });
+      setRecords(current => current.filter(item => item.id !== record.id));
+      if (editing?.id === record.id) cancelEdit();
+      showToast(t('draft-settlement-deleted'));
+      await loadRecords();
+    } catch (error: any) {
+      showToast(error.message || t('unable-to-delete-the-draft'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function resetForm() {
     setEditing(null);
     touched.current = {};
@@ -712,6 +728,11 @@ export function EosbPage({
                           {record.status === 'approved' && (
                             <Button type="button" size="sm" onClick={() => changeStatus(record, 'paid')} disabled={busy}>
                               <CheckCircle2 /> {t('mark-paid')}
+                            </Button>
+                          )}
+                          {record.status === 'draft' && (
+                            <Button type="button" size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => deleteDraft(record)} disabled={busy}>
+                              <Trash2 /> {t('delete')}
                             </Button>
                           )}
                           <Button asChild size="sm" variant="outline">

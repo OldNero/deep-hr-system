@@ -304,6 +304,49 @@ test('settlement lifecycle stores calculations and ends the employee on approval
   }
 });
 
+test('draft settlements can be deleted but issued ones cannot', async () => {
+  const { db, user, employee, invoke } = fixture();
+  try {
+    const created = await invoke('/api/eosb', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'resignation',
+      unpaidSalaryDays: 0,
+      unusedLeaveDays: 0,
+      deductionsAmount: 0,
+    });
+    assert.equal(created.status, 201);
+
+    const removed = await invoke(`/api/eosb/${created.data.id}`, {}, 'DELETE');
+    assert.equal(removed.data.id, created.data.id);
+    assert.equal(removed.data.deleted, true);
+    assert.equal((await invoke('/api/eosb', {}, 'GET')).data.length, 0);
+    await assert.rejects(invoke(`/api/eosb/${created.data.id}`, {}, 'GET'), (error) => error.status === 404);
+
+    const approvedRecord = await invoke('/api/eosb', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'resignation',
+      unpaidSalaryDays: 0,
+      unusedLeaveDays: 0,
+      deductionsAmount: 0,
+    });
+    await invoke(`/api/eosb/${approvedRecord.data.id}/status`, {
+      status: 'approved',
+      version: approvedRecord.data.version,
+      markEmployeeEnded: false,
+      reason: 'Approved by HR',
+    }, 'PATCH');
+    await assert.rejects(
+      invoke(`/api/eosb/${approvedRecord.data.id}`, {}, 'DELETE'),
+      (error) => error.status === 409,
+    );
+    assert.equal((await invoke(`/api/eosb/${approvedRecord.data.id}`, {}, 'GET')).data.status, 'approved');
+  } finally {
+    db.close();
+  }
+});
+
 test('eosb requires employee permission and validates payloads', async () => {
   const { db, employee, invoke } = fixture();
   try {

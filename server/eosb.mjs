@@ -485,6 +485,22 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
     return {data:updated};
   }
 
+  if (!second && method === 'DELETE') {
+    const record = recordById(db, first);
+    if (!record || !scopeAllowed(user, db, record.employeeId)) fail('التسوية غير موجودة / Settlement not found', 404);
+    if (record.status !== 'draft') fail('لا يمكن حذف إلا المسودات / Only draft settlements can be deleted', 409);
+    db.prepare("DELETE FROM end_of_service_settlements WHERE id=? AND status='draft'").run(record.id);
+    audit?.({
+      action:'eosb.draft_deleted',
+      entity:'end_of_service_settlements',
+      recordId:record.id,
+      before:record,
+      after:null,
+      reason:'EOSB draft deleted',
+    });
+    return {data:{id:record.id, deleted:true}};
+  }
+
   if (second === 'export' && method === 'GET') {
     const record = recordById(db, first);
     if (!record || !scopeAllowed(user, db, record.employeeId)) fail('التسوية غير موجودة / Settlement not found', 404);
