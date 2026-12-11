@@ -40,6 +40,7 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
   const exitReasonEn = record.exitReasonEn || '';
   const benefitType = exitReasonAr && exitReasonEn ? `${exitReasonAr} / ${exitReasonEn}` : exitReasonAr || exitReasonEn;
   const deductions = Number(record.deductionsAmount || 0);
+  const details = record.settlementDetails && typeof record.settlementDetails === 'object' ? record.settlementDetails : {};
 
   return {
     employee_name: record.employeeNameAr || record.employeeNameEn || '',
@@ -66,5 +67,13 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
     custody: money(record.custodyAmount),
     advance: money(record.advanceAmount),
     total_payable: money(record.finalNetPayout),
+    // The wide middle column of each settlement row prints the wording the user
+    // typed in the settlement sheet, beside the amount in the narrow left column.
+    annual_leave_details: details.annual_leave || '',
+    salary_details: details.salary || '',
+    other_deductions_details: details.other_deductions || '',
+    service_benefit_details: details.service_benefit || '',
+    custody_details: details.custody || '',
+    advance_details: details.advance || '',
   };
 }

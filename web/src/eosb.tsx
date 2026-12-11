@@ -51,10 +51,21 @@ function SheetRow({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function AmountRow({ label, value, onChange, amountLabel }: { label: string; value: string; onChange: (value: string) => void; amountLabel: string }) {
+function AmountRow({ label, value, onChange, amountLabel, detail, onDetail, placeholder }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  amountLabel: string;
+  detail: string;
+  onDetail: (value: string) => void;
+  placeholder: string;
+}) {
+  // Mirrors the printed sheet right-to-left: label, the details line the user
+  // writes, then the amount in the narrow column on the far left.
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-sm">
-      <span className="font-medium">{label}</span>
+    <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-3 py-2 text-sm">
+      <span className="min-w-32 font-medium">{label}</span>
+      <Input value={detail} onChange={event => onDetail(event.target.value)} placeholder={placeholder} className="h-8 min-w-40 flex-1 text-start" />
       <div className="flex items-center gap-2">
         <Input type="number" min="0" step="0.01" inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} className="h-8 w-36 text-end tabular-nums" />
         <span className="w-10 text-xs text-muted-foreground">{amountLabel}</span>
@@ -215,6 +226,7 @@ export function EosbPage({
     amountCustody: '0.00',
     amountAdvance: '0.00',
     deductionsNotes: '',
+    settlementDetails: {},
   });
   const [preview, setPreview] = useState<Row | null>(null);
   const [previewError, setPreviewError] = useState('');
@@ -272,6 +284,7 @@ export function EosbPage({
       amountCustody: '0.00',
       amountAdvance: '0.00',
       deductionsNotes: '',
+      settlementDetails: {},
     }));
     try {
       const detail = await api(`/api/employees/${employee.id}`);
@@ -349,6 +362,7 @@ export function EosbPage({
         custodyAmount: sarToHalalas(form.amountCustody),
         advanceAmount: sarToHalalas(form.amountAdvance),
         deductionsNotes: form.deductionsNotes || '',
+        settlementDetails: form.settlementDetails || {},
       };
       const requestBody = editing ? { ...body, version: editing.version } : body;
       const saved = await api(editing ? `/api/eosb/${editing.id}` : '/api/eosb', {
@@ -385,6 +399,7 @@ export function EosbPage({
       amountCustody: halalasToSar(record.custodyAmount),
       amountAdvance: halalasToSar(record.advanceAmount),
       deductionsNotes: record.deductionsNotes || '',
+      settlementDetails: record.settlementDetails && typeof record.settlementDetails === 'object' ? record.settlementDetails : {},
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -434,7 +449,12 @@ export function EosbPage({
       amountCustody: '0.00',
       amountAdvance: '0.00',
       deductionsNotes: '',
+      settlementDetails: {},
     });
+  }
+
+  function setDetail(key: string, value: string) {
+    setForm(current => ({ ...current, settlementDetails: { ...(current.settlementDetails || {}), [key]: value } }));
   }
 
   const selectedEmployee = useMemo(
@@ -559,12 +579,12 @@ export function EosbPage({
               <div className="border-b border-border bg-muted/60 px-3 py-2 text-center text-sm font-semibold">
                 {t('final-settlement-details')}
               </div>
-              <AmountRow label={t('sheet-annual-leave')} value={form.amountAnnualLeave} onChange={value => setAmount('amountAnnualLeave', value)} amountLabel={t('sar')} />
-              <AmountRow label={t('sheet-salary')} value={form.amountSalary} onChange={value => setAmount('amountSalary', value)} amountLabel={t('sar')} />
-              <AmountRow label={t('sheet-other-deductions')} value={form.amountOther} onChange={value => setAmount('amountOther', value)} amountLabel={t('sar')} />
-              <AmountRow label={t('sheet-service-benefit')} value={form.amountBenefit} onChange={value => setAmount('amountBenefit', value)} amountLabel={t('sar')} />
-              <AmountRow label={t('sheet-custody')} value={form.amountCustody} onChange={value => setAmount('amountCustody', value)} amountLabel={t('sar')} />
-              <AmountRow label={t('sheet-advance')} value={form.amountAdvance} onChange={value => setAmount('amountAdvance', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-annual-leave')} value={form.amountAnnualLeave} onChange={value => setAmount('amountAnnualLeave', value)} amountLabel={t('sar')} detail={form.settlementDetails?.annual_leave || ''} onDetail={value => setDetail('annual_leave', value)} placeholder={t('details-optional')} />
+              <AmountRow label={t('sheet-salary')} value={form.amountSalary} onChange={value => setAmount('amountSalary', value)} amountLabel={t('sar')} detail={form.settlementDetails?.salary || ''} onDetail={value => setDetail('salary', value)} placeholder={t('details-optional')} />
+              <AmountRow label={t('sheet-other-deductions')} value={form.amountOther} onChange={value => setAmount('amountOther', value)} amountLabel={t('sar')} detail={form.settlementDetails?.other_deductions || ''} onDetail={value => setDetail('other_deductions', value)} placeholder={t('details-optional')} />
+              <AmountRow label={t('sheet-service-benefit')} value={form.amountBenefit} onChange={value => setAmount('amountBenefit', value)} amountLabel={t('sar')} detail={form.settlementDetails?.service_benefit || ''} onDetail={value => setDetail('service_benefit', value)} placeholder={t('details-optional')} />
+              <AmountRow label={t('sheet-custody')} value={form.amountCustody} onChange={value => setAmount('amountCustody', value)} amountLabel={t('sar')} detail={form.settlementDetails?.custody || ''} onDetail={value => setDetail('custody', value)} placeholder={t('details-optional')} />
+              <AmountRow label={t('sheet-advance')} value={form.amountAdvance} onChange={value => setAmount('amountAdvance', value)} amountLabel={t('sar')} detail={form.settlementDetails?.advance || ''} onDetail={value => setDetail('advance', value)} placeholder={t('details-optional')} />
               <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 px-3 py-3">
                 <span className="text-sm font-semibold">{t('total-payable')}</span>
                 <span className="text-lg font-bold tabular-nums">{money(settlementTotal)}</span>

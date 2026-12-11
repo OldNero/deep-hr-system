@@ -32,35 +32,62 @@ ROWS = {
     11: {1: ("{{benefit_type}}", 10)},
     # Row 13 holds the salary labels (vertically merged with row 14); rows 15-16
   # are the merged value band underneath, so the amounts go there.
-  15: {0: ("{{basic_salary}}", 10), 1: ("{{housing_allowance}}", 10), 2: ("{{transport_allowance}}", 10), 3: ("{{total_salary}}", 10)},
-    18: {1: ("{{annual_leave}}", 11)},
-    19: {1: ("{{salary}}", 11)},
-    21: {1: ("{{other_deductions}}", 11)},
-    22: {1: ("{{service_benefit}}", 11)},
-    23: {1: ("{{custody}}", 11)},
-    24: {1: ("{{advance}}", 11)},
+    15: {0: ("{{basic_salary}}", 10), 1: ("{{housing_allowance}}", 10), 2: ("{{transport_allowance}}", 10), 3: ("{{total_salary}}", 10)},
     25: {1: ("{{total_payable}}", 12)},
+}
+
+# The printed settlement rows carry the amount in the narrow left column and the
+# details the user types in the wide middle column, like the owner's paper form.
+# cell 1 = middle (details), cell 2 = far left (amount), cell 3 = table edge.
+SETTLEMENT_ROWS = {
+    18: ("annual_leave", "annual_leave_details"),
+    19: ("salary", "salary_details"),
+    21: ("other_deductions", "other_deductions_details"),
+    22: ("service_benefit", "service_benefit_details"),
+    23: ("custody", "custody_details"),
+    24: ("advance", "advance_details"),
 }
 
 shutil.copyfile(SOURCE, TARGET)
 document = Document(TARGET)
 table = document.tables[0]
 
+def write_token(tc, token, size, align=WD_ALIGN_PARAGRAPH.CENTER):
+    """Clears a cell and writes one {{token}} run, keeping its font props."""
+    paragraphs = tc.findall(qn("w:p"))
+    for extra in paragraphs[1:]:
+        tc.remove(extra)
+    for run in paragraphs[0].findall(qn("w:r")):
+        paragraphs[0].remove(run)
+    cell = _Cell(tc, table)
+    run = cell.paragraphs[0].add_run(token)
+    run.font.size = Pt(size)
+    run.font.name = "Calibri"
+    run._element.rPr.rFonts.set(qn("w:cs"), "Calibri")
+    cell.paragraphs[0].alignment = align
+
+
 for row_index, cells in ROWS.items():
     tcs = table.rows[row_index]._tr.findall(qn("w:tc"))
     for cell_index, (token, size) in cells.items():
-        tc = tcs[cell_index]
-        paragraphs = tc.findall(qn("w:p"))
-        for extra in paragraphs[1:]:
-            tc.remove(extra)
-        for run in paragraphs[0].findall(qn("w:r")):
-            paragraphs[0].remove(run)
-        cell = _Cell(tc, table)
-        run = cell.paragraphs[0].add_run(token)
-        run.font.size = Pt(size)
-        run.font.name = "Calibri"
-        run._element.rPr.rFonts.set(qn("w:cs"), "Calibri")
-        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        write_token(tcs[cell_index], token, size)
+
+for row_index, (amount_key, detail_key) in SETTLEMENT_ROWS.items():
+    tcs = table.rows[row_index]._tr.findall(qn("w:tc"))
+    write_token(tcs[2], "{{" + amount_key + "}}", 11)
+    write_token(tcs[1], "{{" + detail_key + "}}", 9)
+
+# Give the far-left amount column room for five-figure amounts by moving width
+# out of the middle span; every merged cell keeps the same total width.
+grid = table._tbl.find(qn("w:tblGrid")).findall(qn("w:gridCol"))
+grid[4].set(qn("w:w"), "729")
+grid[5].set(qn("w:w"), "1600")
+for row_index in list(SETTLEMENT_ROWS) + [20]:
+    for tc in table.rows[row_index]._tr.findall(qn("w:tc")):
+        properties = tc.find(qn("w:tcPr"))
+        width = properties.find(qn("w:tcW")) if properties is not None else None
+        if width is not None and width.get(qn("w:w")) == "1311":
+            width.set(qn("w:w"), "1600")
 
 # The owner's file indents the table 790 twips, which pushes its right edge past
 # the page margin (page 11,906 twips, 720-twip margins, table 10,344 twips). Drop

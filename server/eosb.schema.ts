@@ -12,6 +12,20 @@ const isoDate = z
 const days = z.number().finite().nonnegative().max(10_000).default(0);
 const amount = z.number().int().nonnegative().max(100_000_000_000);
 
+/** The printed form has a free-text details line beside each settlement row. */
+const detailText = z.string().trim().max(300).default('');
+const settlementDetails = z
+  .object({
+    annual_leave: detailText,
+    salary: detailText,
+    other_deductions: detailText,
+    service_benefit: detailText,
+    custody: detailText,
+    advance: detailText,
+  })
+  .partial()
+  .default({});
+
 const base = z.object({
   hireDate: isoDate,
   lastWorkingDay: isoDate,
@@ -28,6 +42,7 @@ const base = z.object({
   advanceAmount: amount.default(0),
   deductionsAmount: z.number().int().nonnegative().max(100_000_000_000).default(0),
   deductionsNotes: z.string().trim().max(2000).optional().default(''),
+  settlementDetails,
 });
 
 function datesInOrder(value: {hireDate: string; lastWorkingDay: string}, ctx: z.RefinementCtx): void {

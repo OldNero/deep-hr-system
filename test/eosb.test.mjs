@@ -333,6 +333,13 @@ test('eosb requires employee permission and validates payloads', async () => {
       exitReason: 'resignation',
       unusedLeaveDays: -3,
     }), (error) => error.status === 400);
+
+    await assert.rejects(invoke('/api/eosb', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'resignation',
+      settlementDetails: { salary: 'x'.repeat(301) },
+    }), (error) => error.status === 400);
   } finally {
     db.close();
   }
@@ -348,8 +355,14 @@ test('docx and xlsx exports return real Arabic documents', async () => {
       unusedLeaveDays: 5,
       custodyAmount: 12345,
       advanceAmount: 67890,
+      settlementDetails: { annual_leave: 'رصيد إجازة 2025', service_benefit: 'مكافأة نهاية الخدمة' },
     });
     const id = created.data.id;
+    // The settlement sheet keeps the wording typed beside each amount.
+    assert.deepEqual(created.data.settlementDetails, {
+      annual_leave: 'رصيد إجازة 2025',
+      service_benefit: 'مكافأة نهاية الخدمة',
+    });
 
     const docx = await invoke(`/api/eosb/${id}/export/docx`, {}, 'GET');
     assert.ok(Buffer.isBuffer(docx.data));
@@ -371,8 +384,10 @@ test('docx and xlsx exports return real Arabic documents', async () => {
     assert.match(documentXml, /600\.00/);
     assert.match(documentXml, /1,000\.00/);
     // Custody and advance are now entered rows, and the visa return date comes
-    // from the employee register.
+    // from the employee register. Details text sits in the middle column.
     assert.match(documentXml, /10\/03\/2025/);
+    assert.match(documentXml, /رصيد إجازة 2025/);
+    assert.match(documentXml, /مكافأة نهاية الخدمة/);
     assert.match(documentXml, /123\.45/);
     assert.match(documentXml, /678\.90/);
     assert.ok(!documentXml.includes('{{'));

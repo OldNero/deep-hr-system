@@ -60,6 +60,25 @@ function stamp() {
 }
 
 /**
+ * The printed settlement has a details line beside each amount; the owner types
+ * the wording and it is stored as one JSON object keyed by the printed row.
+ */
+function detailMap(value) {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, text]) => typeof text === 'string' && text));
+  } catch {
+    return {};
+  }
+}
+
+function detailJson(details) {
+  return JSON.stringify(detailMap(JSON.stringify(details || {})));
+}
+
+/**
  * Adds the printed-settlement columns to databases created before the form was
  * revamped; fresh databases get them from schema.sql.
  */
@@ -68,6 +87,7 @@ export function initializeEosbSchema(db) {
   for (const [name, definition] of [
     ['custody_amount', 'INTEGER NOT NULL DEFAULT 0'],
     ['advance_amount', 'INTEGER NOT NULL DEFAULT 0'],
+    ['settlement_details', "TEXT NOT NULL DEFAULT '{}'"],
   ]) {
     if (!columns.has(name)) db.exec(`ALTER TABLE end_of_service_settlements ADD COLUMN ${name} ${definition}`);
   }
@@ -164,6 +184,7 @@ function mapRecord(row) {
     unusedLeaveAmount:row.unused_leave_amount,
     custodyAmount:row.custody_amount,
     advanceAmount:row.advance_amount,
+    settlementDetails:detailMap(row.settlement_details),
     totalGrossSettlement:row.total_gross_settlement,
     finalNetPayout:row.final_net_payout,
     payoutDeadlineDate:row.payout_deadline_date,
@@ -205,16 +226,17 @@ function insertRecord(db, input, calculation, employee, user) {
     unpaid_salary_days,unused_leave_days,deductions_amount,deductions_notes,
     tenure_years,tenure_months,tenure_days,total_tenure_decimal,
     first_5_years_eosb,beyond_5_years_eosb,gross_eosb,eosb_multiplier,net_eosb,
-    unpaid_salary_amount,unused_leave_amount,custody_amount,advance_amount,
+    unpaid_salary_amount,unused_leave_amount,custody_amount,advance_amount,settlement_details,
     total_gross_settlement,final_net_payout,
     payout_deadline_date,created_by,created_at,updated_at,version
-  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
+  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
     id, employee.id, input.hireDate, input.lastWorkingDay, input.exitReason, input.lastMonthlyWage,
     input.unpaidSalaryDays, input.unusedLeaveDays, input.deductionsAmount, input.deductionsNotes,
     calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
     calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
     calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
+    detailJson(input.settlementDetails),
     calculation.totalGrossSettlement, calculation.finalNetPayout,
     calculation.payoutDeadlineDate, user.id, now, now,
   );
@@ -228,7 +250,7 @@ function updateDraftRecord(db, record, input, calculation) {
     unpaid_salary_days=?,unused_leave_days=?,deductions_amount=?,deductions_notes=?,
     tenure_years=?,tenure_months=?,tenure_days=?,total_tenure_decimal=?,
     first_5_years_eosb=?,beyond_5_years_eosb=?,gross_eosb=?,eosb_multiplier=?,net_eosb=?,
-    unpaid_salary_amount=?,unused_leave_amount=?,custody_amount=?,advance_amount=?,
+    unpaid_salary_amount=?,unused_leave_amount=?,custody_amount=?,advance_amount=?,settlement_details=?,
     total_gross_settlement=?,final_net_payout=?,
     payout_deadline_date=?,updated_at=?,version=version+1
     WHERE id=? AND version=?`).run(
@@ -238,6 +260,7 @@ function updateDraftRecord(db, record, input, calculation) {
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
     calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
     calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
+    detailJson(input.settlementDetails),
     calculation.totalGrossSettlement, calculation.finalNetPayout,
     calculation.payoutDeadlineDate, now, record.id, record.version,
   );
