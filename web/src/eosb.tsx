@@ -83,6 +83,20 @@ function employeeSalaryTotal(employee: Row | null): number {
   return (Number(employee?.basicSalaryHalala) || 0) + (Number(employee?.housingAllowanceHalala) || 0) + (Number(employee?.transportAllowanceHalala) || 0);
 }
 
+/**
+ * The register sometimes carries only a monthly total (legacy imports left the
+ * basic/housing/transport split empty). The printed sheet still has to show a
+ * salary figure, so a missing split falls back to the total as the basic.
+ */
+export function employeeSalarySplit(employee: Row | null): { basic: number; housing: number; transport: number; total: number } {
+  const basic = Number(employee?.basicSalaryHalala) || 0;
+  const housing = Number(employee?.housingAllowanceHalala) || 0;
+  const transport = Number(employee?.transportAllowanceHalala) || 0;
+  const total = employeeSalaryTotal(employee);
+  if (!basic && !housing && !transport && total > 0) return { basic: total, housing: 0, transport: 0, total };
+  return { basic, housing, transport, total };
+}
+
 function daysValue(value: string | number): number {
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : 0;
@@ -139,6 +153,7 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
     [t('gross-eosb-before-multiplier'), money(preview.grossEosb)],
     [t('applied-percentage-articles-85-87'), `${Number(preview.eosbPercent).toFixed(1)}%`],
     [t('net-eosb'), money(preview.netEosb)],
+    [t('last-monthly-wage'), money(preview.lastMonthlyWage)],
     [t('unpaid-salary-days-2', [preview.unpaidSalaryDays]), money(preview.unpaidSalaryAmount)],
     [t('unused-leave-days-2', [preview.unusedLeaveDays]), money(preview.unusedLeaveAmount)],
     [t('total-gross-settlement'), money(preview.totalGrossSettlement)],
@@ -605,10 +620,10 @@ export function EosbPage({
                 <div className="px-2 py-2">{t('total')}</div>
               </div>
               <div className="grid grid-cols-2 divide-x divide-border border-b border-border text-center text-sm tabular-nums sm:grid-cols-4 rtl:divide-x-reverse">
-                <div className="px-2 py-2">{money(selectedEmployee?.basicSalaryHalala)}</div>
-                <div className="px-2 py-2">{money(selectedEmployee?.housingAllowanceHalala)}</div>
-                <div className="px-2 py-2">{money(selectedEmployee?.transportAllowanceHalala)}</div>
-                <div className="px-2 py-2 font-medium">{money(employeeSalaryTotal(selectedEmployee))}</div>
+                <div className="px-2 py-2">{money(employeeSalarySplit(selectedEmployee).basic)}</div>
+                <div className="px-2 py-2">{money(employeeSalarySplit(selectedEmployee).housing)}</div>
+                <div className="px-2 py-2">{money(employeeSalarySplit(selectedEmployee).transport)}</div>
+                <div className="px-2 py-2 font-medium">{money(employeeSalarySplit(selectedEmployee).total)}</div>
               </div>
 
               <div className="border-b border-border bg-muted/60 px-3 py-2 text-center text-sm font-semibold">

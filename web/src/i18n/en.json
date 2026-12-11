@@ -1704,5 +1704,6 @@
   "request-withdrawn": "Request withdrawn",
   "requested-by": "Requested by",
   "you": "You",
-  "the-correction-applies-to-the-balance-once-approved": "The correction applies to the balance once it is approved."
+  "the-correction-applies-to-the-balance-once-approved": "The correction applies to the balance once it is approved.",
+  "last-monthly-wage": "Last monthly wage"
 }

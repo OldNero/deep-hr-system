@@ -39,6 +39,8 @@ export interface EosbCalculation {
   eosbMultiplier: number;
   eosbPercent: number;
   netEosb: number;
+  /** The wage the calculation was run with; the printed sheet repeats it. */
+  lastMonthlyWage: number;
   unpaidSalaryAmount: number;
   unusedLeaveAmount: number;
   totalGrossSettlement: number;
@@ -155,6 +157,7 @@ export function calculateEosb(input: EosbInput): EosbCalculation {
     eosbMultiplier: multiplier,
     eosbPercent: Math.round(multiplier * 1000) / 10,
     netEosb,
+    lastMonthlyWage: wage,
     unpaidSalaryAmount,
     unusedLeaveAmount,
     totalGrossSettlement,

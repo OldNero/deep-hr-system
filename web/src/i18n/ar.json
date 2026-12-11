@@ -1704,5 +1704,6 @@
   "request-withdrawn": "تم سحب الطلب",
   "requested-by": "مقدم الطلب",
   "you": "أنت",
-  "the-correction-applies-to-the-balance-once-approved": "يُطبَّق التصحيح على الرصيد بعد اعتماده."
+  "the-correction-applies-to-the-balance-once-approved": "يُطبَّق التصحيح على الرصيد بعد اعتماده.",
+  "last-monthly-wage": "الراتب الشهري الأخير"
 }

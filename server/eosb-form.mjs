@@ -42,6 +42,16 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
   const deductions = Number(record.deductionsAmount || 0);
   const details = record.settlementDetails && typeof record.settlementDetails === 'object' ? record.settlementDetails : {};
 
+  // Legacy rows carry only a monthly total; the form still needs the split, so
+  // the total stands in as the basic when no component is recorded.
+  const salaryBasic = Number(employee.basicSalaryHalala) || 0;
+  const salaryHousing = Number(employee.housingAllowanceHalala) || 0;
+  const salaryTransport = Number(employee.transportAllowanceHalala) || 0;
+  const salaryTotal = Number(employee.totalSalaryHalala) || salaryBasic + salaryHousing + salaryTransport;
+  const salarySplit = !salaryBasic && !salaryHousing && !salaryTransport && salaryTotal > 0
+    ? { basic: salaryTotal, housing: 0, transport: 0, total: salaryTotal }
+    : { basic: salaryBasic, housing: salaryHousing, transport: salaryTransport, total: salaryTotal };
+
   return {
     employee_name: record.employeeNameAr || record.employeeNameEn || '',
     identity_number: record.employeeIqamaNumber || '',
@@ -56,10 +66,10 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
     position: jobTitle,
     department,
     benefit_type: benefitType,
-    basic_salary: money(employee.basicSalaryHalala),
-    housing_allowance: money(employee.housingAllowanceHalala),
-    transport_allowance: money(employee.transportAllowanceHalala),
-    total_salary: money(employee.totalSalaryHalala),
+    basic_salary: money(salarySplit.basic),
+    housing_allowance: money(salarySplit.housing),
+    transport_allowance: money(salarySplit.transport),
+    total_salary: money(salarySplit.total),
     annual_leave: money(record.unusedLeaveAmount),
     salary: money(record.unpaidSalaryAmount),
     other_deductions: deductions > 0 ? `−${money(deductions)}` : money(0),
