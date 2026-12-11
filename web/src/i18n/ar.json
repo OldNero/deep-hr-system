@@ -1686,7 +1686,6 @@
   "yrs": "سنة",
   "zip": "ZIP",
   "zkteco-fingerprint": "بصمة ZKTeco",
-  "a-second-administrator-must-approve-this-correction": "يلزم اعتماد مسؤول آخر لهذا التصحيح قبل تطبيقه على الرصيد.",
   "approve-opening-balance-correction": "اعتماد تصحيح الرصيد الافتتاحي",
   "as-of-date": "الرصيد حتى تاريخ",
   "awaiting-approval": "بانتظار الاعتماد",
@@ -1704,5 +1703,6 @@
   "request-rejected": "تم رفض الطلب",
   "request-withdrawn": "تم سحب الطلب",
   "requested-by": "مقدم الطلب",
-  "you": "أنت"
+  "you": "أنت",
+  "the-correction-applies-to-the-balance-once-approved": "يُطبَّق التصحيح على الرصيد بعد اعتماده."
 }

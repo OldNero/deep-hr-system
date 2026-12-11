@@ -222,7 +222,7 @@ export function OpeningBalancePanel({
           <form onSubmit={submitRequest} className="space-y-4">
             <div>
               <h2 className="text-base font-semibold">{editing ? t('edit-request') : t('opening-balance-request')}</h2>
-              <p className="mt-1 text-xs text-muted-foreground">{t('a-second-administrator-must-approve-this-correction')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('the-correction-applies-to-the-balance-once-approved')}</p>
             </div>
             <label className="block space-y-1">
               <span className="text-sm">{t('days')}</span>

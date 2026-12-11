@@ -1686,7 +1686,6 @@
   "yrs": "yrs",
   "zip": "ZIP",
   "zkteco-fingerprint": "ZKTeco fingerprint",
-  "a-second-administrator-must-approve-this-correction": "A second administrator must approve this correction before it changes the balance.",
   "approve-opening-balance-correction": "Approve opening balance correction",
   "as-of-date": "Balance as-of date",
   "awaiting-approval": "Awaiting approval",
@@ -1704,5 +1703,6 @@
   "request-rejected": "Request rejected",
   "request-withdrawn": "Request withdrawn",
   "requested-by": "Requested by",
-  "you": "You"
+  "you": "You",
+  "the-correction-applies-to-the-balance-once-approved": "The correction applies to the balance once it is approved."
 }
