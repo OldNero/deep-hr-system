@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PayslipsPanel } from '@/components/payslips-panel';
+import { OpeningBalancePanel } from '@/components/opening-balance-panel';
 
 type Row = Record<string, any>;
 type ProfileProps = Record<string, any>;
@@ -20,7 +21,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
     isAdmin, openForm, fmtDate, ageFrom, monthsSince, labelStatus, nationalityLabel,
     profileHistory, money, setDocumentPreview, configs, profileTab,
     setProfileTab, setDialog, setForm, dateToday, openVacationForm,
-    attendanceProfileStatuses, ResourceTable, api, post,
+    attendanceProfileStatuses, ResourceTable, api, post, currentUserId, refresh,
   } = props;
 
   const employee = profile;
@@ -374,15 +375,6 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 <h3 className="text-sm font-medium">{t(configs[key]?.ar || '', configs[key]?.en || '')}</h3>
                 {isAdmin && (
                   <div className="flex gap-1.5">
-                    {key === 'leave' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => { setDialog({ kind: 'leave-opening', record: emp }); setForm({ asOf: dateToday(), days: '0', reference: '', reason: '' }); }}
-                      >
-                        {t('opening-balance')}
-                      </Button>
-                    )}
                     <Button
                       size="sm"
                       onClick={() => {
@@ -396,6 +388,19 @@ export function EmployeeProfilePage(props: ProfileProps) {
                   </div>
                 )}
               </div>
+              {key === 'leave' && (
+                <OpeningBalancePanel
+                  employeeId={emp.id}
+                  isAdmin={isAdmin}
+                  currentUserId={currentUserId}
+                  api={api}
+                  post={post}
+                  t={t}
+                  fmtDate={fmtDate}
+                  onChanged={refresh}
+                  onImportOpening={() => { setDialog({ kind: 'leave-opening', record: emp }); setForm({ asOf: dateToday(), days: '0', reference: '', reason: '' }); }}
+                />
+              )}
               {ResourceTable({
                 compact: true,
                 collection: key,

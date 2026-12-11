@@ -74,6 +74,31 @@ test('as-of annual opening replaces historic accrual and cannot be imported twic
   await assert.rejects(call(`/api/employees/${employee.id}/leave-opening`,{...input,reference:'OPEN-002'}),e=>e.status===409);db.close();
 });
 
+test('opening balance corrections need a second administrator and change the ledger only once approved',async()=>{
+  const {db,employee,call}=fixture();
+  await call(`/api/employees/${employee.id}/leave-opening`,{asOf:'2026-01-01',daysMilli:25000,reference:'OPEN-001',reason:'Reviewed legacy balance'});
+  const reviewer={id:'review-admin',role:'administrator',permissions:{},branches:[],modules:[]};
+  db.prepare("INSERT INTO users(id,email,name,password_hash,role,permissions,branches,modules,active,language,version,created_at) VALUES(?,?,?,?,?,?,?,?,1,'ar',1,?)").run(reviewer.id,'reviewer@example.com','Reviewer','salt:hash','administrator','{}','[]','[]',new Date().toISOString());
+  const request=await call(`/api/employees/${employee.id}/leave-opening-request`,{daysMilli:21500,asOf:'2026-02-01',reason:'Year-end reconciliation with the payroll file'});
+  assert.equal(request.status,'pending');
+  await assert.rejects(call(`/api/employees/${employee.id}/leave-opening-request`,{daysMilli:21000,asOf:'2026-02-01',reason:'Duplicate attempt'}),e=>e.status===409);
+  await assert.rejects(call(`/api/employees/${employee.id}/leave-opening-request-decide`,{requestId:request.id,decision:'approve'}),e=>e.status===409);
+  const edited=await call(`/api/employees/${employee.id}/leave-opening-request-edit`,{requestId:request.id,daysMilli:22000,asOf:'2026-02-01',reason:'Year-end reconciliation with the payroll file'});
+  assert.equal(edited.daysMilli,22000);
+  assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,27.5);
+  const approved=await call(`/api/employees/${employee.id}/leave-opening-request-decide`,{requestId:request.id,decision:'approve',note:'Checked against the payroll export'},'POST',reviewer);
+  assert.equal(approved.status,'approved');
+  assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,22);
+  const ledger=db.prepare("SELECT data FROM leave_ledger WHERE employee_id=? AND kind='opening' ORDER BY rowid DESC LIMIT 1").get(employee.id);
+  assert.equal(JSON.parse(ledger.data).asOf,'2026-02-01');
+  await assert.rejects(call(`/api/employees/${employee.id}/leave-opening-request-edit`,{requestId:request.id,daysMilli:23000,asOf:'2026-02-01',reason:'Too late'}),e=>e.status===409);
+  const withdrawn=await call(`/api/employees/${employee.id}/leave-opening-request`,{daysMilli:20000,asOf:'2026-02-01',reason:'Second reviewed attempt'});
+  await call(`/api/employees/${employee.id}/leave-opening-request-withdraw`,{requestId:withdrawn.id});
+  assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,22);
+  assert.equal(db.prepare("SELECT status FROM leave_opening_requests WHERE id=?").get(withdrawn.id).status,'withdrawn');
+  db.close();
+});
+
 test('overnight corrections preserve raw events and require a reason',async()=>{
   const {db,employee,call}=fixture();
   const record=await call('/api/attendance',{employeeId:employee.id,workDate:'2026-11-07',scheduledStart:'22:00',scheduledEnd:'06:00',checkIn:'22:10',checkOut:'06:05'});

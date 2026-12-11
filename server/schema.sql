@@ -20,6 +20,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS attendance_employee_workshift ON attendance(em
 CREATE INDEX IF NOT EXISTS attendance_work_date ON attendance(json_extract(data,'$.workDate'));
 CREATE TABLE IF NOT EXISTS leave_records(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS leave_ledger(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL REFERENCES employees(id),leave_id TEXT REFERENCES leave_records(id),kind TEXT NOT NULL,days_milli INTEGER NOT NULL,reference TEXT NOT NULL UNIQUE,data TEXT NOT NULL CHECK(json_valid(data)),created_at TEXT NOT NULL);
+-- Corrections to a posted opening balance are requested first and take effect only when a
+-- second administrator approves them; the row is the review log, not just a queue.
+CREATE TABLE IF NOT EXISTS leave_opening_requests(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL REFERENCES employees(id),days_milli INTEGER NOT NULL,as_of TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','withdrawn')),requested_by TEXT NOT NULL,requested_at TEXT NOT NULL,decided_by TEXT,decided_at TEXT,decision_note TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS leave_opening_requests_one_pending ON leave_opening_requests(employee_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS leave_opening_requests_employee ON leave_opening_requests(employee_id,requested_at);
 CREATE TABLE IF NOT EXISTS advances(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS deductions(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS deduction_source ON deductions(json_extract(data,'$.sourceReference')) WHERE json_extract(data,'$.sourceReference') IS NOT NULL;
