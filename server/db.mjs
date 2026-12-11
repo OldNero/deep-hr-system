@@ -23,6 +23,9 @@ export function openDatabase(filename = process.env.DATABASE_PATH || 'data/hr.sq
     DROP INDEX IF EXISTS import_committed_hash;
     CREATE INDEX IF NOT EXISTS import_batch_hash ON import_batches(hash);
     CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,reset_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS saved_views(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),collection TEXT NOT NULL,name TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS saved_views_user ON saved_views(user_id,collection);
+    CREATE UNIQUE INDEX IF NOT EXISTS saved_views_name ON saved_views(user_id,collection,name COLLATE NOCASE);
   `);
   return db;
 }

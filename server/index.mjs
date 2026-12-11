@@ -31,6 +31,8 @@ const email=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
 const string=z.string().trim().min(1).max(200);
 const normalizedBranchName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 const setupSchema=z.object({companyNameAr:string,companyNameEn:string,adminName:string,email,password:z.string().min(12).max(200),branchNameAr:string,branchNameEn:string.optional(),language:z.enum(['ar','en']).default('ar'),setupToken:z.string().optional()});
+const savedViewSchema=z.object({collection:z.string().trim().regex(/^[a-zA-Z][a-zA-Z0-9]{1,40}$/),name:z.string().trim().min(1).max(60),data:z.record(z.string(),z.unknown()).refine(value=>JSON.stringify(value).length<=8000,'View settings are too large')});
+const savedViewRow=row=>({id:row.id,collection:row.collection,name:row.name,data:JSON.parse(row.data),createdAt:row.created_at,updatedAt:row.updated_at});
 const admin=(user)=>{if(user?.role!=='administrator')fail('Administrator access required / يتطلب صلاحية مدير النظام',403);};
 const cookie=(token,expired=false)=>`amhr_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${expired?0:28800}${process.env.SECURE_COOKIES==='true'?'; Secure':''}`;
 
@@ -234,6 +236,30 @@ export function createApplication(options={}){
       if(pathname==='/api/mfa/enroll'&&method==='POST'){admin(user);const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.password,row.password_hash))fail('Confirm your password',403);const secret=newMfaSecret();db.prepare('UPDATE users SET mfa_pending=? WHERE id=?').run(encrypt(Buffer.from(secret)).toString('base64'),user.id);return respond({secret,uri:`otpauth://totp/Deep%20HR%20System:${encodeURIComponent(user.email)}?secret=${secret}&issuer=Deep%20HR%20System`});}
       if(pathname==='/api/mfa/confirm'&&method==='POST'){admin(user);const row=db.prepare('SELECT mfa_pending FROM users WHERE id=?').get(user.id);if(!row.mfa_pending||!verifyTotp(decrypt(Buffer.from(row.mfa_pending,'base64')).toString(),body.code))fail('Invalid authenticator code');db.prepare('UPDATE users SET mfa_secret=mfa_pending,mfa_pending=NULL WHERE id=?').run(user.id);audit({action:'mfa.enabled',entity:'users',recordId:user.id});return respond({ok:true});}
       if(pathname==='/api/password'&&method==='PUT'){const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.currentPassword,row.password_hash))fail('Current password is incorrect',403);const hash=passwordHash(body.password);db.exec('BEGIN IMMEDIATE');try{db.prepare('UPDATE users SET password_hash=?,version=version+1 WHERE id=?').run(hash,user.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);db.prepare('UPDATE reset_tokens SET used=1 WHERE user_id=?').run(user.id);audit({action:'password.changed',entity:'users',recordId:user.id});db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return respond({ok:true},200,{'Set-Cookie':cookie(createSession(db,user.id))});}
+      if(pathname==='/api/views'&&method==='GET'){
+        const collection=url.searchParams.get('collection');
+        const rows=collection?db.prepare('SELECT * FROM saved_views WHERE user_id=? AND collection=? ORDER BY name COLLATE NOCASE').all(user.id,collection):db.prepare('SELECT * FROM saved_views WHERE user_id=? ORDER BY collection,name COLLATE NOCASE').all(user.id);
+        return respond({views:rows.map(savedViewRow)});
+      }
+      if(pathname==='/api/views'&&method==='POST'){
+        const input=savedViewSchema.parse(body);
+        if(db.prepare('SELECT id FROM saved_views WHERE user_id=? AND collection=? AND name=? COLLATE NOCASE').get(user.id,input.collection,input.name))fail('A view with this name already exists / توجد طريقة عرض بهذا الاسم',409);
+        if(db.prepare('SELECT count(*) AS n FROM saved_views WHERE user_id=? AND collection=?').get(user.id,input.collection).n>=20)fail('This table already has 20 saved views / بلغ عدد طرق العرض المحفوظة الحد الأقصى',409);
+        const id=randomUUID(),now=new Date().toISOString();
+        db.prepare('INSERT INTO saved_views(id,user_id,collection,name,data,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(id,user.id,input.collection,input.name,JSON.stringify(input.data),now,now);
+        return respond(savedViewRow(db.prepare('SELECT * FROM saved_views WHERE id=?').get(id)),201);
+      }
+      if(/^\/api\/views\/[^/]+$/.test(pathname)&&(method==='PUT'||method==='DELETE')){
+        const id=pathname.slice('/api/views/'.length);
+        const row=db.prepare('SELECT * FROM saved_views WHERE id=? AND user_id=?').get(id,user.id);
+        if(!row)fail('View not found / طريقة العرض غير موجودة',404);
+        if(method==='DELETE'){db.prepare('DELETE FROM saved_views WHERE id=?').run(id);return respond({ok:true});}
+        const input=z.object({name:z.string().trim().min(1).max(60).optional(),data:savedViewSchema.shape.data.optional()}).parse(body);
+        const name=input.name||row.name;
+        if(name!==row.name&&db.prepare('SELECT id FROM saved_views WHERE user_id=? AND collection=? AND name=? COLLATE NOCASE AND id<>?').get(user.id,row.collection,name,id))fail('A view with this name already exists / توجد طريقة عرض بهذا الاسم',409);
+        db.prepare('UPDATE saved_views SET name=?,data=?,updated_at=? WHERE id=?').run(name,JSON.stringify(input.data??JSON.parse(row.data)),new Date().toISOString(),id);
+        return respond(savedViewRow(db.prepare('SELECT * FROM saved_views WHERE id=?').get(id)));
+      }
       if(writeMethods.has(method)&&!(method==='POST'&&/^\/api\/templates\/[^/]+\/preview$/.test(pathname)))admin(user);
       if(pathname==='/api/users'&&method==='GET'){admin(user);return respond(db.prepare('SELECT * FROM users ORDER BY created_at').all().map(safeUser));}
       if(pathname==='/api/users'&&method==='POST'){

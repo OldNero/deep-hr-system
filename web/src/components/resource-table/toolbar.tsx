@@ -4,6 +4,7 @@ import { Download, Printer, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SavedViewsControl } from "./saved-views";
 
 type ResourceToolbarProps = {
   collection: string;
@@ -19,6 +20,11 @@ type ResourceToolbarProps = {
   sponsorship: string;
   attendanceReportQuery: string;
   onColumns: () => void;
+  views: { id: string; name: string; data: Record<string, unknown> }[];
+  activeView: string;
+  onSaveView: () => void;
+  onApplyView: (view: { id: string; name: string; data: Record<string, unknown> }) => void;
+  onDeleteView: () => void;
   t: Translator;
 };
 
@@ -36,9 +42,15 @@ export function ResourceToolbar({
   sponsorship,
   attendanceReportQuery,
   onColumns,
+  views,
+  activeView,
+  onSaveView,
+  onApplyView,
+  onDeleteView,
   t,
 }: ResourceToolbarProps) {
   return (
+
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-3">
       <div className="relative min-w-48 flex-1 sm:max-w-sm">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -64,6 +76,15 @@ export function ResourceToolbar({
             <SelectItem value="recent">{t('most-recent')}</SelectItem>
           </SelectContent>
         </UiSelect>
+        <SavedViewsControl
+          views={views}
+          collection={collection}
+          activeView={activeView}
+          onSave={onSaveView}
+          onApply={onApplyView}
+          onDelete={onDeleteView}
+          t={t}
+        />
         {collection === "employees" && (
           <Button type="button" variant="outline" size="sm" onClick={onColumns}>
             <SlidersHorizontal size={15} />

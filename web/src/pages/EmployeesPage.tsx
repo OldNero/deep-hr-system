@@ -1,5 +1,5 @@
 import {type Translator} from '../i18n';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { PageHeading } from '@/components/page-heading';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SavedViewsControl } from '@/components/resource-table/saved-views';
 
 type Props = {
   data: any;
@@ -34,6 +35,12 @@ type Props = {
   setDialog: (dialog: any) => void;
   setPage: (page: string) => void;
   can: (permission: string) => boolean;
+  views: any[];
+  activeView: string;
+  appliedView: any;
+  onSaveView: (snapshot?: any) => void;
+  onApplyView: (view: any) => void;
+  onDeleteView: () => void;
 };
 
 const PAGE_SIZE = 12;
@@ -42,11 +49,23 @@ export function EmployeesPage({
   data, employees, branch, lang, t, money, fmtDate, name, initials, branchName,
   hasNewBadge, hasSupervisorBadge, isUnderSponsorship, gapDefinitions, matchesGap,
   gap, setGap, setProfile, setProfileTab, openForm, setDialog, setPage, can,
+  views, activeView, appliedView, onSaveView, onApplyView, onDeleteView,
 }: Props) {
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'all' | 'active' | 'pending'>('all');
   const [sponsorship, setSponsorship] = useState<'all' | 'under' | 'not'>('all');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    if (!appliedView) return;
+    const value = appliedView.data || {};
+    setSearch(value.search || '');
+    setView(value.status === 'pending' || value.status === 'active' ? value.status : 'all');
+    setSponsorship(value.sponsorship === 'under' || value.sponsorship === 'not' ? value.sponsorship : 'all');
+    setCurrentPage(1);
+    // Only re-apply when a different saved view is chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedView?.id]);
 
   const jobs = useMemo(() => new Map<string, any>((data.jobs || []).map((job: any) => [job.id, job])), [data.jobs]);
 
@@ -147,6 +166,16 @@ export function EmployeesPage({
                 ))}
               </SelectContent>
             </Select>
+
+            <SavedViewsControl
+              views={views}
+              collection="employees"
+              activeView={activeView}
+              onSave={() => onSaveView({ search, status: view, sponsorship, branch, gap })}
+              onApply={onApplyView}
+              onDelete={onDeleteView}
+              t={t}
+            />
 
             <div className="ms-auto flex items-center gap-1.5">
               {can('reports') && can('print') && (

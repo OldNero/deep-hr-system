@@ -111,6 +111,11 @@ export function ResourceTable({
     sort,
     sponsorship,
     sponsorshipOptions,
+    activeView,
+    views,
+    onApplyView,
+    onDeleteView,
+    onSaveView,
     t,
   } = ctx;
   const tablePage = compact ? profilePage : currentPage;
@@ -455,6 +460,11 @@ export function ResourceTable({
           sponsorship={sponsorship}
           attendanceReportQuery={attendanceReportQuery}
           t={t}
+          views={views}
+          activeView={activeView}
+          onSaveView={onSaveView}
+          onApplyView={onApplyView}
+          onDeleteView={onDeleteView}
           onColumns={() => {
             setDialog({ kind: "columns" });
             setForm({
