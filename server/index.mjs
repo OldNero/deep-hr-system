@@ -5,6 +5,7 @@ import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from 'node:fs';
 import { z } from 'zod';
 import { clientErrorStatus,validStatus } from './http-status.mjs';
+import { localizeError,zodIssueText } from './error-messages.mjs';
 import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
@@ -27,6 +28,7 @@ import {listBackups,backupPath,backupDirectory,createBackupNow,stageRestore,pend
 const ROOT=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.woff':'font/woff','.json':'application/json'};
 const writeMethods=new Set(['POST','PUT','PATCH','DELETE']);
+const requestLang=(req)=>String(req.headers['x-lang']||'').toLowerCase()==='ar'?'ar':'en';
 const email=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
 const string=z.string().trim().min(1).max(200);
 const normalizedBranchName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
@@ -371,7 +373,7 @@ export function createApplication(options={}){
         for(const trashId of ids){
           db.exec('BEGIN IMMEDIATE');
           try{results.push(permanentlyDeleteFromTrash(db,{id:trashId,userId:user.id,reason,audit}));db.exec('COMMIT');}
-          catch(error){db.exec('ROLLBACK');failed.push({id:trashId,message:error.message,status:error.status||400});}
+          catch(error){db.exec('ROLLBACK');failed.push({id:trashId,message:localizeError(error.message,requestLang(req)),status:error.status||400});}
         }
         for(const result of results){if(result.cleanupPath){try{unlinkSync(result.cleanupPath);}catch(error){console.error('Unable to remove purged encrypted attachment:',error.code||'unknown');}delete result.cleanupPath;}}
         return respond({deleted:results.length,failed});
@@ -589,8 +591,9 @@ export function createApplication(options={}){
         }else if(method==='GET'){data=project(db,user,data,collection);}return respond(data,result.status||200,result.headers||{},!!result.raw);}
       fail('Endpoint not found / الصفحة غير موجودة',404);
     }catch(error){
+      const lang=requestLang(req);
       const status=error instanceof z.ZodError?400:clientErrorStatus(error.status,(/UNIQUE constraint/.test(error.message)?409:500));
-      const message=error instanceof z.ZodError?error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '):status<500||error.expose?error.message:'Unable to complete this request / تعذر إكمال الطلب';
+      const message=error instanceof z.ZodError?error.issues.map(i=>zodIssueText(i,lang)).join('; '):localizeError(status<500||error.expose?error.message:'Unable to complete this request / تعذر إكمال الطلب',lang);
       if(status>=500)console.error('Request failed',method,pathname,error.stack);respond({error:message},status);
     }
   }
