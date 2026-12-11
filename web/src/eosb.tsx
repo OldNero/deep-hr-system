@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select as SearchableSelect } from './select-control';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
@@ -249,6 +250,14 @@ export function EosbPage({
     }
     return rows;
   }, [employees, editing]);
+
+  const employeeChoices = useMemo(
+    () => employeeOptions.map((employee: Row) => ({
+      value: employee.id,
+      label: `${employee.nameAr || employee.nameEn || ''}${employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}`,
+    })),
+    [employeeOptions],
+  );
 
   async function loadRecords(filter = statusFilter) {
     setListLoading(true);
@@ -537,26 +546,18 @@ export function EosbPage({
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label>{t('employee')}</Label>
-              <Select
-                value={form.employeeId || undefined}
+              <SearchableSelect
+                value={form.employeeId}
                 disabled={Boolean(editing)}
-                onValueChange={(value) => {
-                  const employee = employeeOptions.find((item: Row) => item.id === value);
+                searchable
+                placeholder={t('select-an-employee')}
+                aria-label={t('employee')}
+                options={employeeChoices}
+                onChange={(event) => {
+                  const employee = employeeOptions.find((item: Row) => item.id === event.target.value);
                   if (employee) chooseEmployee(employee);
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t('select-an-employee')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {employeeOptions.map((employee: Row) => (
-                    <SelectItem key={employee.id} value={employee.id}>
-                      {employee.nameAr || employee.nameEn}
-                      {employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
               {editing && (
                 <small className="text-xs text-muted-foreground">{t('the-employee-of-a-saved-draft-cannot-be-changed')}</small>
               )}

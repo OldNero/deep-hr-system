@@ -440,3 +440,9 @@ The draft-delete and approve actions opened the browser's own confirm box. They 
 The payslip Void action was the last `window.prompt` in the app; it now opens a dialog that asks for the void reason and keeps the destructive button disabled until five characters are typed. A new test, `web/test/dialogs.test.mjs`, walks `web/src` and fails if `window.confirm`, `window.alert` or `window.prompt` ever comes back.
 
 An end-to-end browser run on a fresh database (setup wizard, seeded employee, seeded draft settlement) confirmed the delete dialog's copy and its Cancel/Delete behaviour, the approve dialog with its checkbox, and that confirming the modal actually removes the row. `tsc`, the build and the full suite pass.
+
+### Searchable employee picker on the end-of-service page — 11 December 2026
+
+The employee dropdown on تصفية نهاية الخدمة listed every employee in a plain Radix select; with a full roster it meant scrolling past dozens of names. The field now uses the app's searchable select control (`web/src/select-control.tsx`), so focusing it opens a list with a search box that filters as you type, matching Arabic names, the Iqama number and Arabic-Indic digits, and keeps arrow-key navigation and Enter selection.
+
+The control was already used by the classic forms, so no new styles were needed; the page only gained an `employeeChoices` memo that labels each option "name — iqama". In the browser the list opened with its search box, typing سالم narrowed it to the matching employee, and choosing the option filled the trigger. `tsc`, the build and the full suite (328 tests) pass.
