@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Info, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ type Props = {
   onBulkAssign: () => void;
   configs: Record<string, any>;
   scoped: (collection: string) => any[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   ResourceTable: React.ComponentType<{ collection: string }>;
   PageHeading: React.ComponentType<any>;
 };
@@ -28,11 +29,8 @@ export function ShiftsPage(props: Props) {
   return (
     <>
       <PageHeading
-        title={t('الورديات وتكليفات العمل', 'Shifts & work assignments')}
-        description={t(
-          'جداول واضحة، أيام عمل محددة، ودورات تناوب محفوظة.',
-          'Clear shifts, explicit workdays and preserved rotation cycles.',
-        )}
+        title={t('shifts-work-assignments')}
+        description={t('clear-shifts-explicit-workdays-and-preserved-rotation')}
         action={() => openForm(collection)}
         actionLabel={t(`إضافة ${configs[collection].singular[0]}`, `Add ${configs[collection].singular[1]}`)}
       />
@@ -41,13 +39,13 @@ export function ShiftsPage(props: Props) {
         <Tabs value={collection} onValueChange={change}>
           <TabsList className="h-auto w-full flex-wrap justify-start">
             <TabsTrigger value="shifts">
-              {t('تعريف الورديات', 'Shift definitions')}
+              {t('shift-definitions')}
               <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
                 {scoped('shifts').length}
               </span>
             </TabsTrigger>
             <TabsTrigger value="shiftAssignments">
-              {t('تكليفات الموظفين', 'Employee assignments')}
+              {t('employee-assignments')}
               <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
                 {scoped('shiftAssignments').length}
               </span>
@@ -56,7 +54,7 @@ export function ShiftsPage(props: Props) {
         </Tabs>
         <Button type="button" variant="outline" onClick={onBulkAssign}>
           <Users className="size-4" />
-          {t('تعيين جماعي', 'Bulk assign')}
+          {t('bulk-assign')}
         </Button>
       </div>
 
@@ -64,10 +62,7 @@ export function ShiftsPage(props: Props) {
         <CardContent className="flex items-start gap-3 p-4 text-sm text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" />
           <p>
-            {t(
-              'يُربط الدوام الليلي بيوم العمل الذي يبدأ فيه. يمكن إضافة أجزاء متعددة للوردية؛ الاستراحات خارج أجزاء العمل.',
-              'Overnight shifts belong to the day they begin. Add separate segments for split shifts; breaks sit outside the working segments.',
-            )}
+            {t('overnight-shifts-belong-to-the-day-they-begin-add')}
           </p>
         </CardContent>
       </Card>

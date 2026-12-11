@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import { useEffect, useState } from 'react';
 import { Download, FileText, Mail, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -31,7 +32,7 @@ export function PayslipsPanel({
   payrollStatus?: string;
   api: (path: string) => Promise<any>;
   post: (path: string, body?: Row) => Promise<any>;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   money: (value: any) => string;
   fmtDate: (value: any) => string;
   canIssue?: boolean;
@@ -50,7 +51,7 @@ export function PayslipsPanel({
       setRows(Array.isArray(result) ? result : result?.data || []);
       setError('');
     } catch (err: any) {
-      setError(err?.message || t('تعذر تحميل القسائم', 'Could not load payslips'));
+      setError(err?.message || t('could-not-load-payslips'));
     }
   };
 
@@ -66,21 +67,21 @@ export function PayslipsPanel({
       await post(`/api/payroll/${payrollId}/payslips/issue`);
       await load();
     } catch (err: any) {
-      setError(err?.message || t('تعذر إصدار القسائم', 'Could not issue payslips'));
+      setError(err?.message || t('could-not-issue-payslips'));
     } finally {
       setBusy(false);
     }
   };
 
   const voidPayslip = async (row: Row) => {
-    const reason = window.prompt(t('سبب إلغاء القسيمة', 'Reason for voiding this payslip'));
+    const reason = window.prompt(t('reason-for-voiding-this-payslip'));
     if (!reason || reason.trim().length < 5) return;
     setBusy(true);
     try {
       await post(`/api/payslips/${row.id}/void`, { reason });
       await load();
     } catch (err: any) {
-      setError(err?.message || t('تعذر إلغاء القسيمة', 'Could not void payslip'));
+      setError(err?.message || t('could-not-void-payslip'));
     } finally {
       setBusy(false);
     }
@@ -94,7 +95,7 @@ export function PayslipsPanel({
       setNotice(t(`تم إرسال ${result.sent} قسيمة${result.failed ? ` وفشل ${result.failed}` : ''}${result.skipped ? ` وتخطي ${result.skipped} بلا بريد` : ''}.`, `Sent ${result.sent} payslip(s)${result.failed ? `, ${result.failed} failed` : ''}${result.skipped ? `, ${result.skipped} skipped without email` : ''}.`));
       await load();
     } catch (err: any) {
-      setError(err?.message || t('تعذر إرسال القسائم بالبريد', 'Could not email payslips'));
+      setError(err?.message || t('could-not-email-payslips'));
     } finally { setBusyAll(false); }
   };
 
@@ -102,10 +103,10 @@ export function PayslipsPanel({
     setBusy(true); setError(''); setNotice('');
     try {
       await post(`/api/payslips/${row.id}/email`);
-      setNotice(t('تم إرسال القسيمة بالبريد.', 'Payslip emailed.'));
+      setNotice(t('payslip-emailed'));
       await load();
     } catch (err: any) {
-      setError(err?.message || t('تعذر إرسال القسيمة بالبريد', 'Could not email payslip'));
+      setError(err?.message || t('could-not-email-payslip'));
     } finally { setBusy(false); }
   };
 
@@ -116,30 +117,30 @@ export function PayslipsPanel({
       <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <FileText className="size-4" />
-          {t('قسائم الرواتب', 'Payslips')}
+          {t('payslips')}
           <Badge variant="secondary">{rows.length}</Badge>
         </CardTitle>
         <div className="flex items-center gap-1.5">
-          <Button variant="ghost" size="icon-sm" onClick={() => void load()} aria-label={t('تحديث', 'Refresh')} disabled={busy}>
+          <Button variant="ghost" size="icon-sm" onClick={() => void load()} aria-label={t('refresh')} disabled={busy}>
             <RefreshCw />
           </Button>
           {Boolean(payrollId && rows.length) && (
             <Button variant="outline" size="sm" onClick={() => void emailAll()} disabled={busy || busyAll}>
               <Mail />
-              {t('إرسال بالبريد', 'Email')}
+              {t('email')}
             </Button>
           )}
           {Boolean(payrollId && rows.length) && (
             <Button asChild variant="outline" size="sm">
-              <a href={`/api/payroll/${payrollId}/payslips/zip`} aria-label={t('تنزيل كل القسائم ZIP', 'Download all payslips ZIP')}>
+              <a href={`/api/payroll/${payrollId}/payslips/zip`} aria-label={t('download-all-payslips-zip')}>
                 <Download />
-                {t('ZIP', 'ZIP')}
+                {t('zip')}
               </a>
             </Button>
           )}
           {canIssueNow && (
             <Button size="sm" onClick={() => void issue()} disabled={busy}>
-              {t('إصدار القسائم', 'Issue payslips')}
+              {t('issue-payslips')}
             </Button>
           )}
         </div>
@@ -158,20 +159,20 @@ export function PayslipsPanel({
         {!rows.length ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
             {payrollId && !['locked', 'settled'].includes(String(payrollStatus || ''))
-              ? t('أقفل مسير الرواتب أولاً، ثم أصدر القسائم.', 'Lock the payroll first, then issue payslips.')
-              : t('لا توجد قسائم رواتب بعد.', 'No payslips yet.')}
+              ? t('lock-the-payroll-first-then-issue-payslips')
+              : t('no-payslips-yet')}
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t('الفترة', 'Period')}</TableHead>
-                  {!employeeId && <TableHead>{t('الموظف', 'Employee')}</TableHead>}
-                  <TableHead>{t('الصافي', 'Net')}</TableHead>
-                  <TableHead>{t('أُصدرت', 'Issued')}</TableHead>
-                  <TableHead>{t('الحالة', 'Status')}</TableHead>
-                  <TableHead className="w-24">{t('تنزيل', 'Download')}</TableHead>
+                  <TableHead>{t('period')}</TableHead>
+                  {!employeeId && <TableHead>{t('employee')}</TableHead>}
+                  <TableHead>{t('net')}</TableHead>
+                  <TableHead>{t('issued')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead className="w-24">{t('download')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -189,28 +190,28 @@ export function PayslipsPanel({
                     <TableCell>
                       {row.status === 'voided' ? (
                         <div className="space-y-1">
-                          <Badge variant="destructive">{t('ملغاة', 'Voided')}</Badge>
+                          <Badge variant="destructive">{t('voided')}</Badge>
                           {row.voidReason && <p className="max-w-40 text-[11px] text-muted-foreground">{row.voidReason}</p>}
                         </div>
                       ) : (
-                        <Badge variant="outline">{t('صادرة', 'Issued')}</Badge>
+                        <Badge variant="outline">{t('issued-3')}</Badge>
                       )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <Button asChild variant="ghost" size="icon-sm">
-                          <a href={`/api/payslips/${row.id}/pdf`} target="_blank" rel="noreferrer" aria-label={t('تنزيل PDF', 'Download PDF')}>
+                          <a href={`/api/payslips/${row.id}/pdf`} target="_blank" rel="noreferrer" aria-label={t('download-pdf-2')}>
                             <Download />
                           </a>
                         </Button>
                         {row.status === 'issued' && (
-                          <Button variant="ghost" size="icon-sm" onClick={() => void emailOne(row)} disabled={busy} aria-label={t('إرسال بالبريد', 'Email payslip')}>
+                          <Button variant="ghost" size="icon-sm" onClick={() => void emailOne(row)} disabled={busy} aria-label={t('email-payslip')}>
                             <Mail />
                           </Button>
                         )}
                         {row.status === 'issued' && !employeeId && (
                           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => void voidPayslip(row)} disabled={busy}>
-                            {t('إلغاء', 'Void')}
+                            {t('void')}
                           </Button>
                         )}
                       </div>

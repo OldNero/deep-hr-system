@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CornerDownLeft, Search, X } from 'lucide-react';
 import { nationalityLabel } from './nationalities';
@@ -16,7 +17,7 @@ type Lang = 'ar' | 'en';
 type Props = {
   employees: Row[];
   lang: Lang;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   can: (permission: string) => boolean;
   displayName: (employee: Row) => string;
   branchName: (id: string) => string;
@@ -189,8 +190,8 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
           type="search"
           autoComplete="off"
           value={query}
-          aria-label={t('البحث الشامل', 'Global search')}
-          placeholder={t('ابحث عن موظف: اسم، رقم الهوية / الإقامة…', 'Search people: name, ID/Iqama number…')}
+          aria-label={t('global-search')}
+          placeholder={t('search-people-name-id-iqama-number')}
           className="h-10 bg-card ps-9 pe-14 shadow-none"
           onChange={event => {
             setQuery(event.target.value);
@@ -205,7 +206,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
             variant="ghost"
             size="icon"
             className="absolute end-1 top-1/2 size-8 -translate-y-1/2 text-muted-foreground"
-            aria-label={t('مسح البحث', 'Clear search')}
+            aria-label={t('clear-search')}
             onClick={() => {
               setQuery('');
               setOpen(false);
@@ -227,16 +228,16 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
             <span>
               {results.length
                 ? t(`${results.length} نتيجة`, `${results.length} ${results.length === 1 ? 'match' : 'matches'}`)
-                : t('لا توجد نتائج', 'No matches')}
+                : t('no-matches')}
             </span>
             <span className="hidden items-center gap-1 sm:flex">
               <CornerDownLeft className="size-3" />
-              {t('Enter للفتح · Esc للإغلاق', 'Enter to open · Esc to close')}
+              {t('enter-to-open-esc-to-close')}
             </span>
           </div>
           {results.length ? (
             <>
-              <div className="max-h-[min(420px,60vh)] overflow-y-auto p-1" role="listbox" aria-label={t('نتائج البحث', 'Search results')}>
+              <div className="max-h-[min(420px,60vh)] overflow-y-auto p-1" role="listbox" aria-label={t('search-results')}>
                 {preview.map((employee, index) => (
                   <button
                     type="button"
@@ -253,7 +254,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
                     <span className="min-w-0 flex-1">
                       <strong className="block truncate text-sm font-medium">{displayName(employee) || '—'}</strong>
                       <small className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        <span>{employee.jobTitle || t('بدون مسمى', 'No job title')}</span>
+                        <span>{employee.jobTitle || t('no-job-title')}</span>
                         <i className="size-0.5 rounded-full bg-muted-foreground" />
                         <span>{branchName(employee.branchId)}</span>
                       </small>
@@ -264,13 +265,13 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
               </div>
               <div className="border-t border-border p-2">
                 <Button type="button" variant="ghost" size="sm" className="w-full justify-center" onClick={() => setShowAll(true)}>
-                  {t(`عرض كل النتائج (${results.length})`, `View all ${results.length} matches`)}
+                  {t('view-all-matches', [results.length])}
                 </Button>
               </div>
             </>
           ) : (
             <CardContent className="p-6 text-center text-sm text-muted-foreground">
-              {t('جرّب الاسم أو آخر أربعة أرقام من رقم الهوية / الإقامة.', 'Try a name or the last four digits of an ID/Iqama number.')}
+              {t('try-a-name-or-the-last-four-digits-of-an-id-iqama-number')}
             </CardContent>
           )}
         </Card>
@@ -279,7 +280,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
       <Dialog open={showAll} onOpenChange={setShowAll}>
         <DialogContent className="max-h-[85vh] gap-0 overflow-hidden p-0 sm:max-w-5xl">
           <DialogHeader className="border-b border-border p-5 pe-12">
-            <DialogTitle>{t('نتائج البحث', 'Search results')}</DialogTitle>
+            <DialogTitle>{t('search-results')}</DialogTitle>
             <DialogDescription>
               {t(`«${trimmed}» · ${results.length} موظف`, `“${trimmed}” · ${results.length} ${results.length === 1 ? 'person' : 'people'}`)}
             </DialogDescription>
@@ -288,13 +289,13 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <TableHead>{t('الموظف', 'Employee')}</TableHead>
-                  <TableHead>{t('المسمى الوظيفي', 'Job title')}</TableHead>
-                  <TableHead>{t('الفرع', 'Branch')}</TableHead>
-                  <TableHead>{t('الجنسية', 'Nationality')}</TableHead>
-                  <TableHead>{t('الجوال', 'Mobile')}</TableHead>
-                  {can('identity') && <TableHead>{t('رقم الهوية / الإقامة', 'ID / iqama')}</TableHead>}
-                  <TableHead>{t('الحالة', 'Status')}</TableHead>
+                  <TableHead>{t('employee')}</TableHead>
+                  <TableHead>{t('job-title-2')}</TableHead>
+                  <TableHead>{t('branch')}</TableHead>
+                  <TableHead>{t('nationality')}</TableHead>
+                  <TableHead>{t('mobile')}</TableHead>
+                  {can('identity') && <TableHead>{t('id-iqama-2')}</TableHead>}
+                  <TableHead>{t('status')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -322,7 +323,7 @@ export function GlobalSearch({ employees, lang, t, can, displayName, branchName,
             </Table>
           </div>
           <div className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
-            {t('اختر صفاً لفتح ملف الموظف', 'Select a row to open the employee profile')}
+            {t('select-a-row-to-open-the-employee-profile')}
           </div>
         </DialogContent>
       </Dialog>

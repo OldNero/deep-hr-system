@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Radio, RefreshCw, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,7 @@ type Row = Record<string, any>;
 
 type Props = {
   lang: string;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   api: (path: string, options?: RequestInit) => Promise<any>;
   data: Row;
   isAdmin: boolean;
@@ -175,7 +176,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
     guarded(async () => {
       await client('/api/zkteco/employees/map', { method: 'POST', body: JSON.stringify({ employeeId, acNo }) });
       await loadDirectory();
-    }, t('تم تحديث ربط الموظف.', 'Employee link updated.'));
+    }, t('employee-link-updated'));
 
   useEffect(() => {
     if (tab === 'punches' && isAdmin) loadPunches();
@@ -203,10 +204,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
     guarded(async () => {
       const result = await client('/api/zkteco/sync', { method: 'POST', body: '{}' });
       setNotice(
-        t(
-          `تمت المزامنة: ${result.created ?? 0} بصمة جديدة من أصل ${result.fetchedPunches ?? 0}.`,
-          `Sync complete: ${result.created ?? 0} new punches out of ${result.fetchedPunches ?? 0}.`,
-        ),
+        t('sync-complete-new-punches-out-of', [result.created ?? 0, result.fetchedPunches ?? 0]),
       );
       const [deviceResult, reportResult, punchesResult] = await Promise.all([
         client('/api/zkteco/device'),
@@ -236,8 +234,8 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
       };
       const result = await client('/api/zkteco/settings', { method: 'PUT', body: JSON.stringify(payload) });
       setSettings(result.settings);
-      setNotice(t('تم حفظ إعدادات الجهاز.', 'Device settings saved.'));
-    }, t('تم حفظ الإعدادات.', 'Settings saved.'));
+      setNotice(t('device-settings-saved'));
+    }, t('settings-saved'));
 
   const downloadBackup = () =>
     guarded(async () => {
@@ -250,14 +248,14 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
       anchor.download = `attendance-${today()}.db`;
       anchor.click();
       URL.revokeObjectURL(anchor.href);
-    }, t('تم تنزيل النسخة الاحتياطية.', 'Backup downloaded.'));
+    }, t('backup-downloaded'));
 
   const addPunch = () =>
     guarded(async () => {
       await client('/api/zkteco/punches', { method: 'POST', body: JSON.stringify(punchForm) });
       setPunchForm({ ...punchForm, note: '', time: punchForm.time });
       await loadPunches();
-      setNotice(t('أُضيفت البصمة اليدوية إلى السجل.', 'Manual punch added to the log.'));
+      setNotice(t('manual-punch-added-to-the-log'));
     });
 
   const deletePunch = (id: string) =>
@@ -271,7 +269,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
       await client('/api/zkteco/overrides', { method: 'POST', body: JSON.stringify(overrideForm) });
       setOverrideForm({ ...overrideForm, note: '' });
       await loadOverrides();
-      setNotice(t('تم حفظ التجاوز اليومي.', 'Daily override saved.'));
+      setNotice(t('daily-override-saved'));
     });
 
   const deleteOverride = (id: string) =>
@@ -289,7 +287,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
       query.set('format', format);
       query.set('lang', lang === 'en' ? 'en' : 'ar');
       const response = await fetch(`/api/zkteco/report/export?${query}`, { credentials: 'same-origin' });
-      if (!response.ok) throw new Error(`${t('فشل التصدير', 'Export failed')} (${response.status})`);
+      if (!response.ok) throw new Error(`${t('export-failed')} (${response.status})`);
       const blob = await response.blob();
       const href = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -303,23 +301,23 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
 
   const statusLabel = (value: string) =>
     ({
-      present: t('حاضر', 'Present'),
-      late: t('متأخر', 'Late'),
-      early_leave: t('انصراف مبكر', 'Early leave'),
-      missing_check_in: t('بصمة خروج فقط', 'Missing check-in'),
-      missing_check_out: t('بصمة دخول فقط', 'Missing check-out'),
-      absent: t('غائب', 'Absent'),
-      weekend: t('عطلة أسبوعية', 'Weekly off'),
-      leave: t('إجازة معتمدة', 'Approved leave'),
-      excused: t('غياب بعذر', 'Excused absence'),
-      holiday: t('عطلة', 'Holiday'),
+      present: t('present-2'),
+      late: t('late-2'),
+      early_leave: t('early-leave'),
+      missing_check_in: t('missing-check-in'),
+      missing_check_out: t('missing-check-out'),
+      absent: t('absent-2'),
+      weekend: t('weekly-off'),
+      leave: t('approved-leave'),
+      excused: t('excused-absence'),
+      holiday: t('holiday'),
     })[value] || value;
 
   if (!isAdmin) {
     return (
       <Card>
         <CardContent className="p-6 text-sm text-muted-foreground">
-          {t('وحدة البصمة متاحة لمدير النظام فقط.', 'The attendance module is available to administrators only.')}
+          {t('the-attendance-module-is-available-to-administrators')}
         </CardContent>
       </Card>
     );
@@ -357,13 +355,13 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant={live ? 'default' : 'outline'} onClick={() => { setLive((value) => !value); if (!live) syncNow(); }} disabled={busy}>
-            <Radio className="size-4" /> {live ? t('إيقاف البث المباشر', 'Stop live feed') : t('بدء البث المباشر', 'Start live feed')}
+            <Radio className="size-4" /> {live ? t('stop-live-feed') : t('start-live-feed')}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={loadOverview} disabled={busy}>
-            <RefreshCw className="size-4" /> {t('تحديث', 'Refresh')}
+            <RefreshCw className="size-4" /> {t('refresh')}
           </Button>
           <Button type="button" size="sm" onClick={syncNow} disabled={busy}>
-            <Download className="size-4" /> {t('مزامنة البصمات الآن', 'Sync logs now')}
+            <Download className="size-4" /> {t('sync-logs-now')}
           </Button>
         </div>
       </div>
@@ -386,69 +384,69 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2 text-base">
                   {device?.connected ? <Wifi className="size-4 text-emerald-600" /> : <WifiOff className="size-4 text-destructive" />}
-                  {t('حالة الجهاز', 'Terminal status')}
+                  {t('terminal-status')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1 text-sm">
                 <p className="text-lg font-semibold">
-                  {device?.connected ? t('متصل', 'Connected') : t('غير متصل', 'Offline')}
+                  {device?.connected ? t('connected') : t('offline')}
                 </p>
                 <p className="tabular-nums text-muted-foreground" dir="ltr">
                   {(device?.ip || settings?.ip || '192.168.2.201') + ':' + (device?.port || settings?.port || 4370)}
                 </p>
                 <p className="text-muted-foreground">
-                  {device?.model || 'ZKTeco MB20-VL'} · {settings?.commKey != null ? t('مفتاح الاتصال ', 'Comm key ') : ''}
+                  {device?.model || 'ZKTeco MB20-VL'} · {settings?.commKey != null ? t('comm-key-2') : ''}
                   <bdi className="tabular-nums">{settings?.commKey ?? 0}</bdi>
                 </p>
                 {device?.error && <p className="text-xs text-destructive">{device.error}</p>}
                 <p className="text-xs text-muted-foreground">
-                  {t('الدخول للقراءة فقط: لا تُكتب أي بيانات إلى الجهاز.', 'Read-only connection: no data is ever written to the terminal.')}
+                  {t('read-only-connection-no-data-is-ever-written-to-the')}
                 </p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">{t('سجلات الجهاز', 'Device records')}</CardTitle>
+                <CardTitle className="text-base">{t('device-records')}</CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <p className="text-muted-foreground">{t('المستخدمون', 'Users')}</p>
+                  <p className="text-muted-foreground">{t('users')}</p>
                   <strong className="text-2xl tabular-nums">{device?.users ?? '—'}</strong>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">{t('سجلات البصمة', 'Stored logs')}</p>
+                  <p className="text-muted-foreground">{t('stored-logs')}</p>
                   <strong className="text-2xl tabular-nums">{device?.logs ?? '—'}</strong>
                 </div>
                 <p className="col-span-2 text-xs text-muted-foreground">
-                  {t('آخر مزامنة: ', 'Last sync: ')}
-                  {settings?.updatedAt ? String(settings.updatedAt).replace('T', ' ').slice(0, 16) : t('لا توجد', 'none')}
+                  {t('last-sync')}
+                  {settings?.updatedAt ? String(settings.updatedAt).replace('T', ' ').slice(0, 16) : t('none')}
                 </p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">{t('مؤشرات اليوم', 'Today')}</CardTitle>
+                <CardTitle className="text-base">{t('today')}</CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <p className="text-muted-foreground">{t('حاضر', 'Present')}</p>
+                  <p className="text-muted-foreground">{t('present-2')}</p>
                   <strong className="text-2xl tabular-nums text-emerald-600">{counts.present ?? 0}</strong>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">{t('متأخر', 'Late')}</p>
+                  <p className="text-muted-foreground">{t('late-2')}</p>
                   <strong className="text-2xl tabular-nums text-amber-600">{counts.late ?? 0}</strong>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">{t('بصمة ناقصة', 'Missing punch')}</p>
+                  <p className="text-muted-foreground">{t('missing-punch')}</p>
                   <strong className="text-2xl tabular-nums text-orange-600">{counts.missingPunch ?? 0}</strong>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">{t('غائب', 'Absent')}</p>
+                  <p className="text-muted-foreground">{t('absent-2')}</p>
                   <strong className="text-2xl tabular-nums text-destructive">{counts.absent ?? 0}</strong>
                 </div>
                 <p className="col-span-2 text-xs text-muted-foreground">
-                  {t('عطلة أسبوعية: ', 'Weekly off: ')}
-                  {counts.weekend ?? 0} · {t('أيام العمل: ', 'Workdays: ')}
+                  {t('weekly-off-2')}
+                  {counts.weekend ?? 0} · {t('workdays-2')}
                   {counts.workdays ?? 0}
                 </p>
               </CardContent>
@@ -457,25 +455,25 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('أحدث البصمات', 'Latest punches')}</CardTitle>
+              <CardTitle className="text-base">{t('latest-punches')}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
-                      <th className="px-2 py-2 text-start font-medium">{t('الوقت', 'Time')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('الرقم', 'No.')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('المصدر', 'Source')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('ملاحظة', 'Note')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('time')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('no')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('name')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('source')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('note')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {recentPunches.length === 0 && (
                       <tr>
                         <td colSpan={5} className="px-2 py-4 text-center text-muted-foreground">
-                          {t('لا توجد بصمات اليوم بعد.', 'No punches recorded today yet.')}
+                          {t('no-punches-recorded-today-yet')}
                         </td>
                       </tr>
                     )}
@@ -488,7 +486,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                         <td className="px-2 py-2">{punch.name || '—'}</td>
                         <td className="px-2 py-2">
                           <Badge variant={punch.source === 'manual' ? 'outline' : 'secondary'}>
-                            {punch.source === 'manual' ? t('يدوي', 'Manual') : t('جهاز', 'Device')}
+                            {punch.source === 'manual' ? t('manual') : t('device')}
                           </Badge>
                         </td>
                         <td className="px-2 py-2 text-muted-foreground">{punch.note || '—'}</td>
@@ -508,21 +506,21 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
             <CardContent className="space-y-4 p-4">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('من', 'From')}</span>
+                  <span className="font-medium">{t('from')}</span>
                   <Input type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('إلى', 'To')}</span>
+                  <span className="font-medium">{t('to')}</span>
                   <Input type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الموظف', 'Employee')}</span>
+                  <span className="font-medium">{t('employee')}</span>
                   <select
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={filters.acNo}
                     onChange={(event) => setFilters({ ...filters, acNo: event.target.value })}
                   >
-                    <option value="">{t('الكل', 'All')}</option>
+                    <option value="">{t('all')}</option>
                     {employees.map((employee: Row) => (
                       <option key={employee.id} value={employee.zktecoId}>
                         {`${employee.nameAr || employee.nameEn || ''} · ${employee.zktecoId}`}
@@ -531,13 +529,13 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('القسم', 'Department')}</span>
+                  <span className="font-medium">{t('department')}</span>
                   <select
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={filters.department}
                     onChange={(event) => setFilters({ ...filters, department: event.target.value })}
                   >
-                    <option value="">{t('الكل', 'All')}</option>
+                    <option value="">{t('all')}</option>
                     {departments.map((department: Row) => (
                       <option key={department.id} value={department.nameAr}>
                         {department.nameAr || department.nameEn}
@@ -546,26 +544,26 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الحالة', 'Status')}</span>
+                  <span className="font-medium">{t('status')}</span>
                   <select
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={filters.status}
                     onChange={(event) => setFilters({ ...filters, status: event.target.value })}
                   >
-                    <option value="">{t('الكل', 'All')}</option>
-                    <option value="present">{t('حاضر', 'Present')}</option>
-                    <option value="late">{t('متأخر', 'Late')}</option>
-                    <option value="early_leave">{t('انصراف مبكر', 'Early leave')}</option>
-                    <option value="missing_check_in,missing_check_out">{t('بصمة ناقصة', 'Missing punch')}</option>
-                    <option value="absent">{t('غائب', 'Absent')}</option>
-                    <option value="weekend">{t('عطلة أسبوعية', 'Weekly off')}</option>
-                    <option value="leave,excused,holiday">{t('التجاوزات', 'Overrides')}</option>
+                    <option value="">{t('all')}</option>
+                    <option value="present">{t('present-2')}</option>
+                    <option value="late">{t('late-2')}</option>
+                    <option value="early_leave">{t('early-leave')}</option>
+                    <option value="missing_check_in,missing_check_out">{t('missing-punch')}</option>
+                    <option value="absent">{t('absent-2')}</option>
+                    <option value="weekend">{t('weekly-off')}</option>
+                    <option value="leave,excused,holiday">{t('overrides')}</option>
                   </select>
                 </label>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={runReport} disabled={busy}>
-                  {t('عرض التقرير', 'Show report')}
+                  {t('show-report')}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => download('csv')} disabled={busy}>
                   <Download className="size-4" /> CSV
@@ -582,7 +580,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">
-                    {t('ملخص الفترة', 'Period summary')} · {report.from} → {report.to}
+                    {t('period-summary')} · {report.from} → {report.to}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -590,15 +588,15 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-muted-foreground">
-                          <th className="px-2 py-2 text-start font-medium">{t('الرقم', 'No.')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('أيام العمل', 'Workdays')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الحضور', 'Present')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('التأخير', 'Late min')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الانصراف المبكر', 'Early min')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('البصمات الناقصة', 'Missing')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الغياب', 'Absent')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الساعات', 'Hours')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('no')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('name')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('workdays')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('present')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('late-min-2')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('early-min')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('missing')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('absent')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('hours')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -623,21 +621,21 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{t('التفاصيل اليومية', 'Daily detail')}</CardTitle>
+                  <CardTitle className="text-base">{t('daily-detail')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="max-h-[520px] overflow-auto">
                     <table className="w-full text-sm">
                       <thead className="sticky top-0 bg-card">
                         <tr className="border-b border-border text-muted-foreground">
-                          <th className="px-2 py-2 text-start font-medium">{t('التاريخ', 'Date')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الوردية', 'Shift')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الدخول', 'In')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الخروج', 'Out')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('التأخير', 'Late')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('المبكر', 'Early')}</th>
-                          <th className="px-2 py-2 text-start font-medium">{t('الحالة', 'Status')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('date')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('name')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('shift')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('in')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('out')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('late')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('early')}</th>
+                          <th className="px-2 py-2 text-start font-medium">{t('status')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -672,59 +670,59 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
         <>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('إضافة بصمة يدوية', 'Add a manual punch')}</CardTitle>
+              <CardTitle className="text-base">{t('add-a-manual-punch')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الرقم (AC No.)', 'Employee no.')}</span>
+                  <span className="font-medium">{t('employee-no')}</span>
                   <Input value={punchForm.acNo} onChange={(event) => setPunchForm({ ...punchForm, acNo: event.target.value })} dir="ltr" />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('التاريخ', 'Date')}</span>
+                  <span className="font-medium">{t('date')}</span>
                   <Input type="date" value={punchForm.date} onChange={(event) => setPunchForm({ ...punchForm, date: event.target.value })} />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الوقت', 'Time')}</span>
+                  <span className="font-medium">{t('time')}</span>
                   <Input type="time" value={punchForm.time} onChange={(event) => setPunchForm({ ...punchForm, time: event.target.value })} />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('النوع', 'Direction')}</span>
+                  <span className="font-medium">{t('direction')}</span>
                   <select
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={punchForm.kind}
                     onChange={(event) => setPunchForm({ ...punchForm, kind: event.target.value })}
                   >
-                    <option value="in">{t('دخول', 'Check-in')}</option>
-                    <option value="out">{t('خروج', 'Check-out')}</option>
+                    <option value="in">{t('check-in-2')}</option>
+                    <option value="out">{t('check-out-2')}</option>
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('السبب (مطلوب)', 'Reason (required)')}</span>
+                  <span className="font-medium">{t('reason-required')}</span>
                   <Input value={punchForm.note} onChange={(event) => setPunchForm({ ...punchForm, note: event.target.value })} />
                 </label>
               </div>
               <Button type="button" onClick={addPunch} disabled={busy || punchForm.note.trim().length < 3}>
-                {t('إضافة البصمة', 'Add punch')}
+                {t('add-punch')}
               </Button>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('سجل البصمات', 'Punch log')}</CardTitle>
+              <CardTitle className="text-base">{t('punch-log')}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="max-h-[520px] overflow-auto">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-card">
                     <tr className="border-b border-border text-muted-foreground">
-                      <th className="px-2 py-2 text-start font-medium">{t('الوقت', 'Time')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('الرقم', 'No.')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('المصدر', 'Source')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('ملاحظة', 'Note')}</th>
-                      <th className="px-2 py-2 text-start font-medium">{t('إجراء', 'Action')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('time')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('no')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('name')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('source')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('note')}</th>
+                      <th className="px-2 py-2 text-start font-medium">{t('action')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -737,14 +735,14 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                         <td className="px-2 py-2">{punch.name || '—'}</td>
                         <td className="px-2 py-2">
                           <Badge variant={punch.source === 'manual' ? 'outline' : 'secondary'}>
-                            {punch.source === 'manual' ? t('يدوي', 'Manual') : t('جهاز', 'Device')}
+                            {punch.source === 'manual' ? t('manual') : t('device')}
                           </Badge>
                         </td>
                         <td className="px-2 py-2 text-muted-foreground">{punch.note || '—'}</td>
                         <td className="px-2 py-2">
                           {punch.source === 'manual' && (
                             <Button type="button" size="sm" variant="ghost" onClick={() => deletePunch(punch.id)} disabled={busy}>
-                              {t('حذف', 'Delete')}
+                              {t('delete')}
                             </Button>
                           )}
                         </td>
@@ -762,55 +760,55 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
         <>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('تجاوز يوم لموظف', 'Daily override')}</CardTitle>
+              <CardTitle className="text-base">{t('daily-override')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الرقم (AC No.)', 'Employee no.')}</span>
+                  <span className="font-medium">{t('employee-no')}</span>
                   <Input value={overrideForm.acNo} onChange={(event) => setOverrideForm({ ...overrideForm, acNo: event.target.value })} dir="ltr" />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('التاريخ', 'Date')}</span>
+                  <span className="font-medium">{t('date')}</span>
                   <Input type="date" value={overrideForm.date} onChange={(event) => setOverrideForm({ ...overrideForm, date: event.target.value })} />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('الحالة', 'Status')}</span>
+                  <span className="font-medium">{t('status')}</span>
                   <select
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                     value={overrideForm.status}
                     onChange={(event) => setOverrideForm({ ...overrideForm, status: event.target.value })}
                   >
-                    <option value="leave">{t('إجازة معتمدة', 'Approved leave')}</option>
-                    <option value="excused">{t('غياب بعذر', 'Excused absence')}</option>
-                    <option value="holiday">{t('عطلة', 'Holiday')}</option>
+                    <option value="leave">{t('approved-leave')}</option>
+                    <option value="excused">{t('excused-absence')}</option>
+                    <option value="holiday">{t('holiday')}</option>
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('ملاحظة (مطلوبة)', 'Note (required)')}</span>
+                  <span className="font-medium">{t('note-required')}</span>
                   <Input value={overrideForm.note} onChange={(event) => setOverrideForm({ ...overrideForm, note: event.target.value })} />
                 </label>
               </div>
               <Button type="button" onClick={addOverride} disabled={busy || overrideForm.note.trim().length < 3}>
-                {t('حفظ التجاوز', 'Save override')}
+                {t('save-override')}
               </Button>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('التجاوزات المسجلة', 'Recorded overrides')}</CardTitle>
+              <CardTitle className="text-base">{t('recorded-overrides')}</CardTitle>
             </CardHeader>
             <CardContent>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-muted-foreground">
-                    <th className="px-2 py-2 text-start font-medium">{t('التاريخ', 'Date')}</th>
-                    <th className="px-2 py-2 text-start font-medium">{t('الرقم', 'No.')}</th>
-                    <th className="px-2 py-2 text-start font-medium">{t('الاسم', 'Name')}</th>
-                    <th className="px-2 py-2 text-start font-medium">{t('الحالة', 'Status')}</th>
-                    <th className="px-2 py-2 text-start font-medium">{t('ملاحظة', 'Note')}</th>
-                    <th className="px-2 py-2 text-start font-medium">{t('إجراء', 'Action')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('date')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('no')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('name')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('status')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('note')}</th>
+                    <th className="px-2 py-2 text-start font-medium">{t('action')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -823,7 +821,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                       <td className="px-2 py-2 text-muted-foreground">{row.note}</td>
                       <td className="px-2 py-2">
                         <Button type="button" size="sm" variant="ghost" onClick={() => deleteOverride(row.id)} disabled={busy}>
-                          {t('حذف', 'Delete')}
+                          {t('delete')}
                         </Button>
                       </td>
                     </tr>
@@ -841,8 +839,8 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
                 {directory?.device?.connected ? <Wifi className="size-4 text-emerald-600" /> : <WifiOff className="size-4 text-destructive" />}
-                {t('مستخدمو الجهاز', 'Device users')}
-                <Badge variant="outline">{t('قراءة فقط', 'Read-only')}</Badge>
+                {t('device-users')}
+                <Badge variant="outline">{t('read-only')}</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 overflow-x-auto">
@@ -850,11 +848,11 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-start text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="py-2 text-start">{t('رقم البصمة', 'AC No')}</th>
-                    <th className="py-2 text-start">{t('UID', 'UID')}</th>
-                    <th className="py-2 text-start">{t('اسم الجهاز', 'Device name')}</th>
-                    <th className="py-2 text-start">{t('الدور', 'Role')}</th>
-                    <th className="py-2 text-start">{t('الموظف المرتبط', 'Linked employee')}</th>
+                    <th className="py-2 text-start">{t('ac-no')}</th>
+                    <th className="py-2 text-start">{t('uid')}</th>
+                    <th className="py-2 text-start">{t('device-name')}</th>
+                    <th className="py-2 text-start">{t('role')}</th>
+                    <th className="py-2 text-start">{t('linked-employee')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -863,16 +861,16 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                       <td className="py-2 font-mono tabular-nums">{user.acNo}</td>
                       <td className="py-2 font-mono tabular-nums">{user.uid}</td>
                       <td className="py-2" title={user.nameAr ? user.name : undefined}>{user.nameAr || user.name || '—'}</td>
-                      <td className="py-2">{user.role === 14 ? t('مدير', 'Admin') : t('مستخدم', 'User')}</td>
+                      <td className="py-2">{user.role === 14 ? t('admin') : t('user-2')}</td>
                       <td className="py-2">
-                        {user.localName ? <Badge variant="secondary">{user.localName}</Badge> : <span className="text-muted-foreground">{t('غير مرتبط', 'Unlinked')}</span>}
+                        {user.localName ? <Badge variant="secondary">{user.localName}</Badge> : <span className="text-muted-foreground">{t('unlinked')}</span>}
                       </td>
                     </tr>
                   ))}
                   {!(directory?.device?.users || []).length && (
                     <tr>
                       <td colSpan={5} className="py-4 text-center text-muted-foreground">
-                        {directory?.device?.connected ? t('لا يوجد مستخدمون على الجهاز.', 'No users on the device.') : t('الجهاز غير متصل؛ اعرض الروابط المحلية أدناه.', 'Device offline; local links are listed below.')}
+                        {directory?.device?.connected ? t('no-users-on-the-device') : t('device-offline-local-links-are-listed-below')}
                       </td>
                     </tr>
                   )}
@@ -882,18 +880,18 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('ربط الموظفين بأرقام البصمة', 'Link employees to badge numbers')}</CardTitle>
+              <CardTitle className="text-base">{t('link-employees-to-badge-numbers')}</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <p className="mb-3 text-xs text-muted-foreground">
-                {t('الربط يُحفظ محلياً فقط؛ لا يغير الجهاز ولا أسماءه.', 'The link is stored locally only; the device and its names stay unchanged.')}
+                {t('the-link-is-stored-locally-only-the-device-and-its')}
               </p>
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-start text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="py-2 text-start">{t('الموظف', 'Employee')}</th>
-                    <th className="py-2 text-start">{t('القسم', 'Department')}</th>
-                    <th className="py-2 text-start">{t('رقم البصمة المرتبط', 'Linked badge')}</th>
+                    <th className="py-2 text-start">{t('employee')}</th>
+                    <th className="py-2 text-start">{t('department')}</th>
+                    <th className="py-2 text-start">{t('linked-badge')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -908,10 +906,10 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                           onChange={(event) => mapEmployee(employee.id, event.target.value)}
                           disabled={busy}
                         >
-                          <option value="">{t('— غير مرتبط —', '— unlinked —')}</option>
+                          <option value="">{t('unlinked-2')}</option>
                           {(directory?.device?.users || []).map((user: Row) => (
                             <option key={user.acNo} value={user.acNo}>
-                              {user.acNo} — {user.name || t('بدون اسم', 'no name')}
+                              {user.acNo} — {user.name || t('no-name')}
                             </option>
                           ))}
                           {employee.zktecoId && !(directory?.device?.users || []).some((user: Row) => user.acNo === employee.zktecoId) && (
@@ -932,35 +930,32 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="size-4" /> {t('إعدادات الاتصال والقواعد', 'Connection and rules')}
+              <ShieldCheck className="size-4" /> {t('connection-and-rules')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              {t(
-                'الاتصال بالجهاز عبر الشبكة المحلية للقراءة فقط. لا يوجد أي أمر كتابة، ولا تُرسل أسماء أو بصمات إلى الجهاز.',
-                'The terminal is reached over the local network for reading only. No write command exists, and no names or biometrics are pushed to it.',
-              )}
+              {t('the-terminal-is-reached-over-the-local-network-for')}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('عنوان IP', 'Device IP')}</span>
+                <span className="font-medium">{t('device-ip')}</span>
                 <Input dir="ltr" value={settingsForm.ip} onChange={(event) => setSettingsForm({ ...settingsForm, ip: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('المنفذ', 'Port')}</span>
+                <span className="font-medium">{t('port')}</span>
                 <Input type="number" dir="ltr" value={settingsForm.port} onChange={(event) => setSettingsForm({ ...settingsForm, port: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('مفتاح الاتصال', 'Comm key')}</span>
+                <span className="font-medium">{t('comm-key')}</span>
                 <Input type="number" dir="ltr" value={settingsForm.commKey} onChange={(event) => setSettingsForm({ ...settingsForm, commKey: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('مهلة الاتصال (مللي)', 'Timeout (ms)')}</span>
+                <span className="font-medium">{t('timeout-ms')}</span>
                 <Input type="number" dir="ltr" value={settingsForm.timeoutMs} onChange={(event) => setSettingsForm({ ...settingsForm, timeoutMs: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('تصفية التكرار (دقائق)', 'Duplicate filter (min)')}</span>
+                <span className="font-medium">{t('duplicate-filter-min')}</span>
                 <Input
                   type="number"
                   dir="ltr"
@@ -969,7 +964,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('مزامنة تلقائية (أوقات مفصولة بفاصلة)', 'Auto sync (comma separated)')}</span>
+                <span className="font-medium">{t('auto-sync-comma-separated')}</span>
                 <Input
                   dir="ltr"
                   value={settingsForm.autoSyncTimes}
@@ -978,15 +973,15 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('بداية الوردية', 'Shift start')}</span>
+                <span className="font-medium">{t('shift-start')}</span>
                 <Input type="time" value={settingsForm.defaultShiftStart} onChange={(event) => setSettingsForm({ ...settingsForm, defaultShiftStart: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('نهاية الوردية', 'Shift end')}</span>
+                <span className="font-medium">{t('shift-end')}</span>
                 <Input type="time" value={settingsForm.defaultShiftEnd} onChange={(event) => setSettingsForm({ ...settingsForm, defaultShiftEnd: event.target.value })} />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('سماح التأخير (دقائق)', 'Grace (min)')}</span>
+                <span className="font-medium">{t('grace-min')}</span>
                 <Input
                   type="number"
                   dir="ltr"
@@ -995,7 +990,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">{t('سماح الانصراف المبكر (دقائق)', 'Early tolerance (min)')}</span>
+                <span className="font-medium">{t('early-tolerance-min')}</span>
                 <Input
                   type="number"
                   dir="ltr"
@@ -1005,7 +1000,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
               </label>
             </div>
             <div>
-              <p className="mb-2 text-sm font-medium">{t('أيام نهاية الأسبوع', 'Weekend days')}</p>
+              <p className="mb-2 text-sm font-medium">{t('weekend-days')}</p>
               <div className="flex flex-wrap gap-3">
                 {WEEKDAYS.map((day) => (
                   <label key={day.value} className="flex items-center gap-2 text-sm">
@@ -1026,10 +1021,10 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" onClick={saveSettings} disabled={busy}>
-                {t('حفظ الإعدادات', 'Save settings')}
+                {t('save-settings')}
               </Button>
               <Button type="button" variant="outline" onClick={downloadBackup} disabled={busy}>
-                <Download className="size-4" /> {t('نسخة احتياطية لقاعدة البيانات', 'Backup database')}
+                <Download className="size-4" /> {t('backup-database')}
               </Button>
             </div>
           </CardContent>

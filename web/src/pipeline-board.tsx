@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import { useMemo, useState } from 'react';
 import { Input } from './components/ui/input';
 import { Badge } from './components/ui/badge';
@@ -28,7 +29,7 @@ export function PipelineBoard({
   applications: Row[];
   candidates: Row[];
   vacancies: Row[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   setDialog: (dialog: Row) => void;
   onMove: (record: Row, stage: string) => Promise<void> | void;
@@ -83,32 +84,32 @@ export function PipelineBoard({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
         <label className="grid gap-1.5 text-sm">
-          <span className="font-medium">{t('الوظيفة','Vacancy')}</span>
+          <span className="font-medium">{t('vacancy')}</span>
           <select
-            aria-label={t('تصفية حسب الوظيفة','Filter by vacancy')}
+            aria-label={t('filter-by-vacancy')}
             className="h-9 w-60 rounded-md border border-border bg-background px-2 text-sm"
             value={vacancyId}
             onChange={event => setVacancyId(event.target.value)}
           >
-            <option value="">{t('كل الوظائف','All vacancies')}</option>
+            <option value="">{t('all-vacancies')}</option>
             {vacancies.filter(vacancy => vacancy.status !== 'archived').map(vacancy => (
               <option key={vacancy.id} value={vacancy.id}>{nameOf(vacancy, 'titleAr')}</option>
             ))}
           </select>
         </label>
         <label className="grid gap-1.5 text-sm">
-          <span className="font-medium">{t('بحث','Search')}</span>
+          <span className="font-medium">{t('search-2')}</span>
           <Input
             className="h-9 w-64"
             value={query}
             onChange={event => setQuery(event.target.value)}
-            placeholder={t('اسم المرشح أو الوظيفة','Candidate or vacancy')}
-            aria-label={t('بحث في الطلبات','Search applications')}
+            placeholder={t('candidate-or-vacancy')}
+            aria-label={t('search-applications')}
           />
         </label>
         <div className="ms-auto flex flex-wrap items-center gap-5 text-sm text-muted-foreground">
-          <span>{t(`${visible.length} طلباً في اللوحة`,`${visible.length} applications on the board`)}</span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex"><Badge variant="outline">{t('اسحب البطاقة','Drag a card')}</Badge>{t('كل نقل يُسجَّل في سجل الطلب','Every move is written to the application trail')}</span>
+          <span>{t('applications-on-the-board', [visible.length])}</span>
+          <span className="hidden items-center gap-1.5 sm:inline-flex"><Badge variant="outline">{t('drag-a-card')}</Badge>{t('every-move-is-written-to-the-application-trail')}</span>
         </div>
       </div>
 
@@ -172,14 +173,14 @@ export function PipelineBoard({
                         </button>
                         <div className="mt-2 flex items-center justify-between gap-2">
                           {application.score == null ? (
-                            <span className="text-xs text-muted-foreground">{t('بدون درجة','No score')}</span>
+                            <span className="text-xs text-muted-foreground">{t('no-score')}</span>
                           ) : (
                             <Badge variant={application.score >= 70 ? 'default' : 'secondary'} className="tabular-nums">{application.score}/100</Badge>
                           )}
                           {canEdit ? (
                             <select
-                              aria-label={t('نقل المرشح إلى مرحلة','Move candidate to stage')}
-                              title={t('نقل المرشح إلى مرحلة','Move candidate to stage')}
+                              aria-label={t('move-candidate-to-stage')}
+                              title={t('move-candidate-to-stage')}
                               className="h-7 max-w-28 rounded-md border border-border bg-background px-1 text-xs"
                               value={application.stage}
                               disabled={pending}
@@ -196,7 +197,7 @@ export function PipelineBoard({
                     );
                   })}
                   {!rows.length && (
-                    <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">{t('لا توجد طلبات هنا','No applications here')}</p>
+                    <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">{t('no-applications-here')}</p>
                   )}
                 </div>
               </section>

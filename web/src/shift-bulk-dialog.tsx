@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import { useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Search, Users } from 'lucide-react';
 import { Alert, AlertDescription } from './components/ui/alert';
@@ -8,7 +9,7 @@ import { Input } from './components/ui/input';
 import { Select } from './select-control';
 
 type Row = Record<string, any>;
-type T = (ar: string, en: string) => string;
+type T = Translator;
 type Api = (path: string, options?: RequestInit) => Promise<any>;
 
 type Props = {
@@ -77,17 +78,17 @@ export function ShiftBulkDialog({ employees, shifts, assignments, t, api, onClos
 
   const submit = async () => {
     setError('');
-    if (!shiftId) { setError(t('اختر الوردية أولاً.','Choose a shift first.')); return; }
-    if (!selected.size) { setError(t('اختر موظفاً واحداً على الأقل.','Choose at least one employee.')); return; }
-    if (!startDate) { setError(t('حدد تاريخ بداية التكليف.','Set the assignment start date.')); return; }
-    if (endDate && endDate < startDate) { setError(t('تاريخ النهاية يجب أن يلي تاريخ البداية.','The end date must follow the start date.')); return; }
+    if (!shiftId) { setError(t('choose-a-shift-first')); return; }
+    if (!selected.size) { setError(t('choose-at-least-one-employee')); return; }
+    if (!startDate) { setError(t('set-the-assignment-start-date')); return; }
+    if (endDate && endDate < startDate) { setError(t('the-end-date-must-follow-the-start-date')); return; }
     setBusy(true);
     let created = 0;
     let failed = 0;
     let index = 0;
     for (const employee of activeEmployees.filter((person) => selected.has(person.id))) {
       index += 1;
-      setProgress(t(`جارٍ التعيين ${index}/${selected.size} — ${nameOf(employee)}`, `Assigning ${index}/${selected.size} — ${nameOf(employee)}`));
+      setProgress(t('assigning-2', [index, selected.size, nameOf(employee)]));
       try {
         const existing = assignments.filter(
           (assignment) => assignment.employeeId === employee.id && assignment.status === 'active',
@@ -108,38 +109,35 @@ export function ShiftBulkDialog({ employees, shifts, assignments, t, api, onClos
             weekdays: weekdays.length ? weekdays : [0, 1, 2, 3, 4, 5, 6],
             status: 'active',
             source: 'manual',
-            changeReason: t('تعيين جماعي للورديات','Bulk shift assignment'),
+            changeReason: t('bulk-shift-assignment'),
           }),
         });
         created += 1;
       } catch (issue: any) {
         failed += 1;
-        setError((current) => `${current ? `${current}\n` : ''}${nameOf(employee)}: ${issue?.message || t('فشل التعيين','Assignment failed')}`);
+        setError((current) => `${current ? `${current}\n` : ''}${nameOf(employee)}: ${issue?.message || t('assignment-failed')}`);
       }
     }
     setBusy(false);
     setProgress('');
     if (created) onDone(created, failed);
-    else if (!failed) setError(t('لم يتم تعيين أي موظف.','No employee was assigned.'));
+    else if (!failed) setError(t('no-employee-was-assigned'));
   };
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent showCloseButton={false} className="max-h-[calc(100vh-48px)] gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-lg font-semibold">{t('تعيين وردية لعدة موظفين','Assign a shift to several employees')}</h2>
+          <h2 className="text-lg font-semibold">{t('assign-a-shift-to-several-employees')}</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {t(
-              'يعيّن الوردية للفترة المحددة. أي تكليف نشط سابق لنفس الموظف يُؤرشف تلقائياً قبل التعيين الجديد.',
-              'Assigns the shift for the chosen period. Any earlier active assignment for the same employee is archived automatically before the new one.',
-            )}
+            {t('assigns-the-shift-for-the-chosen-period-any-earlier')}
           </p>
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm">
-              <span className="font-medium">{t('الوردية','Shift')}</span>
+              <span className="font-medium">{t('shift')}</span>
               <Select value={shiftId} onChange={(event) => setShiftId(event.target.value)}>
                 {activeShifts.map((shift) => (
                   <option key={shift.id} value={shift.id}>
@@ -150,15 +148,15 @@ export function ShiftBulkDialog({ employees, shifts, assignments, t, api, onClos
               </Select>
             </label>
             <label className="grid gap-2 text-sm">
-              <span className="font-medium">{t('تاريخ بداية التكليف','Assignment start')}</span>
+              <span className="font-medium">{t('assignment-start')}</span>
               <Input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
             </label>
             <label className="grid gap-2 text-sm">
-              <span className="font-medium">{t('تاريخ النهاية (اتركه فارغاً للمفتوح)','End date (leave empty for open-ended)')}</span>
+              <span className="font-medium">{t('end-date-leave-empty-for-open-ended')}</span>
               <Input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
             </label>
             <div className="grid gap-2 text-sm">
-              <span className="font-medium">{t('أيام تطبيق الوردية','Days this shift applies')}</span>
+              <span className="font-medium">{t('days-this-shift-applies')}</span>
               <div className="flex flex-wrap gap-2">
                 {WEEKDAYS.map(([value, ar, en]) => (
                   <label key={value} className={'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ' + (weekdays.includes(value) ? 'border-primary bg-primary/5' : 'border-border')}>
@@ -177,23 +175,23 @@ export function ShiftBulkDialog({ employees, shifts, assignments, t, api, onClos
 
           <div className="rounded-lg border border-border">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-              <span className="inline-flex items-center gap-2 text-sm font-medium"><Users className="size-4" />{t('الموظفون','Employees')}</span>
+              <span className="inline-flex items-center gap-2 text-sm font-medium"><Users className="size-4" />{t('employees')}</span>
               <span className="text-xs text-muted-foreground">
-                {t(`المحددون ${selected.size} من ${activeEmployees.length}`, `${selected.size} of ${activeEmployees.length} selected`)}
+                {t('of-selected', [selected.size, activeEmployees.length])}
               </span>
             </div>
             <div className="relative px-3 pt-2">
               <Search className="pointer-events-none absolute start-5 top-4 size-4 text-muted-foreground" />
-              <Input className="ps-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('بحث بالاسم أو الهوية','Search name or ID')} />
+              <Input className="ps-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('search-name-or-id')} />
             </div>
             <div className="flex flex-wrap gap-2 px-3 py-2 text-xs">
               <Button type="button" variant="outline" size="sm" onClick={() => setSelected(new Set(people.map((person) => person.id)))}>
-                {t('تحديد الظاهرين', 'Select visible')}
+                {t('select-visible')}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => setSelected(new Set())}>
-                {t('إلغاء التحديد', 'Clear selection')}
+                {t('clear-selection')}
               </Button>
-              {visibleSelected > 0 && <span className="self-center text-muted-foreground">{t(`ظاهر محدد: ${visibleSelected}`, `visible selected: ${visibleSelected}`)}</span>}
+              {visibleSelected > 0 && <span className="self-center text-muted-foreground">{t('visible-selected', [visibleSelected])}</span>}
             </div>
             <div className="max-h-64 overflow-y-auto border-t border-border">
               {people.map((employee) => (
@@ -203,25 +201,22 @@ export function ShiftBulkDialog({ employees, shifts, assignments, t, api, onClos
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{employee.idNumber || ''}</span>
                 </label>
               ))}
-              {!people.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('لا يوجد موظفون مطابقون.','No matching employees.')}</p>}
+              {!people.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('no-matching-employees')}</p>}
             </div>
           </div>
 
           {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
           {error && <Alert variant="destructive"><AlertCircle /><AlertDescription className="whitespace-pre-line">{error}</AlertDescription></Alert>}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {t(
-              'الوردية هنا للدوام البشري فقط؛ لا يُكتب أي شيء إلى جهاز البصمة.',
-              'This assignment is for HR scheduling only; nothing is written to the fingerprint terminal.',
-            )}
+            {t('this-assignment-is-for-hr-scheduling-only-nothing-is')}
           </p>
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{t('إلغاء','Cancel')}</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{t('cancel')}</Button>
           <Button type="button" onClick={submit} disabled={busy || !selected.size || !shiftId}>
             <CheckCircle2 className="size-4" />
-            {busy ? t('جارٍ التعيين…','Assigning…') : t(`تعيين ${selected.size || ''} موظف`, `Assign ${selected.size || ''} employee(s)`)}
+            {busy ? t('assigning') : t('assign-employee-s', [selected.size || ''])}
           </Button>
         </div>
       </DialogContent>

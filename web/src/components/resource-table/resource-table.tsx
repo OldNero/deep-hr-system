@@ -223,165 +223,165 @@ export function ResourceTable({
     );
   const columns: Row = {
     candidates: [
-      ["nameAr", t("المرشح", "Candidate")],
-      ["phone", t("الجوال", "Mobile")],
-      ["email", t("البريد", "Email")],
-      ["nationality", t("الجنسية", "Nationality")],
-      ["totalYears", t("سنوات الخبرة", "Years")],
-      ["educationLevel", t("المؤهل", "Education")],
-      ["status", t("الحالة", "Status")],
+      ["nameAr", t('candidate')],
+      ["phone", t('mobile')],
+      ["email", t('email-2')],
+      ["nationality", t('nationality')],
+      ["totalYears", t('years-2')],
+      ["educationLevel", t('education')],
+      ["status", t('status')],
     ],
     vacancies: [
-      ["titleAr", t("الوظيفة", "Vacancy")],
-      ["branchId", t("الفرع", "Branch")],
-      ["jobId", t("المسمى", "Job title")],
-      ["openings", t("الشواغر", "Openings")],
-      ["openedDate", t("تاريخ الفتح", "Opened")],
-      ["status", t("الحالة", "Status")],
+      ["titleAr", t('vacancy')],
+      ["branchId", t('branch')],
+      ["jobId", t('job-title')],
+      ["openings", t('openings')],
+      ["openedDate", t('opened')],
+      ["status", t('status')],
     ],
     applications: [
-      ["candidateId", t("المرشح", "Candidate")],
-      ["vacancyId", t("الوظيفة", "Vacancy")],
-      ["stage", t("المرحلة", "Stage")],
-      ["score", t("الدرجة", "Score")],
-      ["appliedDate", t("تاريخ التقديم", "Applied")],
-      ["decision", t("القرار", "Decision")],
+      ["candidateId", t('candidate')],
+      ["vacancyId", t('vacancy')],
+      ["stage", t('stage')],
+      ["score", t('score')],
+      ["appliedDate", t('applied')],
+      ["decision", t('decision')],
     ],
     interviews: [
-      ["applicationId", t("الطلب", "Application")],
-      ["scheduledAt", t("الموعد", "Scheduled")],
-      ["interviewerName", t("المقابل", "Interviewer")],
-      ["mode", t("الطريقة", "Mode")],
-      ["result", t("النتيجة", "Result")],
+      ["applicationId", t('application')],
+      ["scheduledAt", t('scheduled')],
+      ["interviewerName", t('interviewer')],
+      ["mode", t('mode')],
+      ["result", t('result')],
     ],
     privacyRequests: [
-      ["employee", t("الموظف", "Employee")],
-      ["type", t("نوع الطلب", "Request type")],
-      ["requestedDate", t("تاريخ الاستلام", "Received")],
-      ["dueDate", t("موعد المتابعة", "Follow-up")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["type", t('request-type')],
+      ["requestedDate", t('received')],
+      ["dueDate", t('follow-up')],
+      ["status", t('status')],
     ],
     processingPurposes: [
-      ["nameAr", t("الغرض", "Purpose")],
-      ["legalBasis", t("الأساس النظامي", "Legal basis")],
-      ["retentionDays", t("أيام الاحتفاظ", "Retention days")],
-      ["reviewDate", t("المراجعة القادمة", "Next review")],
-      ["status", t("الحالة", "Status")],
+      ["nameAr", t('purpose')],
+      ["legalBasis", t('legal-basis')],
+      ["retentionDays", t('retention-days')],
+      ["reviewDate", t('next-review')],
+      ["status", t('status')],
     ],
     shiftAssignments: [
-      ["employee", t("الموظف", "Employee")],
-      ["shiftId", t("الوردية", "Shift")],
-      ["startDate", t("من", "From")],
-      ["endDate", t("إلى", "To")],
-      ["weekdays", t("أيام العمل", "Workdays")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["shiftId", t('shift')],
+      ["startDate", t('from')],
+      ["endDate", t('to')],
+      ["weekdays", t('workdays')],
+      ["status", t('status')],
     ],
     reminderRules: [
-      ["nameAr", t("القاعدة", "Rule")],
-      ["thresholds", t("الأيام قبل الموعد", "Days before deadline")],
-      ["status", t("الحالة", "Status")],
+      ["nameAr", t('rule')],
+      ["thresholds", t('days-before-deadline')],
+      ["status", t('status')],
     ],
     employees: EMPLOYEE_COLUMNS.map(([k, ar, en]: [string, string, string]) => [
       k,
       t(ar, en),
     ]),
     attendance: [
-      ["employee", t("الموظف", "Employee")],
-      ["workDate", t("يوم العمل", "Work date")],
-      ["checkIn", t("الدخول", "Check-in")],
-      ["checkOut", t("الخروج", "Check-out")],
-      ["lateMinutes", t("التأخر (دقيقة)", "Late (min)")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["workDate", t('work-date')],
+      ["checkIn", t('check-in')],
+      ["checkOut", t('check-out')],
+      ["lateMinutes", t('late-min')],
+      ["status", t('status')],
     ],
     shifts: [
-      ["nameAr", t("الوردية", "Shift")],
-      ["branchId", t("الفرع", "Branch")],
-      ["startTime", t("البداية", "Start")],
-      ["endTime", t("النهاية", "End")],
-      ["breakMinutes", t("الاستراحة", "Break")],
+      ["nameAr", t('shift')],
+      ["branchId", t('branch')],
+      ["startTime", t('start')],
+      ["endTime", t('end-2')],
+      ["breakMinutes", t('break')],
     ],
     leave: [
-      ["employee", t("الموظف", "Employee")],
-      ["type", t("النوع", "Type")],
-      ["startDate", t("من", "From")],
-      ["endDate", t("إلى", "To")],
-      ["days", t("الأيام", "Days")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["type", t('type')],
+      ["startDate", t('from')],
+      ["endDate", t('to')],
+      ["days", t('days-2')],
+      ["status", t('status')],
     ],
     advances: [
-      ["employee", t("الموظف", "Employee")],
-      ["requestDate", t("تاريخ الطلب", "Requested")],
-      ["amountHalala", t("المبلغ", "Principal")],
-      ["outstandingHalala", t("المتبقي", "Outstanding")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["requestDate", t('requested')],
+      ["amountHalala", t('principal')],
+      ["outstandingHalala", t('outstanding-2')],
+      ["status", t('status')],
     ],
     deductions: [
-      ["employee", t("الموظف", "Employee")],
-      ["period", t("الفترة", "Period")],
-      ["category", t("الفئة", "Category")],
-      ["amountHalala", t("المبلغ", "Amount")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["period", t('period')],
+      ["category", t('category')],
+      ["amountHalala", t('amount')],
+      ["status", t('status')],
     ],
     shortages: [
-      ["businessDate", t("يوم العمل", "Business date")],
-      ["branchId", t("الفرع", "Branch")],
-      ["till", t("الصندوق", "Till")],
-      ["varianceHalala", t("الفرق", "Variance")],
-      ["status", t("الحالة", "Status")],
+      ["businessDate", t('business-date')],
+      ["branchId", t('branch')],
+      ["till", t('till')],
+      ["varianceHalala", t('variance')],
+      ["status", t('status')],
     ],
     payroll: [
-      ["period", t("شهر الرواتب", "Payroll month")],
-      ["branchId", t("الفرع", "Branch")],
-      ["total", t("صافي تقديري", "Estimated net")],
-      ["status", t("الحالة", "Status")],
+      ["period", t('payroll-month')],
+      ["branchId", t('branch')],
+      ["total", t('estimated-net')],
+      ["status", t('status')],
     ],
     documents: [
-      ["employee", t("الموظف", "Employee")],
-      ["name", t("الوثيقة", "Document")],
-      ["type", t("النوع", "Type")],
-      ["expiryDate", t("انتهاء الصلاحية", "Expiry")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["name", t('document-2')],
+      ["type", t('type')],
+      ["expiryDate", t('expiry')],
+      ["status", t('status')],
     ],
     contracts: [
-      ["employee", t("الموظف", "Employee")],
-      ["type", t("نوع العقد", "Contract type")],
-      ["startDate", t("البداية", "Start")],
-      ["endDate", t("الانتهاء", "End")],
-      ["status", t("الحالة", "Status")],
+      ["employee", t('employee')],
+      ["type", t('contract-type')],
+      ["startDate", t('start')],
+      ["endDate", t('end')],
+      ["status", t('status')],
     ],
     customFields: [
-      ["labelAr", t("اسم الحقل", "Field name")],
-      ["key", t("المفتاح الثابت", "Stable key")],
-      ["type", t("النوع", "Type")],
-      ["classification", t("تصنيف الوصول", "Classification")],
-      ["status", t("الحالة", "Status")],
+      ["labelAr", t('field-name')],
+      ["key", t('stable-key')],
+      ["type", t('type')],
+      ["classification", t('classification-2')],
+      ["status", t('status')],
     ],
     branches: [
-      ["nameAr", t("الاسم", "Name")],
-      ["code", t("الرمز", "Code")],
-      ["address", t("العنوان", "Address")],
-      ["status", t("الحالة", "Status")],
+      ["nameAr", t('name')],
+      ["code", t('code')],
+      ["address", t('address')],
+      ["status", t('status')],
     ],
     departments: [
-      ["nameAr", t("الاسم بالعربية", "Arabic name")],
-      ["nameEn", t("الاسم بالإنجليزية", "English name")],
+      ["nameAr", t('arabic-name')],
+      ["nameEn", t('english-name')],
     ],
     jobs: [
-      ["occupationCode", t("الرمز المهني", "Occupation code")],
-      ["nameAr", t("المسمى بالعربية", "Arabic title")],
-      ["occupationGroup", t("المجموعة المهنية", "Occupation group")],
-      ["nameEn", t("المسمى بالإنجليزية", "English title")],
+      ["occupationCode", t('occupation-code')],
+      ["nameAr", t('arabic-title')],
+      ["occupationGroup", t('occupation-group')],
+      ["nameEn", t('english-title')],
     ],
     policies: [
-      ["nameAr", t("السياسة", "Policy")],
-      ["category", t("الفئة", "Category")],
-      ["effectiveDate", t("السريان", "Effective from")],
-      ["status", t("الحالة", "Status")],
+      ["nameAr", t('policy')],
+      ["category", t('category')],
+      ["effectiveDate", t('effective-from')],
+      ["status", t('status')],
     ],
   };
   const cols = columns[collection] || [
-    ["nameAr", t("الاسم", "Name")],
-    ["status", t("الحالة", "Status")],
+    ["nameAr", t('name')],
+    ["status", t('status')],
   ];
   if (collection === "employees") {
     const fieldKey = localStorage.getItem("deep-hr-custom-column");
@@ -466,29 +466,26 @@ export function ResourceTable({
       {!compact && collection === "employees" && gap && (
         <div className="drilldown-bar">
           <Filter size={14} />
-          {t("مرشّح النواقص", "Missing-data filter")}: {gapName(gap)} ·{" "}
-          {t(
-            `${countText(rows.length)} سجل`,
-            `${countText(rows.length)} records`
-          )}
+          {t('missing-data-filter')}: {gapName(gap)} ·{" "}
+          {t('records-2', [countText(rows.length)])}
           <button className="text-button" onClick={() => setGap("")}>
             <X size={12} />
-            {t("مسح المرشح", "Clear filter")}
+            {t('clear-filter')}
           </button>
         </div>
       )}
       {!compact && drilldown?.collection === collection && (
         <div className="drilldown-bar">
           <CalendarDays size={14} />
-          {t("تقرير الفترة", "Period report")}: {drilldown?.month}{" "}
+          {t('period-report')}: {drilldown?.month}{" "}
           {drilldown?.type === "annual"
-            ? t("· إجازة سنوية", "· Annual leave")
+            ? t('annual-leave')
             : drilldown?.type === "sick"
-            ? t("· إجازة مرضية", "· Sick leave")
+            ? t('sick-leave')
             : ""}
           <button className="text-button" onClick={() => setDrilldown(null)}>
             <X size={12} />
-            {t("مسح المرشح", "Clear filter")}
+            {t('clear-filter')}
           </button>
         </div>
       )}
@@ -525,7 +522,7 @@ export function ResourceTable({
         <div className="table-refine">
           <Filter size={14} />
           <Select
-            aria-label={t("تصفية بحقل مخصص", "Filter by custom field")}
+            aria-label={t('filter-by-custom-field')}
             value={customFilter}
             onChange={(e: any) => {
               setCustomFilter(e.target.value);
@@ -534,7 +531,7 @@ export function ResourceTable({
             }}
           >
             <option value="">
-              {t("تصفية بمعلومات إضافية", "Filter additional information")}
+              {t('filter-additional-information')}
             </option>
             {customOptions.map((f: any) => (
               <option key={f.key} value={f.key}>
@@ -545,7 +542,7 @@ export function ResourceTable({
           {customFilter && (
             <Input
               className="h-9 w-44"
-              aria-label={t("قيمة المرشح", "Filter value")}
+              aria-label={t('filter-value-2')}
               type={
                 customOptions.find((f: any) => f.key === customFilter)?.type ===
                 "date"
@@ -553,7 +550,7 @@ export function ResourceTable({
                   : "text"
               }
               value={customFilterValue}
-              placeholder={t("القيمة المطلوبة...", "Filter value…")}
+              placeholder={t('filter-value')}
               onChange={(e) => {
                 setCustomFilterValue(e.target.value);
                 setCurrentPage(1);
@@ -567,7 +564,7 @@ export function ResourceTable({
                 setCustomFilter("");
                 setCustomFilterValue("");
               }}
-              aria-label={t("مسح المرشح", "Clear filter")}
+              aria-label={t('clear-filter')}
             >
               <X size={14} />
             </button>
@@ -577,10 +574,10 @@ export function ResourceTable({
       {selected.length > 0 && (
         <div className="selection-bar">
           <span>
-            {countText(selected.length)} {t("سجلات محددة", "records selected")}
+            {countText(selected.length)} {t('records-selected')}
           </span>
           <button className="text-button" onClick={() => setSelected([])}>
-            {t("إلغاء التحديد", "Clear selection")}
+            {t('clear-selection')}
           </button>
           {can("exports") && (
             <a
@@ -588,7 +585,7 @@ export function ResourceTable({
                 ","
               )}&lang=${lang}`}
             >
-              {t("تصدير المحدد", "Export selected")}
+              {t('export-selected')}
             </a>
           )}
         </div>
@@ -612,7 +609,7 @@ export function ResourceTable({
                   {!compact && (
                     <TableHead className="w-10">
                       <Checkbox
-                        aria-label={t("تحديد الكل", "Select all")}
+                        aria-label={t('select-all')}
                         checked={
                           selected.length === rows.length && rows.length > 0
                         }
@@ -627,7 +624,7 @@ export function ResourceTable({
                   {shownCols.map(([key, title]: string[]) => (
                     <TableHead key={key}>{title}</TableHead>
                   ))}
-                  <TableHead>{t("الإجراءات", "Actions")}</TableHead>
+                  <TableHead>{t('actions-2')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -638,7 +635,7 @@ export function ResourceTable({
                       {!compact && (
                         <TableCell className="w-10">
                           <Checkbox
-                            aria-label={t("تحديد السجل", "Select record")}
+                            aria-label={t('select-record')}
                             checked={selected.includes(r.id)}
                             onCheckedChange={(checked) =>
                               setSelected(

@@ -1,3 +1,4 @@
+import {type Translator} from '../../i18n';
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -6,7 +7,7 @@ type ResourcePaginationProps = {
   tablePage: number;
   setTablePage: (page: number) => void;
   countText: (value: number) => string;
-  t: (ar: string, en: string) => string;
+  t: Translator;
 };
 
 export function ResourcePagination({
@@ -34,7 +35,7 @@ export function ResourcePagination({
           type="button"
           variant="outline"
           size="icon"
-          aria-label={t("الصفحة السابقة", "Previous page")}
+          aria-label={t('previous-page')}
           disabled={tablePage === 1}
           onClick={() => setTablePage(tablePage - 1)}
         >
@@ -45,7 +46,7 @@ export function ResourcePagination({
           type="button"
           variant="outline"
           size="icon"
-          aria-label={t("الصفحة التالية", "Next page")}
+          aria-label={t('next-page')}
           disabled={tablePage * 10 >= rowsCount}
           onClick={() => setTablePage(tablePage + 1)}
         >

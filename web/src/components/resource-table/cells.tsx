@@ -42,7 +42,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
     if (r.score == null) {
       return (
         <span className="text-xs text-muted-foreground">
-          {t("لا يوجد نص", "No text")}
+          {t('no-text')}
         </span>
       );
     }
@@ -61,13 +61,13 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
             variant="ghost"
             size="icon"
             className="size-6"
-            aria-label={t("تفاصيل الدرجة", "Score breakdown")}
-            title={t("تفاصيل الدرجة", "Score breakdown")}
+            aria-label={t('score-breakdown')}
+            title={t('score-breakdown')}
             onClick={() =>
               ctx.setDialog?.({
                 kind: "score-breakdown",
                 record: r,
-                title: t("تفاصيل درجة المطابقة", "Match score breakdown"),
+                title: t('match-score-breakdown'),
               })
             }
           >
@@ -134,11 +134,11 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
             {name(e) || "—"}
             {collection === "employees" && hasNewBadge(e) && (
               <UiBadge variant="secondary" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                {t("جديد", "New")}
+                {t('new')}
               </UiBadge>
             )}
             {collection === "employees" && hasSupervisorBadge(e) && (
-              <UiBadge variant="outline">{t("مشرف فرع", "Supervisor")}</UiBadge>
+              <UiBadge variant="outline">{t('supervisor')}</UiBadge>
             )}
           </span>
           {e.iqamaNumber && (
@@ -154,10 +154,10 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
     return r.leaveBalance?.accrualStartDate ? (
       <span className="tabular">
         {Number(r.leaveBalance.availableDays || 0).toFixed(2)}{" "}
-        {t("يوم", "days")}
+        {t('days-3')}
       </span>
     ) : (
-      <span className="muted">{t("تاريخ غير متوفر", "Date unavailable")}</span>
+      <span className="muted">{t('date-unavailable')}</span>
     );
   if (key === "shiftId") {
     const sh = safeRows(data.shifts).find((s: any) => s.id === r.shiftId);
@@ -252,16 +252,16 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
     return (
       (
         {
-          access: t("وصول", "Access"),
-          correction: t("تصحيح", "Correction"),
-          deletion: t("حذف", "Deletion"),
-          restriction: t("تقييد", "Restriction"),
-          annual: t("سنوية", "Annual"),
-          sick: t("مرضية", "Sick"),
-          fixed: t("محدد المدة", "Fixed term"),
-          indefinite: t("غير محدد المدة", "Indefinite"),
-          iqama: t("هوية / إقامة", "Identity / iqama"),
-          passport: t("جواز سفر", "Passport"),
+          access: t('access'),
+          correction: t('correction'),
+          deletion: t('deletion'),
+          restriction: t('restriction'),
+          annual: t('annual'),
+          sick: t('sick'),
+          fixed: t('fixed-term'),
+          indefinite: t('indefinite'),
+          iqama: t('identity-iqama'),
+          passport: t('passport'),
         } as Row
       )[r[key]] ||
       r[key] ||

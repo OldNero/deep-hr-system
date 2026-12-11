@@ -1,3 +1,4 @@
+import {type Translator} from '../../i18n';
 import { Download, Printer, Search, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ type ResourceToolbarProps = {
   sponsorship: string;
   attendanceReportQuery: string;
   onColumns: () => void;
-  t: (ar: string, en: string) => string;
+  t: Translator;
 };
 
 export function ResourceToolbar({
@@ -42,15 +43,12 @@ export function ResourceToolbar({
       <div className="relative min-w-48 flex-1 sm:max-w-sm">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          aria-label={t("بحث في السجلات", "Search records")}
+          aria-label={t('search-records-2')}
           className="ps-9"
           placeholder={
             collection === "employees"
-              ? t(
-                  "ابحث بالاسم، رقم الهوية / الإقامة، أو بيانات الموظف...",
-                  "Search name, ID/Iqama number or details…"
-                )
-              : t("ابحث في السجلات...", "Search records…")
+              ? t('search-name-id-iqama-number-or-details')
+              : t('search-records')
           }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -58,18 +56,18 @@ export function ResourceToolbar({
       </div>
       <div className="toolbar-actions">
         <UiSelect value={sort || "recent"} onValueChange={(value) => setSort(value)}>
-          <SelectTrigger size="sm" aria-label={t("ترتيب السجلات", "Sort records")} className="w-36">
+          <SelectTrigger size="sm" aria-label={t('sort-records')} className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="name">{t("ترتيب بالاسم", "Sort by name")}</SelectItem>
-            <SelectItem value="recent">{t("الأحدث أولاً", "Most recent")}</SelectItem>
+            <SelectItem value="name">{t('sort-by-name')}</SelectItem>
+            <SelectItem value="recent">{t('most-recent')}</SelectItem>
           </SelectContent>
         </UiSelect>
         {collection === "employees" && (
           <Button type="button" variant="outline" size="sm" onClick={onColumns}>
             <SlidersHorizontal size={15} />
-            {t("الأعمدة", "Columns")}
+            {t('columns')}
           </Button>
         )}
         {can("reports") && can("print") && (
@@ -87,7 +85,7 @@ export function ResourceToolbar({
             }`}
           >
             <Printer size={15} />
-            {t("طباعة", "Print")}
+            {t('print')}
           </a>
           </Button>
         )}
@@ -105,7 +103,7 @@ export function ResourceToolbar({
             }`}
           >
             <Download size={15} />
-            {t("تصدير", "Export")}
+            {t('export')}
           </a>
           </Button>
         )}

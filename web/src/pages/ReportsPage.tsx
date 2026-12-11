@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import {
   BarChart3, CalendarDays, Clock3, Coins, Download, Eye, FileText, Files, History, Info,
@@ -11,7 +12,7 @@ import {
 } from '@/components/ui/select';
 
 type Props = {
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   branch: string;
   setBranch: (value: string) => void;
@@ -63,7 +64,7 @@ export function ReportsPage(props: Props) {
   return (
     <>
       <PageHeading
-        description={t('تقارير من سجلات الشركة، خاضعة لصلاحيات الحقول والفروع نفسها.', 'Reports from company records, with the same field and branch permissions.')}
+        description={t('reports-from-company-records-with-the-same-field-and')}
       />
 
       {!can('reports') ? (
@@ -71,8 +72,8 @@ export function ReportsPage(props: Props) {
           <CardContent className="py-2">
             {React.createElement(Empty as any, {
               icon: LockKeyhole,
-              title: t('التقارير غير متاحة لحسابك', 'Reports are not available to your account'),
-              text: t('يمكن لمدير النظام منح صلاحيات التقارير والتصدير بشكل مستقل.', 'An administrator can grant report and export permissions separately.'),
+              title: t('reports-are-not-available-to-your-account'),
+              text: t('an-administrator-can-grant-report-and-export'),
             })}
           </CardContent>
         </Card>
@@ -81,15 +82,15 @@ export function ReportsPage(props: Props) {
           <Card className="mb-4">
             <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[180px_220px_1fr] lg:items-end">
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{t('الفترة', 'Period')}</span>
+                <span className="text-xs font-medium text-muted-foreground">{t('period')}</span>
                 <Input type="month" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{t('الفرع', 'Branch')}</span>
+                <span className="text-xs font-medium text-muted-foreground">{t('branch')}</span>
                 <Select value={branch} onValueChange={setBranch}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">{t('جميع الفروع', 'All branches')}</SelectItem>
+                    <SelectItem value="all">{t('all-branches')}</SelectItem>
                     {branchOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                     ))}
@@ -98,7 +99,7 @@ export function ReportsPage(props: Props) {
               </label>
               <p className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Info className="size-4 shrink-0" />
-                {t('يظهر تاريخ الإعداد والمرشحات في الملفات المصدّرة.', 'Exports include preparation date and selected filters.')}
+                {t('exports-include-preparation-date-and-selected-filters')}
               </p>
             </CardContent>
           </Card>
@@ -112,26 +113,26 @@ export function ReportsPage(props: Props) {
                   </span>
                   <h3 className="mt-3 text-sm font-semibold">{t(ar, en)}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {t('بيانات قابلة للمراجعة والتسوية من السجلات المسموحة.', 'Review and reconcile data from your permitted records.')}
+                    {t('review-and-reconcile-data-from-your-permitted-records')}
                   </p>
 
                   <div className="mt-4 flex items-center gap-1.5 border-t border-border pt-3">
                     <Button variant="outline" size="sm" onClick={() => openRecords(key)}>
-                      <Eye /> {t('عرض السجلات', 'View records')}
+                      <Eye /> {t('view-records')}
                     </Button>
                     <div className="ms-auto flex items-center gap-1">
                       {can('print') && (
-                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('عرض تقرير قابل للطباعة', 'Open printable report')}>
+                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('open-printable-report')}>
                           <a target="_blank" rel="noreferrer" href={href(key, 'html')}><Printer /></a>
                         </Button>
                       )}
                       {can('print') && can('exports') && (
-                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('تنزيل PDF', 'Download PDF')}>
+                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('download-pdf-2')}>
                           <a target="_blank" rel="noreferrer" href={href(key, 'pdf')}><FileText /></a>
                         </Button>
                       )}
                       {can('exports') && (
-                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('تصدير CSV', 'Export CSV')}>
+                        <Button asChild variant="ghost" size="icon-sm" aria-label={t('export-csv')}>
                           <a href={href(key, 'csv')}><Download /></a>
                         </Button>
                       )}

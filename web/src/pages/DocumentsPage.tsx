@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ type Props = {
   openForm: (collection: string) => void;
   configs: Record<string, any>;
   scoped: (collection: string) => any[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   ResourceTable: React.ComponentType<{ collection: string }>;
   PageHeading: React.ComponentType<any>;
   isAdmin: boolean;
@@ -25,10 +26,7 @@ export function DocumentsPage(props: Props) {
   return (
     <>
       <PageHeading
-        description={t(
-          'وثائق محمية، عقود محفوظة، ومتابعة دقيقة لمواعيد الانتهاء.',
-          'Protected documents, preserved contracts and clear expiry tracking.',
-        )}
+        description={t('protected-documents-preserved-contracts-and-clear')}
         action={() => openForm(collection)}
         actionLabel={t(`إضافة ${configs[collection].singular[0]}`, `Add ${configs[collection].singular[1]}`)}
         extra={isAdmin && can('attachments') ? (
@@ -39,7 +37,7 @@ export function DocumentsPage(props: Props) {
               setForm({ classification: 'general' });
             }}
           >
-            <Upload /> {t('رفع مرفق', 'Upload attachment')}
+            <Upload /> {t('upload-attachment')}
           </Button>
         ) : null}
       />
@@ -47,13 +45,13 @@ export function DocumentsPage(props: Props) {
       <Tabs value={collection} onValueChange={setTab} className="mb-4">
         <TabsList className="h-auto w-full flex-wrap justify-start">
           <TabsTrigger value="documents">
-            {t('الوثائق', 'Documents')}
+            {t('documents')}
             <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
               {scoped('documents').length}
             </span>
           </TabsTrigger>
           <TabsTrigger value="contracts">
-            {t('عقود العمل', 'Employment contracts')}
+            {t('employment-contracts')}
             <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
               {scoped('contracts').length}
             </span>

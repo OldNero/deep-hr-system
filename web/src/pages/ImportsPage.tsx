@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import {
   ArrowLeft, Check, Download, FileSpreadsheet, Plus, RefreshCw, ShieldCheck, Upload,
@@ -17,7 +18,7 @@ type Row = Record<string, any>;
 
 type Props = {
   data: any;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   fmtDate: (value: any) => string;
   countText: (value: number) => string;
@@ -79,7 +80,7 @@ export function ImportsPage(props: Props) {
   const chooseFile = async (file?: File) => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      setError(t('الحد الأقصى 5 ميغابايت', 'Maximum file size is 5 MB'));
+      setError(t('maximum-file-size-is-5-mb'));
       return;
     }
     setImportFile({ name: file.name, content: await readFile(file) });
@@ -92,11 +93,11 @@ export function ImportsPage(props: Props) {
   return (
     <>
       <PageHeading
-        description={t('من ملف الموظفين إلى سجلات منظّمة، مع مراجعة كل خطوة قبل الحفظ.', 'From your employee file to structured records, with a review before anything is saved.')}
+        description={t('from-your-employee-file-to-structured-records-with-a')}
         extra={can('exports') ? (
           <Button asChild variant="outline">
             <a href={`/api/imports/template.csv?lang=${lang}`}>
-              <Download /> {t('تنزيل نموذج الاستيراد', 'Download import template')}
+              <Download /> {t('download-import-template')}
             </a>
           </Button>
         ) : null}
@@ -127,14 +128,14 @@ export function ImportsPage(props: Props) {
                 <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Upload className="size-6" />
                 </span>
-                <h2 className="text-base font-semibold">{t('ارفع ملف بيانات الموظفين', 'Upload your employee file')}</h2>
-                <p className="text-sm text-muted-foreground">{t('ملف Excel (.xlsx) أو CSV بترميز UTF-8', 'Excel (.xlsx) or UTF-8 CSV file')}</p>
+                <h2 className="text-base font-semibold">{t('upload-your-employee-file')}</h2>
+                <p className="text-sm text-muted-foreground">{t('excel-xlsx-or-utf-8-csv-file')}</p>
 
                 <label className={`inline-flex ${!isAdmin ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
                   <Button asChild variant={importFile ? 'secondary' : 'default'}>
                     <span>
                       {importFile ? <FileSpreadsheet /> : <Plus />}
-                      {importFile ? importFile.name : t('اختيار ملف', 'Choose a file')}
+                      {importFile ? importFile.name : t('choose-a-file')}
                     </span>
                   </Button>
                   <input
@@ -146,7 +147,7 @@ export function ImportsPage(props: Props) {
                   />
                 </label>
                 <span className="text-xs text-muted-foreground">
-                  {t('لا تتغير سجلات الشركة قبل موافقتك على الحفظ.', 'Company records stay unchanged until you commit the preview.')}
+                  {t('company-records-stay-unchanged-until-you-commit-the')}
                 </span>
               </div>
             </CardContent>
@@ -154,19 +155,19 @@ export function ImportsPage(props: Props) {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">{t('خيارات القراءة', 'Read options')}</CardTitle>
+              <CardTitle className="text-base">{t('read-options')}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-3">
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{t('ورقة الموظفين داخل Excel (اختياري)', 'Employee worksheet in Excel (optional)')}</span>
+                <span className="text-xs font-medium text-muted-foreground">{t('employee-worksheet-in-excel-optional')}</span>
                 <Input
                   value={importOptions.worksheet || ''}
-                  placeholder={t('مثال: قاعدة بيانات الموظفين', 'For example: Employees')}
+                  placeholder={t('for-example-employees')}
                   onChange={(event) => setImportOptions(({ mapping, ...rest }: Row) => ({ ...rest, worksheet: event.target.value || undefined }))}
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{t('رقم صف عناوين الأعمدة', 'Column header row')}</span>
+                <span className="text-xs font-medium text-muted-foreground">{t('column-header-row')}</span>
                 <Input
                   type="number"
                   min={1}
@@ -176,12 +177,12 @@ export function ImportsPage(props: Props) {
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{t('تنسيق التاريخ', 'Date format')}</span>
+                <span className="text-xs font-medium text-muted-foreground">{t('date-format')}</span>
                 <Select value={importOptions.dateFormat} onValueChange={(value) => setImportOptions({ ...importOptions, dateFormat: value })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="iso">YYYY-MM-DD</SelectItem>
-                    <SelectItem value="excel_serial">{t('تسلسل Excel الرقمي', 'Excel date serial')}</SelectItem>
+                    <SelectItem value="excel_serial">{t('excel-date-serial')}</SelectItem>
                   </SelectContent>
                 </Select>
               </label>
@@ -189,10 +190,10 @@ export function ImportsPage(props: Props) {
             <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <ShieldCheck className="size-4" />
-                {t('تُقرأ الملفات كبيانات فقط، دون تشغيل معادلات أو وحدات ماكرو.', 'Files are read as data, without running formulas or macros.')}
+                {t('files-are-read-as-data-without-running-formulas-or')}
               </span>
               <Button disabled={!importFile || !isAdmin || busy} onClick={previewImport}>
-                {t('مطابقة ومعاينة', 'Map & preview')} <ArrowLeft />
+                {t('map-preview')} <ArrowLeft />
               </Button>
             </CardContent>
           </Card>
@@ -202,17 +203,17 @@ export function ImportsPage(props: Props) {
           <Card>
             <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
               <div>
-                <CardTitle className="text-base">{t('الأعمدة المطابقة', 'Matched columns')}</CardTitle>
+                <CardTitle className="text-base">{t('matched-columns')}</CardTitle>
                 <p className="text-sm text-muted-foreground">{importFile?.name}</p>
               </div>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => setImportPreview(null)}>
-                {t('تغيير الملف', 'Change file')}
+                {t('change-file')}
               </Button>
             </CardHeader>
             <CardContent className="space-y-3">
               {JSON.stringify(importOptions) !== validatedImportOptions && (
                 <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
-                  {t('تغيّرت المطابقة. أعد التحقق لمراجعة النتائج قبل الحفظ.', 'Mapping changed. Revalidate to review the current results before committing.')}
+                  {t('mapping-changed-revalidate-to-review-the-current')}
                 </div>
               )}
               {importPreview.mappingErrors?.length > 0 && (
@@ -225,16 +226,16 @@ export function ImportsPage(props: Props) {
                   <div key={index} className="rounded-md border border-border px-3 py-2">
                     <p className="truncate text-xs text-muted-foreground">{header}</p>
                     <p className={`mt-0.5 text-sm ${importPreview.mapping?.[index] ? 'font-medium' : 'text-muted-foreground'}`}>
-                      {importPreview.mapping?.[index] ? importFieldLabel(importPreview.mapping[index], lang) : t('غير مستورد', 'Not imported')}
+                      {importPreview.mapping?.[index] ? importFieldLabel(importPreview.mapping[index], lang) : t('not-imported')}
                     </p>
                   </div>
-                )) : <p className="text-sm text-muted-foreground">{t('تم التعرف على أعمدة الملف', 'File columns detected')}</p>}
+                )) : <p className="text-sm text-muted-foreground">{t('file-columns-detected')}</p>}
               </div>
             </CardContent>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <span className="text-xs text-muted-foreground">{t('تُطابق الأعمدة بأسمائها العربية، والناس برقم الهوية.', 'Columns are matched by their Arabic header, people by identity number.')}</span>
+              <span className="text-xs text-muted-foreground">{t('columns-are-matched-by-their-arabic-header-people-by')}</span>
               <Button variant="outline" size="sm" onClick={previewImport} disabled={busy}>
-                <RefreshCw /> {t('إعادة التحقق', 'Revalidate')}
+                <RefreshCw /> {t('revalidate')}
               </Button>
             </CardContent>
           </Card>
@@ -242,29 +243,29 @@ export function ImportsPage(props: Props) {
           <Card>
             <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
               <div>
-                <CardTitle className="text-base">{t('معاينة نتائج الاستيراد', 'Import preview')}</CardTitle>
-                <p className="text-sm text-muted-foreground">{t('راجع الأخطاء والتحديثات المقترحة قبل الحفظ.', 'Review errors and proposed updates before committing.')}</p>
+                <CardTitle className="text-base">{t('import-preview')}</CardTitle>
+                <p className="text-sm text-muted-foreground">{t('review-errors-and-proposed-updates-before-committing')}</p>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Badge className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">{countText(validRows)} {t('صالح', 'valid')}</Badge>
-                <Badge variant="destructive">{countText(errorRows)} {t('يحتاج تصحيح', 'with errors')}</Badge>
+                <Badge className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">{countText(validRows)} {t('valid-2')}</Badge>
+                <Badge variant="destructive">{countText(errorRows)} {t('with-errors')}</Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {importPreview.alreadyCommitted && (
                 <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
-                  {t('هذا الملف نفسه سبق استيراده. المتابعة ستحدّث الموظفين الموجودين بنفس رقم الهوية بدل إنشاء سجلات مكررة، دون تغيير من لم يتغير.', 'This exact workbook was imported before. Committing updates the existing employees that share an identity number instead of creating duplicates; rows that did not change stay as they are.')}
+                  {t('this-exact-workbook-was-imported-before-committing')}
                 </div>
               )}
               <div className="overflow-x-auto rounded-md border border-border">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>{t('السطر', 'Row')}</TableHead>
-                      <TableHead>{t('رقم الهوية / الإقامة', 'National ID / iqama')}</TableHead>
-                      <TableHead>{t('الاسم', 'Name')}</TableHead>
-                      <TableHead>{t('الإجراء', 'Action')}</TableHead>
-                      <TableHead>{t('الملاحظات', 'Validation')}</TableHead>
+                      <TableHead>{t('row')}</TableHead>
+                      <TableHead>{t('national-id-iqama')}</TableHead>
+                      <TableHead>{t('name')}</TableHead>
+                      <TableHead>{t('action-2')}</TableHead>
+                      <TableHead>{t('validation')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -277,13 +278,13 @@ export function ImportsPage(props: Props) {
                         </TableCell>
                         <TableCell className="text-sm">{row.data?.nameAr || row.data?.nameEn || '—'}</TableCell>
                         <TableCell className="text-sm">
-                          {({ create: t('إضافة', 'Create'), update: t('تحديث', 'Update'), skip: t('تخطي', 'Skip'), skipped: t('تخطي', 'Skip') } as Row)[row.action] || '—'}
+                          {({ create: t('create'), update: t('update'), skip: t('skip'), skipped: t('skip') } as Row)[row.action] || '—'}
                         </TableCell>
                         <TableCell className="max-w-80 text-xs">
                           {row.errors?.length ? (
                             <span className="text-destructive">{row.errors.map((item: any) => typeof item === 'string' ? item : item.message).join(' · ')}</span>
                           ) : (
-                            <span className="text-emerald-700 dark:text-emerald-400">{t('صالح للاستيراد', 'Ready to import')}</span>
+                            <span className="text-emerald-700 dark:text-emerald-400">{t('ready-to-import')}</span>
                           )}
                           {row.warnings?.length > 0 && <span className="mt-1 block text-amber-700 dark:text-amber-400">{row.warnings.join(' · ')}</span>}
                           {ImportRowChanges(row)}
@@ -295,10 +296,10 @@ export function ImportsPage(props: Props) {
               </div>
             </CardContent>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <span className="text-xs text-muted-foreground">{t('تُحفظ الصفوف الصالحة فقط، مع حماية من تكرار الدفعة.', 'Only valid rows are committed, with batch retry protection.')}</span>
+              <span className="text-xs text-muted-foreground">{t('only-valid-rows-are-committed-with-batch-retry')}</span>
               <div className="flex flex-wrap gap-1.5">
                 <Button asChild variant="outline" size="sm">
-                  <a href={`/api/imports/${importPreview.id}/errors.csv`}><Download /> {t('تقرير الأخطاء', 'Error report')}</a>
+                  <a href={`/api/imports/${importPreview.id}/errors.csv`}><Download /> {t('error-report')}</a>
                 </Button>
                 <Button
                   disabled={!canCommitImport(importPreview, isAdmin, busy, importOptions, validatedImportOptions)}
@@ -310,9 +311,9 @@ export function ImportsPage(props: Props) {
                     setSelectedMapping('');
                     setImportOptions({ ...defaultImportOptions });
                     setValidatedImportOptions('');
-                  }, t('تم استيراد السجلات الصالحة', 'Valid records imported'))}
+                  }, t('valid-records-imported'))}
                 >
-                  <Check /> {t('حفظ الصفوف الصالحة', 'Commit valid rows')}
+                  <Check /> {t('commit-valid-rows')}
                 </Button>
               </div>
             </CardContent>
@@ -322,7 +323,7 @@ export function ImportsPage(props: Props) {
 
       <Card className="mt-4">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">{t('دفعات الاستيراد السابقة', 'Previous import batches')}</CardTitle>
+          <CardTitle className="text-base">{t('previous-import-batches')}</CardTitle>
         </CardHeader>
         <CardContent>
           {safeRows(data.imports).length ? (
@@ -330,10 +331,10 @@ export function ImportsPage(props: Props) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('الملف', 'File')}</TableHead>
-                    <TableHead>{t('التاريخ', 'Date')}</TableHead>
-                    <TableHead>{t('الحالة', 'Status')}</TableHead>
-                    <TableHead>{t('النتائج', 'Results')}</TableHead>
+                    <TableHead>{t('file')}</TableHead>
+                    <TableHead>{t('date')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead>{t('results')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -345,7 +346,7 @@ export function ImportsPage(props: Props) {
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-2">
                           <Button asChild variant="link" size="sm" className="h-auto px-0">
-                            <a href={`/api/imports/${row.id}/errors.csv`}>{t('تقرير الأخطاء', 'Error report')}</a>
+                            <a href={`/api/imports/${row.id}/errors.csv`}>{t('error-report')}</a>
                           </Button>
                           {isAdmin && row.status === 'committed' && (
                             <Button
@@ -356,7 +357,7 @@ export function ImportsPage(props: Props) {
                                 setForm({ reason: '' });
                               }}
                             >
-                              {t('التراجع الآمن', 'Safe rollback')}
+                              {t('safe-rollback')}
                             </Button>
                           )}
                           {isAdmin && (
@@ -368,7 +369,7 @@ export function ImportsPage(props: Props) {
                                 setForm({ reason: '' });
                               }}
                             >
-                              {t('نقل للسلة', 'Move to bin')}
+                              {t('move-to-bin-2')}
                             </Button>
                           )}
                         </div>
@@ -379,7 +380,7 @@ export function ImportsPage(props: Props) {
               </Table>
             </div>
           ) : (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t('لم يتم استيراد أي دفعة بعد.', 'No import batches yet.')}</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{t('no-import-batches-yet')}</p>
           )}
         </CardContent>
       </Card>

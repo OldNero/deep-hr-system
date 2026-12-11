@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import {
   ArrowUpRight, Bell, Building2, CalendarClock, CalendarDays, CheckCircle2,
   ChevronLeft, Clock3, Coins, FileText, Info, ShieldCheck, Upload, Users, Wallet,
@@ -15,7 +16,7 @@ export type DashboardPageProps = {
   data: Row;
   user: Row | null;
   lang: 'ar' | 'en';
-  t: (ar: string, en: string) => string;
+  t: Translator;
   scoped: (key: string) => Row[];
   activeEmployees: Row[];
   findEmployee: (id: string) => Row;
@@ -54,7 +55,7 @@ export function DashboardPage(props: DashboardPageProps) {
   const dayLabel = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   }).format(new Date(`${today}T12:00:00+03:00`));
-  const firstName = String(user?.name || user?.adminName || t('مدير النظام', 'Administrator')).split(' ')[0];
+  const firstName = String(user?.name || user?.adminName || t('administrator')).split(' ')[0];
   const countText = (value: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB').format(value);
 
   const todayAttendance = scoped('attendance').filter(row => row.workDate === today);
@@ -99,7 +100,7 @@ export function DashboardPage(props: DashboardPageProps) {
     : (count === 1 ? 'day' : 'days');
   const expiring: Row[] = [];
   for (const employee of activeEmployees) {
-    for (const [key, label] of [['iqamaExpiry', t('الإقامة', 'Iqama')], ['contractEndDate', t('العقد', 'Contract')]] as [string, string][]) {
+    for (const [key, label] of [['iqamaExpiry', t('iqama')], ['contractEndDate', t('contract')]] as [string, string][]) {
       const days = daysLeft(String(employee[key] || ''));
       if (days !== null && days <= 90) expiring.push({ employee, kind: label, date: employee[key], days });
     }
@@ -115,8 +116,8 @@ export function DashboardPage(props: DashboardPageProps) {
   const payrollLines = rows(payroll?.lines);
   const payrollOpen = payrollLines.filter(line => line.calculationStatus !== 'complete').length;
   const payrollStatus: Row = {
-    draft: t('مسودة', 'Draft'), calculated: t('محسوب', 'Calculated'), validated: t('مُتحقَّق', 'Validated'),
-    approved: t('معتمد', 'Approved'), locked: t('مقفل', 'Locked'), settled: t('مُصرَّف', 'Settled'),
+    draft: t('draft'), calculated: t('calculated'), validated: t('validated-2'),
+    approved: t('approved-2'), locked: t('locked'), settled: t('settled-2'),
   };
 
   const week = Array.from({ length: 7 }, (_, index) => {
@@ -136,12 +137,12 @@ export function DashboardPage(props: DashboardPageProps) {
   const expiringSoon = expiring.filter(item => Number(item.days) <= 30).length;
 
   const quick = [
-    { label: t('تسجيل حضور', 'Record attendance'), icon: Clock3, onClick: () => setAttEditor({}) },
-    { label: t('طلب إجازة', 'New leave request'), icon: CalendarClock, onClick: () => openForm('leave') },
-    { label: t('سلفة جديدة', 'New advance'), icon: Coins, onClick: () => openForm('advances') },
-    { label: t('إصدار نموذج', 'Issue a company form'), icon: FileText, onClick: () => setPage('templates') },
-    { label: t('مسير الرواتب', 'Payroll run'), icon: Wallet, onClick: () => { setPage('finance'); setTab('payroll'); } },
-    { label: t('استيراد ملف', 'Import a file'), icon: Upload, onClick: () => setPage('imports') },
+    { label: t('record-attendance'), icon: Clock3, onClick: () => setAttEditor({}) },
+    { label: t('new-leave-request'), icon: CalendarClock, onClick: () => openForm('leave') },
+    { label: t('new-advance'), icon: Coins, onClick: () => openForm('advances') },
+    { label: t('issue-a-company-form'), icon: FileText, onClick: () => setPage('templates') },
+    { label: t('payroll-run'), icon: Wallet, onClick: () => { setPage('finance'); setTab('payroll'); } },
+    { label: t('import-a-file'), icon: Upload, onClick: () => setPage('imports') },
   ];
 
   const stat = (label: string, value: React.ReactNode, foot: React.ReactNode, onClick: () => void) => (
@@ -167,48 +168,48 @@ export function DashboardPage(props: DashboardPageProps) {
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{dayLabel}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            {t('أهلاً بك،', 'Welcome back,')} {firstName}
+            {t('welcome-back-2')} {firstName}
             <span className="ms-2 inline-block size-2 rounded-full bg-primary align-middle" />
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            {t('ما يحتاج قرارك اليوم، وما ينتهي قريباً، وروابط سريعة لبقية يومك.', 'What needs your decision today, what expires soon, and fast links for the rest of your day.')}
+            {t('what-needs-your-decision-today-what-expires-soon-and')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => openForm('attendance')}><Clock3 />{t('تسجيل حضور', 'Record attendance')}</Button>
-          <Button variant="outline" onClick={() => setPage('templates')}><FileText />{t('إصدار نموذج', 'Issue a form')}</Button>
+          <Button onClick={() => openForm('attendance')}><Clock3 />{t('record-attendance')}</Button>
+          <Button variant="outline" onClick={() => setPage('templates')}><FileText />{t('issue-a-form')}</Button>
         </div>
       </div>
 
       {data.company?.demo && (
         <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           <Info className="size-4 shrink-0" />
-          {t('مساحة بيانات تجريبية — جميع الأسماء والسجلات وهمية.', 'Demonstration workspace — all names and records are fictional.')}
+          {t('demonstration-workspace-all-names-and-records-are')}
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-        {stat(t('الموظفون النشطون', 'Active employees'), countText(activeEmployees.length),
+        {stat(t('active-employees'), countText(activeEmployees.length),
           rows(data.branches).filter(branch => branch.status !== 'archived').length
             ? t(`على ${countText(rows(data.branches).filter(branch => branch.status !== 'archived').length)} فروع`, `Across ${rows(data.branches).filter(branch => branch.status !== 'archived').length} branches`)
-            : t('أضف الفروع لتنظيم الفريق', 'Add branches to organise the team'),
+            : t('add-branches-to-organise-the-team'),
           () => { setGap(''); setPage('employees'); })}
-        {stat(t('حضروا اليوم', 'Present today'), <>{countText(presentCount)}{expected.length ? <span className="text-base font-normal text-muted-foreground"> / {countText(expected.length)}</span> : null}</>,
-          rate === null ? t('لا توجد ورديات مجدولة اليوم', 'No shifts scheduled today') : t(`${countText(rate)}% من المتوقع حضورهم`, `${rate}% of staff expected`),
+        {stat(t('present-today'), <>{countText(presentCount)}{expected.length ? <span className="text-base font-normal text-muted-foreground"> / {countText(expected.length)}</span> : null}</>,
+          rate === null ? t('no-shifts-scheduled-today') : t(`${countText(rate)}% من المتوقع حضورهم`, `${rate}% of staff expected`),
           () => setPage('attendance'))}
-        {stat(t('غياب أمس', 'Absent yesterday'), countText(absentYesterday.length),
-          absentYesterday.length ? t(`لم يُسجّل حضورهم في ${fmtDate(yesterday)}`, `No check-in on ${fmtDate(yesterday)}`) : t('لا غياب مسجّل أمس', 'No absences yesterday'),
+        {stat(t('absent-yesterday'), countText(absentYesterday.length),
+          absentYesterday.length ? t('no-check-in-on', [fmtDate(yesterday)]) : t('no-absences-yesterday'),
           () => setPage('attendance'))}
-        {stat(t('في إجازة اليوم', 'On leave today'), countText(onLeaveToday),
-          pendingLeave.length ? t(`${countText(pendingLeave.length)} طلب بانتظار قرارك`, `${pendingLeave.length} awaiting your decision`) : t('لا طلبات معلّقة', 'No pending requests'),
+        {stat(t('on-leave-today-2'), countText(onLeaveToday),
+          pendingLeave.length ? t(`${countText(pendingLeave.length)} طلب بانتظار قرارك`, `${pendingLeave.length} awaiting your decision`) : t('no-pending-requests'),
           () => setPage('leave'))}
-        {stat(t('تأخير أمس', 'Late yesterday'), countText(new Set(lateYesterday.map(row => row.employeeId)).size),
+        {stat(t('late-yesterday'), countText(new Set(lateYesterday.map(row => row.employeeId)).size),
           lateYesterday.length
             ? t(`${countText(lateYesterdayMinutes)} دقيقة تأخير في ${fmtDate(yesterday)}`, `${lateYesterdayMinutes} minutes late on ${fmtDate(yesterday)}`)
-            : t('لا تأخير مسجّل أمس', 'No late arrivals yesterday'),
+            : t('no-late-arrivals-yesterday'),
           () => setPage('attendance'))}
-        {stat(t('تنتهي خلال 30 يوماً', 'Expiring within 30 days'), countText(expiringSoon),
-          t('إقامات وعقود تحتاج تجديداً', 'Iqamas and contracts to renew'),
+        {stat(t('expiring-within-30-days'), countText(expiringSoon),
+          t('iqamas-and-contracts-to-renew'),
           () => { setGap(''); setPage('employees'); })}
       </div>
 
@@ -216,28 +217,28 @@ export function DashboardPage(props: DashboardPageProps) {
         <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => setPage('leave')}>
           <CardContent className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300"><CalendarClock className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(pendingLeave.length)}</p><p className="truncate text-xs text-muted-foreground">{t('طلب إجازة بانتظار قرارك', 'Leave requests awaiting you')}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(pendingLeave.length)}</p><p className="truncate text-xs text-muted-foreground">{t('leave-requests-awaiting-you')}</p></div>
             <ChevronLeft className="size-4 text-muted-foreground" />
           </CardContent>
         </Card>
         <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => { setPage('finance'); setTab('payroll'); }}>
           <CardContent className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300"><Wallet className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{payroll ? payrollStatus[payroll.status] || payroll.status : t('لم يبدأ', 'Not started')}</p><p className="truncate text-xs text-muted-foreground">{payroll ? t(`رواتب ${month} · ${countText(payrollLines.length)} موظف`, `${month} payroll · ${payrollLines.length} staff`) : t(`لا يوجد مسير لشهر ${month}`, `No payroll for ${month}`)}{payrollOpen > 0 ? t(` · ${countText(payrollOpen)} للمراجعة`, ` · ${payrollOpen} to review`) : ''}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{payroll ? payrollStatus[payroll.status] || payroll.status : t('not-started')}</p><p className="truncate text-xs text-muted-foreground">{payroll ? t(`رواتب ${month} · ${countText(payrollLines.length)} موظف`, `${month} payroll · ${payrollLines.length} staff`) : t('no-payroll-for', [month])}{payrollOpen > 0 ? t(` · ${countText(payrollOpen)} للمراجعة`, ` · ${payrollOpen} to review`) : ''}</p></div>
             <ChevronLeft className="size-4 text-muted-foreground" />
           </CardContent>
         </Card>
         <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => { setPage('finance'); setTab('advances'); }}>
           <CardContent className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300"><Coins className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold tabular-nums">{money(outstanding)}</p><p className="truncate text-xs text-muted-foreground">{openAdvances.length ? t(`متبقٍ على ${countText(openAdvances.length)} سلفة قائمة`, `Outstanding on ${openAdvances.length} open advances`) : t('لا سلف قائمة', 'No open advances')}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold tabular-nums">{money(outstanding)}</p><p className="truncate text-xs text-muted-foreground">{openAdvances.length ? t(`متبقٍ على ${countText(openAdvances.length)} سلفة قائمة`, `Outstanding on ${openAdvances.length} open advances`) : t('no-open-advances')}</p></div>
             <ChevronLeft className="size-4 text-muted-foreground" />
           </CardContent>
         </Card>
         <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => setPage('notifications')}>
           <CardContent className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><Bell className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(notifications.length)}</p><p className="truncate text-xs text-muted-foreground">{notifications.length ? t('تنبيه مفتوح — وثائق ومواعيد تستدعي الانتباه', 'Open alerts — documents and deadlines to watch') : t('لا تنبيهات مفتوحة', 'No open alerts')}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(notifications.length)}</p><p className="truncate text-xs text-muted-foreground">{notifications.length ? t('open-alerts-documents-and-deadlines-to-watch') : t('no-open-alerts')}</p></div>
             <ChevronLeft className="size-4 text-muted-foreground" />
           </CardContent>
         </Card>
@@ -246,9 +247,9 @@ export function DashboardPage(props: DashboardPageProps) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader className="border-b border-border">
-            <CardTitle>{t('الحضور اليوم', 'Today’s attendance')}</CardTitle>
-            <CardDescription>{scheduled.length ? t(`${countText(missingStaff.length)} موظف مجدول لم يُسجّل حضورهم بعد`, `${missingStaff.length} scheduled staff have no check-in yet`) : t('لم تُسند ورديات لهذا اليوم', 'No shifts are assigned for today')}</CardDescription>
-            <CardAction><Button variant="ghost" size="sm" onClick={() => setPage('attendance')}>{t('فتح الحضور', 'Open attendance')}<ChevronLeft /></Button></CardAction>
+            <CardTitle>{t('todays-attendance')}</CardTitle>
+            <CardDescription>{scheduled.length ? t(`${countText(missingStaff.length)} موظف مجدول لم يُسجّل حضورهم بعد`, `${missingStaff.length} scheduled staff have no check-in yet`) : t('no-shifts-are-assigned-for-today')}</CardDescription>
+            <CardAction><Button variant="ghost" size="sm" onClick={() => setPage('attendance')}>{t('open-attendance')}<ChevronLeft /></Button></CardAction>
           </CardHeader>
           <CardContent>
             {missingStaff.length ? (
@@ -257,9 +258,9 @@ export function DashboardPage(props: DashboardPageProps) {
                   <div className="flex items-center justify-between gap-3 py-2.5" key={employee.id}>
                     <button className="flex min-w-0 items-center gap-3 text-start" onClick={() => { setProfile(employee); setProfileTab('overview'); }}>
                       <Avatar className="size-9"><AvatarFallback>{initials(name(employee))}</AvatarFallback></Avatar>
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{name(employee)}</span><span className="block truncate text-xs text-muted-foreground">{branchName(employee.branchId) || t('بلا فرع', 'No branch')} · <bdi dir="ltr">{employee.iqamaNumber || '—'}</bdi></span></span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{name(employee)}</span><span className="block truncate text-xs text-muted-foreground">{branchName(employee.branchId) || t('no-branch-2')} · <bdi dir="ltr">{employee.iqamaNumber || '—'}</bdi></span></span>
                     </button>
-                    <Button variant="outline" size="sm" onClick={() => openForm('attendance')}>{t('تسجيل', 'Record')}</Button>
+                    <Button variant="outline" size="sm" onClick={() => openForm('attendance')}>{t('record-2')}</Button>
                   </div>
                 ))}
                 {missingStaff.length > 6 && <Button variant="ghost" size="sm" className="mt-2 w-full" onClick={() => setPage('attendance')}>{t(`و${countText(missingStaff.length - 6)} موظفين آخرين`, `${missingStaff.length - 6} more staff`)}<ChevronLeft /></Button>}
@@ -267,8 +268,8 @@ export function DashboardPage(props: DashboardPageProps) {
             ) : (
               <div className="flex flex-col items-center gap-3 py-8 text-center">
                 <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="max-w-sm text-sm text-muted-foreground">{scheduled.length ? t('كل الموظفين المجدولين سُجّل حضورهم اليوم.', 'Everyone scheduled today has a recorded check-in.') : t('أسند وردية لكل موظف لتبدأ متابعة الحضور والغياب تلقائياً.', 'Assign a shift to each employee so attendance can be tracked automatically.')}</p>
-                {!scheduled.length && <Button size="sm" onClick={() => setPage('shifts')}>{t('إسناد الورديات', 'Assign shifts')}</Button>}
+                <p className="max-w-sm text-sm text-muted-foreground">{scheduled.length ? t('everyone-scheduled-today-has-a-recorded-check-in') : t('assign-a-shift-to-each-employee-so-attendance-can-be')}</p>
+                {!scheduled.length && <Button size="sm" onClick={() => setPage('shifts')}>{t('assign-shifts')}</Button>}
               </div>
             )}
             <div className="mt-4 grid grid-cols-7 gap-2 border-t border-border pt-4">
@@ -287,9 +288,9 @@ export function DashboardPage(props: DashboardPageProps) {
 
         <Card>
           <CardHeader className="border-b border-border">
-            <CardTitle>{t('تنتهي قريباً', 'Expiring soon')}</CardTitle>
-            <CardDescription>{t('إقامات وعقود خلال 90 يوماً', 'Iqamas and contracts within 90 days')}</CardDescription>
-            <CardAction><Button variant="ghost" size="sm" onClick={() => { setGap(''); setPage('employees'); }}>{t('الموظفون', 'Employees')}<ChevronLeft /></Button></CardAction>
+            <CardTitle>{t('expiring-soon')}</CardTitle>
+            <CardDescription>{t('iqamas-and-contracts-within-90-days')}</CardDescription>
+            <CardAction><Button variant="ghost" size="sm" onClick={() => { setGap(''); setPage('employees'); }}>{t('employees')}<ChevronLeft /></Button></CardAction>
           </CardHeader>
           <CardContent>
             {expiring.length ? (
@@ -301,7 +302,7 @@ export function DashboardPage(props: DashboardPageProps) {
                       <span className="min-w-0"><span className="block truncate text-sm font-medium">{name(item.employee)}</span><span className="block truncate text-xs text-muted-foreground">{item.kind} · <bdi dir="ltr">{fmtDate(item.date)}</bdi></span></span>
                     </button>
                     <Badge variant={Number(item.days) < 0 ? 'destructive' : Number(item.days) <= 30 ? 'secondary' : 'outline'} className="shrink-0 whitespace-nowrap">
-                      {Number(item.days) < 0 ? t(`منتهٍ منذ ${countText(Math.abs(Number(item.days)))} ${dayWord(Math.abs(Number(item.days)))}`, `expired ${Math.abs(Number(item.days))} ${dayWord(Math.abs(Number(item.days)))} ago`) : Number(item.days) === 0 ? t('ينتهي اليوم', 'ends today') : t(`باقٍ ${countText(Number(item.days))} ${dayWord(Number(item.days))}`, `${item.days} ${dayWord(Number(item.days))} left`)}
+                      {Number(item.days) < 0 ? t(`منتهٍ منذ ${countText(Math.abs(Number(item.days)))} ${dayWord(Math.abs(Number(item.days)))}`, `expired ${Math.abs(Number(item.days))} ${dayWord(Math.abs(Number(item.days)))} ago`) : Number(item.days) === 0 ? t('ends-today') : t(`باقٍ ${countText(Number(item.days))} ${dayWord(Number(item.days))}`, `${item.days} ${dayWord(Number(item.days))} left`)}
                     </Badge>
                   </div>
                 ))}
@@ -310,7 +311,7 @@ export function DashboardPage(props: DashboardPageProps) {
             ) : (
               <div className="flex flex-col items-center gap-3 py-8 text-center">
                 <ShieldCheck className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="text-sm text-muted-foreground">{t('لا إقامات أو عقود تنتهي خلال 90 يوماً.', 'No iqamas or contracts expire within 90 days.')}</p>
+                <p className="text-sm text-muted-foreground">{t('no-iqamas-or-contracts-expire-within-90-days')}</p>
               </div>
             )}
           </CardContent>
@@ -320,8 +321,8 @@ export function DashboardPage(props: DashboardPageProps) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader className="border-b border-border">
-            <CardTitle>{t('إجراءات سريعة', 'Quick actions')}</CardTitle>
-            <CardDescription>{t('المهام اليومية، بخطوات أقل', 'Everyday tasks, a little easier')}</CardDescription>
+            <CardTitle>{t('quick-actions')}</CardTitle>
+            <CardDescription>{t('everyday-tasks-a-little-easier')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -337,8 +338,8 @@ export function DashboardPage(props: DashboardPageProps) {
 
         <Card>
           <CardHeader className="border-b border-border">
-            <CardTitle>{t('نواقص البيانات', 'Data to complete')}</CardTitle>
-            <CardDescription>{t('حقول يحتاجها مسير الرواتب والمتابعة', 'Fields payroll and follow-up depend on')}</CardDescription>
+            <CardTitle>{t('data-to-complete')}</CardTitle>
+            <CardDescription>{t('fields-payroll-and-follow-up-depend-on')}</CardDescription>
           </CardHeader>
           <CardContent>
             {gaps.length ? (
@@ -353,7 +354,7 @@ export function DashboardPage(props: DashboardPageProps) {
             ) : (
               <div className="flex flex-col items-center gap-3 py-8 text-center">
                 <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="text-sm text-muted-foreground">{t('كل الملفات مكتملة — لا حقول ناقصة.', 'All files are complete — nothing missing.')}</p>
+                <p className="text-sm text-muted-foreground">{t('all-files-are-complete-nothing-missing')}</p>
               </div>
             )}
           </CardContent>
@@ -362,8 +363,8 @@ export function DashboardPage(props: DashboardPageProps) {
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Info className="size-3.5" />
-        {t('تُحدَّث الأرقام مباشرة من السجلات، والتنبيهات الكاملة في صفحة التنبيهات.', 'Figures update live from your records; the full alert list lives on the reminders page.')}
-        <button className="text-primary underline-offset-4 hover:underline" onClick={() => setPage('notifications')}>{t('التنبيهات', 'Reminders')} ({countText(notifications.length)})</button>
+        {t('figures-update-live-from-your-records-the-full-alert')}
+        <button className="text-primary underline-offset-4 hover:underline" onClick={() => setPage('notifications')}>{t('reminders')} ({countText(notifications.length)})</button>
       </div>
     </div>
   );

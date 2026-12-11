@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import {
   Download, Eye, FileCheck2, FileText, Info, Pencil,
@@ -13,7 +14,7 @@ type Row = Record<string, any>;
 
 type Props = {
   data: any;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   tab: string;
   setTab: (value: string) => void;
@@ -46,16 +47,16 @@ export function TemplatesPage(props: Props) {
 
   return (
     <>
-      <PageHeading description={t('نموذج واحد لإصدار مباشرة موظف جديد بالعربية والإنجليزية.', 'One form for issuing a new employee commencement in Arabic and English.')} />
+      <PageHeading description={t('one-form-for-issuing-a-new-employee-commencement-in')} />
 
       <Tabs value={tab === 'issued' ? 'issued' : 'templates'} onValueChange={(value) => setTab(value === 'issued' ? 'issued' : 'templates')}>
         <TabsList className="mb-4">
           <TabsTrigger value="templates">
-            {t('النموذج', 'The form')}
+            {t('the-form')}
             <span className="ms-1.5 rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{safeRows(data.templates).length}</span>
           </TabsTrigger>
           <TabsTrigger value="issued">
-            {t('المستندات الصادرة', 'Issued documents')}
+            {t('issued-documents')}
             <span className="ms-1.5 rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{safeRows(data.issued).length}</span>
           </TabsTrigger>
         </TabsList>
@@ -68,10 +69,10 @@ export function TemplatesPage(props: Props) {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{t('المرجع', 'Reference')}</TableHead>
-                        <TableHead>{t('الموظف', 'Employee')}</TableHead>
-                        <TableHead>{t('تاريخ الإصدار', 'Issued')}</TableHead>
-                        <TableHead>{t('المستند', 'Document')}</TableHead>
+                        <TableHead>{t('reference')}</TableHead>
+                        <TableHead>{t('employee')}</TableHead>
+                        <TableHead>{t('issued-2')}</TableHead>
+                        <TableHead>{t('document')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -82,7 +83,7 @@ export function TemplatesPage(props: Props) {
                           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(document.issueDate || document.createdAt)}</TableCell>
                           <TableCell>
                             <Button size="sm" variant="outline" onClick={() => setDocumentPreview(document)}>
-                              <Eye /> {t('عرض النسخة المحفوظة', 'View frozen copy')}
+                              <Eye /> {t('view-frozen-copy')}
                             </Button>
                           </TableCell>
                         </TableRow>
@@ -94,8 +95,8 @@ export function TemplatesPage(props: Props) {
                 <div className="p-6">
                   <Empty
                     icon={FileCheck2}
-                    title={t('لا توجد مستندات صادرة', 'No issued documents')}
-                    text={t('عند إصدار نموذج، تُحفظ بياناته كما كانت وقت الإصدار.', 'Issued documents preserve their data at the time of issuance.')}
+                    title={t('no-issued-documents')}
+                    text={t('issued-documents-preserve-their-data-at-the-time-of')}
                   />
                 </div>
               )}
@@ -106,7 +107,7 @@ export function TemplatesPage(props: Props) {
         <TabsContent value="templates">
           <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" />
-            {t('راجع صياغة النموذج واعتمدها قبل الإصدار الرسمي. الإصدار يحفظ نسخة ثابتة لا تتغير بعد ذلك.', 'Review and approve the wording before official issuance. Issuing freezes a copy that later edits cannot change.')}
+            {t('review-and-approve-the-wording-before-official-issuance')}
           </div>
 
           {templates.length ? (
@@ -126,10 +127,10 @@ export function TemplatesPage(props: Props) {
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {template.layoutProfile === 'company_form_v1' && (
-                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{t('نماذج أبو مهل', 'Abu Mahal Forms')}</span>
+                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{t('abu-mahal-forms')}</span>
                       )}
-                      <span>{template.language === 'ar' ? t('العربية', 'Arabic') : template.language === 'en' ? t('الإنجليزية', 'English') : t('ثنائي اللغة', 'Bilingual')}</span>
-                      <span>· {t('نسخة', 'Version')} {template.version || 1}</span>
+                      <span>{template.language === 'ar' ? t('arabic') : template.language === 'en' ? t('english') : t('bilingual')}</span>
+                      <span>· {t('version')} {template.version || 1}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
@@ -141,23 +142,23 @@ export function TemplatesPage(props: Props) {
                           setForm({ employeeId: '', issue: false, inputs: {} });
                         }}
                       >
-                        <Eye /> {t('معاينة وتعبئة', 'Preview & fill')}
+                        <Eye /> {t('preview-fill')}
                       </Button>
                       {template.sourceDownload && (
                         <Button asChild size="sm" variant="outline">
-                          <a href={template.sourceDownload} download><Download /> {t('النموذج الأصلي', 'Original form')}</a>
+                          <a href={template.sourceDownload} download><Download /> {t('original-form')}</a>
                         </Button>
                       )}
                       {isAdmin && template.status !== 'approved' && (
                         <Button size="sm" variant="ghost" onClick={() => openAction('templates', template, 'approve')}>
-                          {t('اعتماد الصياغة', 'Approve wording')}
+                          {t('approve-wording')}
                         </Button>
                       )}
                       {isAdmin && (
                         <Button
                           size="icon"
                           variant="ghost"
-                          aria-label={t('تعديل النموذج', 'Edit template')}
+                          aria-label={t('edit-template-2')}
                           onClick={() => { setDialog({ kind: 'template', record: template }); setForm(template); }}
                         >
                           <Pencil />
@@ -173,10 +174,10 @@ export function TemplatesPage(props: Props) {
               <CardContent className="p-6">
                 <Empty
                   icon={FileText}
-                  title={t('النموذج غير متاح', 'The form is not available')}
-                  text={t('ابدأ بنموذج جديد، أو استخدم بيانات العرض التجريبية لاستكشاف النماذج.', 'Create a new template, or load demonstration data to explore sample forms.')}
+                  title={t('the-form-is-not-available')}
+                  text={t('create-a-new-template-or-load-demonstration-data-to')}
                   action={isAdmin ? () => { setDialog({ kind: 'template' }); setForm({ language: lang, content: '' }); } : undefined}
-                  actionText={t('إنشاء نموذج', 'Create template')}
+                  actionText={t('create-template')}
                 />
               </CardContent>
             </Card>

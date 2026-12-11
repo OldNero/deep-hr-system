@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -41,35 +42,23 @@ function daysValue(value: string | number): number {
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : 0;
 }
 
-function legalHint(reason: string, t: (ar: string, en: string) => string): string {
+function legalHint(reason: string, t: Translator): string {
   if (reason === 'resignation') {
-    return t(
-      'المادة 85: أقل من سنتين 0%، من سنتين إلى أقل من 5 سنوات 33.3%، من 5 إلى أقل من 10 سنوات 66.7%، 10 سنوات فأكثر 100%.',
-      'Article 85: under 2 years 0%, 2 to under 5 years 33.3%, 5 to under 10 years 66.7%, 10 years or more 100%.',
-    );
+    return t('article-85-under-2-years-0-2-to-under-5-years-33-3-5-to');
   }
   if (reason === 'marriage_or_maternity_exit') {
-    return t(
-      'المادة 87: تستحق المكافأة كاملة عند ترك العمل بسبب الزواج أو الوضع خلال 6 أشهر من تاريخ العقد.',
-      'Article 87: full benefit applies when leaving for marriage or childbirth within 6 months of the contract.',
-    );
+    return t('article-87-full-benefit-applies-when-leaving-for');
   }
   if (reason === 'article_81_valid_cause') {
-    return t(
-      'المادة 81: إنهاء العقد لعذر مشروع مع إشعار، وتستحق المكافأة كاملة وفق المادة 84.',
-      'Article 81: termination for a valid cause with notice; the Article 84 benefit is payable in full.',
-    );
+    return t('article-81-termination-for-a-valid-cause-with-notice');
   }
   if (reason === 'force_majeure') {
-    return t('قوة قاهرة: تستحق المكافأة كاملة وفق المادة 84.', 'Force majeure: the Article 84 benefit is payable in full.');
+    return t('force-majeure-the-article-84-benefit-is-payable-in-full');
   }
-  return t(
-    'المادة 84: نصف شهر عن كل سنة من السنوات الخمس الأولى، وشهر كامل عن كل سنة تالية، وتستحق كاملة عند إنهاء صاحب العمل أو انتهاء العقد.',
-    'Article 84: half a month for each of the first five years and a full month for each later year; paid in full on employer termination or contract expiry.',
-  );
+  return t('article-84-half-a-month-for-each-of-the-first-five');
 }
 
-function statusLabel(status: string, t: (ar: string, en: string) => string): string {
+function statusLabel(status: string, t: Translator): string {
   const labels = STATUS_LABELS[status] || [status, status];
   return t(labels[0], labels[1]);
 }
@@ -80,7 +69,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'outline' {
   return 'secondary';
 }
 
-function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: (ar: string, en: string) => string; money: (value: any) => string; lang: string }) {
+function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: Translator; money: (value: any) => string; lang: string }) {
   if (!preview) {
     return (
       <Card className="flex min-h-[420px] flex-col items-center justify-center text-center">
@@ -88,9 +77,9 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
           <span className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
             <Wallet className="size-6" />
           </span>
-          <h3 className="font-medium">{t('أدخل بيانات التسوية لعرض الحساب', 'Enter the settlement details to preview')}</h3>
+          <h3 className="font-medium">{t('enter-the-settlement-details-to-preview')}</h3>
           <p className="max-w-sm text-sm text-muted-foreground">
-            {t('سيظهر هنا تفصيل مكافأة نهاية الخدمة والراتب والإجازات والخصومات فوراً.', 'The EOSB, unpaid salary, leave and deductions breakdown appears here immediately.')}
+            {t('the-eosb-unpaid-salary-leave-and-deductions-breakdown')}
           </p>
         </CardContent>
       </Card>
@@ -98,16 +87,16 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
   }
 
   const rows: Array<[string, string, boolean?]> = [
-    [t('مدة الخدمة', 'Service period'), t(`${preview.tenureYears} سنة، ${preview.tenureMonths} شهر، ${preview.tenureDays} يوم`, `${preview.tenureYears}y ${preview.tenureMonths}m ${preview.tenureDays}d`)],
-    [t('أول 5 سنوات (المادة 84)', 'First 5 years (Article 84)'), money(preview.first5YearsEosb)],
-    [t('ما بعد 5 سنوات (المادة 84)', 'Beyond 5 years (Article 84)'), money(preview.beyond5YearsEosb)],
-    [t('إجمالي المكافأة قبل النسبة', 'Gross EOSB before multiplier'), money(preview.grossEosb)],
-    [t('نسبة الاستحقاق (المادتان 85 و87)', 'Applied percentage (Articles 85 & 87)'), `${Number(preview.eosbPercent).toFixed(1)}%`],
-    [t('صافي مكافأة نهاية الخدمة', 'Net EOSB'), money(preview.netEosb)],
-    [t(`راتب غير مدفوع (${preview.unpaidSalaryDays} يوم)`, `Unpaid salary (${preview.unpaidSalaryDays} days)`), money(preview.unpaidSalaryAmount)],
-    [t(`إجازة غير مستخدمة (${preview.unusedLeaveDays} يوم)`, `Unused leave (${preview.unusedLeaveDays} days)`), money(preview.unusedLeaveAmount)],
-    [t('إجمالي التسوية', 'Total gross settlement'), money(preview.totalGrossSettlement)],
-    [t('الخصومات (المادة 88)', 'Deductions (Article 88)'), `− ${money(preview.deductionsAmount)}`],
+    [t('service-period'), t('y-m-d', [preview.tenureYears, preview.tenureMonths, preview.tenureDays])],
+    [t('first-5-years-article-84'), money(preview.first5YearsEosb)],
+    [t('beyond-5-years-article-84'), money(preview.beyond5YearsEosb)],
+    [t('gross-eosb-before-multiplier'), money(preview.grossEosb)],
+    [t('applied-percentage-articles-85-87'), `${Number(preview.eosbPercent).toFixed(1)}%`],
+    [t('net-eosb'), money(preview.netEosb)],
+    [t('unpaid-salary-days-2', [preview.unpaidSalaryDays]), money(preview.unpaidSalaryAmount)],
+    [t('unused-leave-days-2', [preview.unusedLeaveDays]), money(preview.unusedLeaveAmount)],
+    [t('total-gross-settlement'), money(preview.totalGrossSettlement)],
+    [t('deductions-article-88'), `− ${money(preview.deductionsAmount)}`],
   ];
 
   return (
@@ -115,7 +104,7 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('المستحق النهائي', 'Final entitlement')}</span>
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('final-entitlement')}</span>
             <CardTitle className="mt-1 text-3xl tabular-nums">{money(preview.finalNetPayout)}</CardTitle>
           </div>
           <Badge variant={Number(preview.eosbMultiplier) >= 1 ? 'default' : 'secondary'} className="tabular-nums">
@@ -123,7 +112,7 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
           </Badge>
         </div>
         <CardDescription>
-          {t('محسوبة على أساس آخر راتب شهري ومدة الخدمة الفعلية.', 'Based on the last monthly wage and actual service.')}
+          {t('based-on-the-last-monthly-wage-and-actual-service')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-1">
@@ -135,14 +124,14 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
         ))}
         <Separator className="my-3" />
         <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 px-3 py-3">
-          <span className="text-sm font-medium">{t('صافي المستحق النهائي', 'Final net payout')}</span>
+          <span className="text-sm font-medium">{t('final-net-payout')}</span>
           <strong className="text-lg tabular-nums">{money(preview.finalNetPayout)}</strong>
         </div>
         <div className="mt-3 flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">
           <Receipt className="size-4 shrink-0" />
           <span>
-            {t(`آخر موعد للسداد: ${preview.payoutDeadlineDate}`, `Payout deadline: ${preview.payoutDeadlineDate}`)}
-            <b>{t(` (${preview.deadlineDays} يوماً)`, ` (${preview.deadlineDays} days)`)}</b>
+            {t('payout-deadline', [preview.payoutDeadlineDate])}
+            <b>{t('days-4', [preview.deadlineDays])}</b>
           </span>
         </div>
         <p className="mt-3 text-xs leading-5 text-muted-foreground">
@@ -167,7 +156,7 @@ export function EosbPage({
 }: {
   data: Row;
   api: (path: string, options?: RequestInit) => Promise<any>;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   money: (value: any) => string;
   showToast: (message: string) => void;
   fmtDate: (value: any) => string;
@@ -211,7 +200,7 @@ export function EosbPage({
       const rows = await api(`/api/eosb${filter ? `?status=${encodeURIComponent(filter)}` : ''}`);
       setRecords(Array.isArray(rows) ? rows : []);
     } catch (error: any) {
-      showToast(error.message || t('تعذر تحميل التسويات', 'Unable to load settlements'));
+      showToast(error.message || t('unable-to-load-settlements'));
     } finally {
       setListLoading(false);
     }
@@ -277,7 +266,7 @@ export function EosbPage({
       } catch (error: any) {
         if (!cancelled) {
           setPreview(null);
-          setPreviewError(error.message || t('تعذر حساب التسوية', 'Unable to calculate the settlement'));
+          setPreviewError(error.message || t('unable-to-calculate-the-settlement'));
         }
       }
     }, 260);
@@ -285,8 +274,8 @@ export function EosbPage({
   }, [payload]);
 
   async function saveDraft() {
-    if (!form.employeeId) return showToast(t('اختر موظفاً أولاً', 'Select an employee first'));
-    if (!form.lastWorkingDay) return showToast(t('أدخل آخر يوم عمل', 'Enter the last working day'));
+    if (!form.employeeId) return showToast(t('select-an-employee-first'));
+    if (!form.lastWorkingDay) return showToast(t('enter-the-last-working-day'));
     setBusy(true);
     try {
       const body = editing ? { ...payload, version: editing.version } : payload;
@@ -297,10 +286,10 @@ export function EosbPage({
       setRecords(current => editing
         ? current.map(item => item.id === saved.id ? saved : item)
         : [saved, ...current]);
-      showToast(editing ? t('تم تحديث المسودة', 'Draft updated') : t('تم حفظ التسوية كمسودة', 'Settlement saved as a draft'));
+      showToast(editing ? t('draft-updated') : t('settlement-saved-as-a-draft'));
       setEditing(null);
     } catch (error: any) {
-      showToast(error.message || (editing ? t('تعذر تحديث التسوية', 'Unable to update the settlement') : t('تعذر حفظ التسوية', 'Unable to save the settlement')));
+      showToast(error.message || (editing ? t('unable-to-update-the-settlement') : t('unable-to-save-the-settlement')));
     } finally {
       setBusy(false);
     }
@@ -330,10 +319,7 @@ export function EosbPage({
   async function changeStatus(record: Row, status: 'approved' | 'paid') {
     let markEmployeeEnded = false;
     if (status === 'approved') {
-      markEmployeeEnded = window.confirm(t(
-        'هل تريد اعتماد التسوية وتحويل الموظف إلى منتهي الخدمة؟',
-        'Approve the settlement and mark the employee as ended?',
-      ));
+      markEmployeeEnded = window.confirm(t('approve-the-settlement-and-mark-the-employee-as-ended'));
     }
     setBusy(true);
     try {
@@ -342,9 +328,9 @@ export function EosbPage({
         body: JSON.stringify({ status, version: record.version, markEmployeeEnded, reason: '' }),
       });
       setRecords(current => current.map(item => item.id === updated.id ? updated : item));
-      showToast(status === 'approved' ? t('تم اعتماد التسوية', 'Settlement approved') : t('تم تسجيل الدفع', 'Payment recorded'));
+      showToast(status === 'approved' ? t('settlement-approved') : t('payment-recorded'));
     } catch (error: any) {
-      showToast(error.message || t('تعذر تحديث الحالة', 'Unable to update the status'));
+      showToast(error.message || t('unable-to-update-the-status'));
     } finally {
       setBusy(false);
     }
@@ -360,19 +346,19 @@ export function EosbPage({
   return (
     <>
       <PageHeading
-        title={t('تصفية نهاية الخدمة', 'End-of-service settlement')}
-        description={t('احسب مكافأة نهاية الخدمة والمستحقات النهائية وفق المواد 84 و85 و87 و88، ثم اطبع المخالصة النهائية.', 'Calculate the end-of-service benefit and final pay under Articles 84, 85, 87 and 88, then print the final clearance.')}
+        title={t('end-of-service-settlement')}
+        description={t('calculate-the-end-of-service-benefit-and-final-pay')}
         action={resetForm}
-        actionLabel={t('تسوية جديدة', 'New settlement')}
+        actionLabel={t('new-settlement')}
         extra={
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => loadRecords()} disabled={listLoading}>
               <RefreshCw className={listLoading ? 'animate-spin' : ''} />
-              {t('تحديث', 'Refresh')}
+              {t('refresh')}
             </Button>
             <Button asChild variant="outline">
               <a href={`/api/eosb/export/xlsx${statusFilter ? `?status=${statusFilter}` : ''}`}>
-                <FileSpreadsheet /> {t('تصدير Excel', 'Export Excel')}
+                <FileSpreadsheet /> {t('export-excel')}
               </a>
             </Button>
           </div>
@@ -382,13 +368,13 @@ export function EosbPage({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <Card>
           <CardHeader>
-            <CardTitle>{editing ? t('تعديل مسودة التسوية', 'Edit settlement draft') : t('بيانات التسوية', 'Settlement details')}</CardTitle>
-            <CardDescription>{editing ? t('عدّل بيانات التسوية ثم احفظ التعديلات؛ يُعاد الحساب تلقائياً.', 'Update the settlement details and save; the values are recalculated automatically.') : t('اختر الموظف ثم راجع بياناته قبل الحساب.', 'Choose the employee, then review the details before calculating.')}</CardDescription>
+            <CardTitle>{editing ? t('edit-settlement-draft') : t('settlement-details')}</CardTitle>
+            <CardDescription>{editing ? t('update-the-settlement-details-and-save-the-values-are') : t('choose-the-employee-then-review-the-details-before')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2 sm:col-span-2">
-                <Label>{t('الموظف', 'Employee')}</Label>
+                <Label>{t('employee')}</Label>
                 <Select
                   value={form.employeeId || undefined}
                   disabled={Boolean(editing)}
@@ -398,7 +384,7 @@ export function EosbPage({
                   }}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder={t('اختر موظفاً', 'Select an employee')} />
+                    <SelectValue placeholder={t('select-an-employee')} />
                   </SelectTrigger>
                   <SelectContent>
                     {employeeOptions.map((employee: Row) => (
@@ -410,22 +396,22 @@ export function EosbPage({
                   </SelectContent>
                 </Select>
                 {editing && (
-                  <small className="text-xs text-muted-foreground">{t('لا يمكن تغيير الموظف في مسودة محفوظة.', 'The employee of a saved draft cannot be changed.')}</small>
+                  <small className="text-xs text-muted-foreground">{t('the-employee-of-a-saved-draft-cannot-be-changed')}</small>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label>{t('تاريخ المباشرة', 'Hire date')}</Label>
+                <Label>{t('hire-date')}</Label>
                 <Input value={form.hireDate} readOnly className="bg-muted/40" />
               </div>
 
               <div className="space-y-2">
-                <Label>{t('آخر يوم عمل', 'Last working day')}</Label>
+                <Label>{t('last-working-day')}</Label>
                 <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} />
               </div>
 
               <div className="space-y-2">
-                <Label>{t('سبب انتهاء العلاقة', 'Exit reason')}</Label>
+                <Label>{t('exit-reason-2')}</Label>
                 <Select value={form.exitReason} onValueChange={(value) => setForm({ ...form, exitReason: value })}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
@@ -441,32 +427,32 @@ export function EosbPage({
               </div>
 
               <div className="space-y-2">
-                <Label>{t('الراتب الشهري الأخير (ريال)', 'Last monthly wage (SAR)')}</Label>
+                <Label>{t('last-monthly-wage-sar')}</Label>
                 <Input type="number" min="0" step="0.01" value={form.lastMonthlyWage} onChange={event => setForm({ ...form, lastMonthlyWage: event.target.value })} />
               </div>
 
               <div className="space-y-2">
-                <Label>{t('أيام راتب غير مدفوعة', 'Unpaid salary days')}</Label>
+                <Label>{t('unpaid-salary-days')}</Label>
                 <Input type="number" min="0" step="0.01" value={form.unpaidSalaryDays} onChange={event => setForm({ ...form, unpaidSalaryDays: event.target.value })} />
               </div>
 
               <div className="space-y-2">
-                <Label>{t('أيام إجازة غير مستخدمة', 'Unused leave days')}</Label>
+                <Label>{t('unused-leave-days')}</Label>
                 <Input type="number" min="0" step="0.01" value={form.unusedLeaveDays} onChange={event => setForm({ ...form, unusedLeaveDays: event.target.value })} />
               </div>
 
               <div className="space-y-2">
-                <Label>{t('مبلغ الخصومات (ريال)', 'Deductions (SAR)')}</Label>
+                <Label>{t('deductions-sar')}</Label>
                 <Input type="number" min="0" step="0.01" value={form.deductionsAmount} onChange={event => setForm({ ...form, deductionsAmount: event.target.value })} />
               </div>
 
               <div className="space-y-2 sm:col-span-2">
-                <Label>{t('ملاحظات الخصومات (اختياري)', 'Deduction notes (optional)')}</Label>
+                <Label>{t('deduction-notes-optional')}</Label>
                 <Textarea
                   rows={2}
                   value={form.deductionsNotes}
                   onChange={event => setForm({ ...form, deductionsNotes: event.target.value })}
-                  placeholder={t('مثال: سلفة أو عهدة غير مسددة', 'Example: outstanding advance or custody')}
+                  placeholder={t('example-outstanding-advance-or-custody')}
                 />
               </div>
             </div>
@@ -485,14 +471,14 @@ export function EosbPage({
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" onClick={saveDraft} disabled={busy || !form.employeeId}>
                 {busy ? <LoaderCircle className="animate-spin" /> : <Save />}
-                {editing ? t('حفظ التعديلات', 'Update draft') : t('حفظ كمسودة', 'Save draft')}
+                {editing ? t('update-draft') : t('save-draft')}
               </Button>
               {editing && (
                 <Button type="button" variant="outline" onClick={cancelEdit} disabled={busy}>
-                  <X /> {t('إلغاء التعديل', 'Cancel edit')}
+                  <X /> {t('cancel-edit')}
                 </Button>
               )}
-              <small className="text-xs text-muted-foreground">{editing ? t('سيُعاد حساب المكافأة وفق البيانات المعدّلة.', 'The benefit is recalculated from the edited details.') : t('يمكن اعتماد التسوية بعد الحفظ، ثم تسجيل الدفع.', 'After saving, approve the settlement and then record payment.')}</small>
+              <small className="text-xs text-muted-foreground">{editing ? t('the-benefit-is-recalculated-from-the-edited-details') : t('after-saving-approve-the-settlement-and-then-record')}</small>
             </div>
           </CardContent>
         </Card>
@@ -504,18 +490,18 @@ export function EosbPage({
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle>{t('التسويات المحفوظة', 'Saved settlements')}</CardTitle>
-              <CardDescription>{t('اعتمد التسوية ثم سجّل الدفع، وحمّل المخالصة الرسمية.', 'Approve a settlement, record payment, and download the official clearance.')}</CardDescription>
+              <CardTitle>{t('saved-settlements')}</CardTitle>
+              <CardDescription>{t('approve-a-settlement-record-payment-and-download-the')}</CardDescription>
             </div>
             <Select value={statusFilter || 'all'} onValueChange={(value) => setStatusFilter(value === 'all' ? '' : value)}>
               <SelectTrigger size="sm" className="w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('كل الحالات', 'All statuses')}</SelectItem>
-                <SelectItem value="draft">{t('مسودة', 'Draft')}</SelectItem>
-                <SelectItem value="approved">{t('معتمد', 'Approved')}</SelectItem>
-                <SelectItem value="paid">{t('مدفوع', 'Paid')}</SelectItem>
+                <SelectItem value="all">{t('all-statuses')}</SelectItem>
+                <SelectItem value="draft">{t('draft')}</SelectItem>
+                <SelectItem value="approved">{t('approved-2')}</SelectItem>
+                <SelectItem value="paid">{t('paid')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -523,7 +509,7 @@ export function EosbPage({
         <CardContent>
           {listLoading ? (
             <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle className="animate-spin" /> {t('جارٍ التحميل…', 'Loading…')}
+              <LoaderCircle className="animate-spin" /> {t('loading')}
             </div>
           ) : records.length === 0 ? (
             <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">
@@ -531,8 +517,8 @@ export function EosbPage({
                 <Users className="size-5" />
               </span>
               <div>
-                <p className="font-medium">{t('لا توجد تسويات بعد', 'No settlements yet')}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{t('أنشئ تسوية جديدة من النموذج أعلاه.', 'Create a new settlement from the form above.')}</p>
+                <p className="font-medium">{t('no-settlements-yet')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('create-a-new-settlement-from-the-form-above')}</p>
               </div>
             </div>
           ) : (
@@ -540,15 +526,15 @@ export function EosbPage({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('الموظف', 'Employee')}</TableHead>
-                    <TableHead>{t('آخر يوم عمل', 'Last working day')}</TableHead>
-                    <TableHead>{t('سبب الانتهاء', 'Exit reason')}</TableHead>
-                    <TableHead>{t('مدة الخدمة', 'Service')}</TableHead>
-                    <TableHead>{t('إجمالي التسوية', 'Gross')}</TableHead>
-                    <TableHead>{t('صافي المستحق', 'Net payout')}</TableHead>
-                    <TableHead>{t('آخر موعد للسداد', 'Deadline')}</TableHead>
-                    <TableHead>{t('الحالة', 'Status')}</TableHead>
-                    <TableHead>{t('إجراءات', 'Actions')}</TableHead>
+                    <TableHead>{t('employee')}</TableHead>
+                    <TableHead>{t('last-working-day')}</TableHead>
+                    <TableHead>{t('exit-reason')}</TableHead>
+                    <TableHead>{t('service')}</TableHead>
+                    <TableHead>{t('gross')}</TableHead>
+                    <TableHead>{t('net-payout')}</TableHead>
+                    <TableHead>{t('deadline')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead>{t('actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -560,7 +546,7 @@ export function EosbPage({
                       </TableCell>
                       <TableCell>{fmtDate(record.lastWorkingDay)}</TableCell>
                       <TableCell>{lang === 'ar' ? record.exitReasonAr : record.exitReasonEn}</TableCell>
-                      <TableCell>{t(`${record.tenureYears}س ${record.tenureMonths}ش ${record.tenureDays}ي`, `${record.tenureYears}y ${record.tenureMonths}m ${record.tenureDays}d`)}</TableCell>
+                      <TableCell>{t('y-m-d-2', [record.tenureYears, record.tenureMonths, record.tenureDays])}</TableCell>
                       <TableCell className="tabular-nums">{money(record.totalGrossSettlement)}</TableCell>
                       <TableCell className="font-medium tabular-nums">{money(record.finalNetPayout)}</TableCell>
                       <TableCell>{fmtDate(record.payoutDeadlineDate)}</TableCell>
@@ -571,26 +557,26 @@ export function EosbPage({
                         <div className="flex flex-wrap items-center gap-1.5">
                           {record.status === 'draft' && (
                             <Button type="button" size="sm" variant="outline" onClick={() => startEdit(record)} disabled={busy}>
-                              <Pencil /> {t('تعديل', 'Edit')}
+                              <Pencil /> {t('edit')}
                             </Button>
                           )}
                           {record.status === 'draft' && (
                             <Button type="button" size="sm" variant="outline" onClick={() => changeStatus(record, 'approved')} disabled={busy}>
-                              <CheckCircle2 /> {t('اعتماد', 'Approve')}
+                              <CheckCircle2 /> {t('approve')}
                             </Button>
                           )}
                           {record.status === 'approved' && (
                             <Button type="button" size="sm" onClick={() => changeStatus(record, 'paid')} disabled={busy}>
-                              <CheckCircle2 /> {t('تسجيل الدفع', 'Mark paid')}
+                              <CheckCircle2 /> {t('mark-paid')}
                             </Button>
                           )}
                           <Button asChild size="sm" variant="outline">
-                            <a href={`/api/eosb/${record.id}/export/docx`} title={t('تحميل Word', 'Download Word')}>
+                            <a href={`/api/eosb/${record.id}/export/docx`} title={t('download-word')}>
                               <FileText /> DOCX
                             </a>
                           </Button>
                           <Button asChild size="sm" variant="outline">
-                            <a href={`/api/eosb/${record.id}/export/pdf`} title={t('تحميل PDF', 'Download PDF')}>
+                            <a href={`/api/eosb/${record.id}/export/pdf`} title={t('download-pdf')}>
                               <Download /> PDF
                             </a>
                           </Button>

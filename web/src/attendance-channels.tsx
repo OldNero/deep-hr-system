@@ -1,3 +1,4 @@
+import {createT} from './i18n';
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ const MAPPING_FIELDS: [string, string, string][] = [
 ];
 
 export function AttendanceChannels({ shifts, lang, request, onImported, canImport }: Props) {
-  const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  const t=createT(lang);
   const [file, setFile] = useState<Row | null>(null);
   const [options, setOptions] = useState<Row>({ headerRow: 1, worksheet: '', shiftId: '', mapping: {} });
   const [preview, setPreview] = useState<Row | null>(null);
@@ -41,7 +42,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
     try {
       if (commit) {
         const result = await request('/api/attendance/import/commit', { previewId: preview?.id });
-        setSuccess(t('تم استيراد السجلات: ', 'Imported records: ') + result.imported);
+        setSuccess(t('imported-records') + result.imported);
         setPreview(null);
         setFile(null);
         await onImported();
@@ -63,27 +64,18 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('طرق متابعة الحضور', 'Attendance methods')}</CardTitle>
+        <CardTitle>{t('attendance-methods')}</CardTitle>
         <CardDescription>
-          {t(
-            'المكتب: بصمة ZKTeco، 10 صباحاً–6 مساءً، سماح 15 دقيقة؛ 10:16 تُحسب 16 دقيقة تأخر. المعمل: 2 صباحاً–2 ظهراً. الفروع: 4 مساءً–4 صباح اليوم التالي.',
-            'Office: ZKTeco, 10am–6pm, 15-minute allowance; 10:16 counts as 16 minutes late. Factory: 2am–2pm. Branches: 4pm–4am next day.'
-          )}
+          {t('office-zkteco-10am-6pm-15-minute-allowance-10-16-counts')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 text-sm text-muted-foreground lg:grid-cols-2">
           <p className="rounded-lg border border-border bg-muted/30 p-3">
-            {t(
-              'المعمل والفروع: سجّل نتيجة المتابعة اليدوية ومرجعها. اليوم غير المبلّغ عنه يبقى بانتظار التقرير؛ لا تُنشأ بصمات أو غيابات تلقائية. اربط الموظف بورديته وأيام عمله من صفحة الورديات.',
-              'Factory and branches: record the manual outcome and reference. Unreported days await a report; no punches or absences are inferred. Assign employee shifts and workdays on Shift schedules.'
-            )}
+            {t('factory-and-branches-record-the-manual-outcome-and')}
           </p>
           <p className="rounded-lg border border-border bg-muted/30 p-3">
-            {t(
-              'الغياب المبلّغ يُحتسب غياباً ما لم تراجع الموارد البشرية تقرير صحتي بصيغة PDF وتقبله. الإجازات المعتمدة تبقى في مسار الإجازات.',
-              'Reported absences remain absent unless HR reviews and accepts a Sehaty PDF. Approved leave continues through the leave workflow.'
-            )}
+            {t('reported-absences-remain-absent-unless-hr-reviews-and')}
           </p>
         </div>
 
@@ -91,20 +83,17 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
           <details className="group rounded-xl border border-border bg-card">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
               <FileSpreadsheet className="size-4 text-muted-foreground" />
-              {t('استيراد تقرير ZKTeco اليومي (Excel / CSV)', 'Import ZKTeco daily report (Excel / CSV)')}
-              <span className="ms-auto text-xs text-muted-foreground">{t('توسيع', 'Expand')}</span>
+              {t('import-zkteco-daily-report-excel-csv')}
+              <span className="ms-auto text-xs text-muted-foreground">{t('expand')}</span>
             </summary>
             <div className="space-y-4 border-t border-border p-4">
               <p className="text-sm text-muted-foreground">
-                {t(
-                  'اربط رقم الجهاز بالموظف من ملف الموظف أو استخدم رقم الهوية / الإقامة المطابق. تُراجع النتائج قبل الحفظ؛ الملفات ذات التنسيق المختلف تحتاج مطابقة الأعمدة.',
-                  'Map device IDs in employee profiles or use the matching ID/Iqama number. Review before saving; map columns for your export format.'
-                )}
+                {t('map-device-ids-in-employee-profiles-or-use-the-matching')}
               </p>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1.5">
-                  <Label>{t('وردية البصمة', 'Fingerprint shift')}</Label>
+                  <Label>{t('fingerprint-shift')}</Label>
                   <Select
                     value={options.shiftId || undefined}
                     onValueChange={(value) => {
@@ -113,7 +102,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                     }}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder={t('اختر…', 'Select…')} />
+                      <SelectValue placeholder={t('select-2')} />
                     </SelectTrigger>
                     <SelectContent>
                       {shifts
@@ -128,7 +117,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>{t('ملف التقرير', 'Report file')}</Label>
+                  <Label>{t('report-file')}</Label>
                   <Input
                     type="file"
                     accept=".csv,.xlsx"
@@ -156,7 +145,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>{t('صف العناوين', 'Header row')}</Label>
+                  <Label>{t('header-row')}</Label>
                   <Input
                     type="number"
                     min={1}
@@ -166,7 +155,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>{t('اسم ورقة Excel (اختياري)', 'Excel worksheet (optional)')}</Label>
+                  <Label>{t('excel-worksheet-optional')}</Label>
                   <Input value={options.worksheet} onChange={(event) => setOptions({ ...options, worksheet: event.target.value })} />
                 </div>
               </div>
@@ -197,7 +186,7 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                           }
                         >
                           <SelectTrigger className="w-full">
-                            <SelectValue placeholder={t('اختر العمود', 'Choose column')} />
+                            <SelectValue placeholder={t('choose-column')} />
                           </SelectTrigger>
                           <SelectContent>
                             {preview.headers.map((header: string, index: number) => (
@@ -212,24 +201,24 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                   </div>
 
                   {preview.mappingErrors?.length > 0 && (
-                    <p className="text-sm text-destructive">{t('طابق الأعمدة الأربعة ثم أعد المعاينة.', 'Map the four columns, then preview again.')}</p>
+                    <p className="text-sm text-destructive">{t('map-the-four-columns-then-preview-again')}</p>
                   )}
 
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                      {validRows} {t('صالح', 'valid')} / {preview.rows.length}
+                      {validRows} {t('valid-2')} / {preview.rows.length}
                     </span>
-                    <span className="text-xs text-muted-foreground">{t('تظهر أول 100 صف', 'First 100 rows shown')}</span>
+                    <span className="text-xs text-muted-foreground">{t('first-100-rows-shown')}</span>
                   </div>
 
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>{t('السطر', 'Row')}</TableHead>
-                          <TableHead>{t('الموظف', 'Employee')}</TableHead>
-                          <TableHead>{t('اليوم', 'Date')}</TableHead>
-                          <TableHead>{t('الملاحظات', 'Review')}</TableHead>
+                          <TableHead>{t('row')}</TableHead>
+                          <TableHead>{t('employee')}</TableHead>
+                          <TableHead>{t('date-2')}</TableHead>
+                          <TableHead>{t('review')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -257,12 +246,12 @@ export function AttendanceChannels({ shifts, lang, request, onImported, canImpor
                   onClick={() => run()}
                 >
                   <Upload className="size-4" />
-                  {t('معاينة / إعادة التحقق', 'Preview / revalidate')}
+                  {t('preview-revalidate')}
                 </Button>
                 <Button type="button" disabled={!canSave} onClick={() => run(true)}>
-                  {t('حفظ الصفوف الصالحة', 'Save valid rows')}
+                  {t('save-valid-rows')}
                 </Button>
-                {busy && <span className="text-xs text-muted-foreground">{t('جارٍ المعالجة…', 'Working…')}</span>}
+                {busy && <span className="text-xs text-muted-foreground">{t('working')}</span>}
               </div>
             </div>
           </details>

@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Save, X } from 'lucide-react';
 import { Alert, AlertDescription } from './components/ui/alert';
@@ -7,7 +8,7 @@ import { Input } from './components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
 
 type Row = Record<string, any>;
-type T = (ar: string, en: string) => string;
+type T = Translator;
 type Api = (path: string, options?: RequestInit) => Promise<any>;
 
 type Props = {
@@ -66,7 +67,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
           setError('');
         }
       } catch (issue: any) {
-        if (live.current) setError(issue?.message || t('تعذّر بناء الملف','Could not build the file'));
+        if (live.current) setError(issue?.message || t('could-not-build-the-file'));
       } finally {
         if (live.current) setLoading(false);
       }
@@ -108,10 +109,10 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
         method: 'PUT',
         body: JSON.stringify({ company: { ...(company || {}), bankFile: { employerId, debitIban, reference } } })
       });
-      setSavedNotice(t('حُفظت بيانات الحساب لهذا الملف والملفات القادمة.','Account details saved for this and future files.'));
+      setSavedNotice(t('account-details-saved-for-this-and-future-files'));
       onSaved();
     } catch (issue: any) {
-      setSavedNotice(issue?.message || t('تعذّر الحفظ','Could not save'));
+      setSavedNotice(issue?.message || t('could-not-save'));
     } finally {
       setSaving(false);
     }
@@ -122,48 +123,48 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
       <DialogContent showCloseButton={false} className="max-h-[calc(100vh-48px)] gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="space-y-1">
-            <h2 className="text-lg font-semibold">{t('ملف الأجور — الراجحي (WPS)','Salary file — Al Rajhi WPS')}</h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">{t('ملف .sif يطابق قالب الراجحي: سطر SCR ثم سطر لكل موظف. يُنزّل بترميز CSV UTF-8 بدون سطر عناوين، كما يطلب البنك.','A .sif file in Al Rajhi’s layout for employees under the company’s sponsorship (Saudis included): one SCR line, then one line per employee, downloaded as CSV UTF-8 without a header row.')}</p>
+            <h2 className="text-lg font-semibold">{t('salary-file-al-rajhi-wps')}</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t('a-sif-file-in-al-rajhis-layout-for-employees-under-the')}</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('إغلاق','Close')}><X/></Button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')}><X/></Button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('رقم المنشأة (700 / السجل التجاري)','Employer ID (700 / CR)')}</span><Input dir="ltr" inputMode="numeric" value={employerId} onChange={event => setEmployerId(event.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="7001234567"/></label>
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('آيبان حساب الشركة المدينة','Company debit IBAN')}</span><Input dir="ltr" value={debitIban} onChange={event => setDebitIban(event.target.value.toUpperCase().replace(/\s+/g, '').slice(0, 24))} placeholder="SA0000000000000000000000"/></label>
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('مرجع الدفعة','Payment reference')}</span><Input dir="ltr" value={reference} onChange={event => setReference(event.target.value.slice(0, 35))} placeholder="SAL-2026-11"/></label>
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('تاريخ الإنشاء','Creation date')}</span><Input dir="ltr" type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('وقت الإنشاء (HHMM)','Creation time (HHMM)')}</span><Input dir="ltr" inputMode="numeric" value={time} onChange={event => setTime(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1030"/></label>
-            <label className="grid gap-2 text-sm"><span className="font-medium">{t('رمز بنك الشركة','Company bank code')}</span><Input dir="ltr" value="RJHI" readOnly aria-readonly="true" className="bg-muted text-muted-foreground"/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('employer-id-700-cr')}</span><Input dir="ltr" inputMode="numeric" value={employerId} onChange={event => setEmployerId(event.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="7001234567"/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('company-debit-iban')}</span><Input dir="ltr" value={debitIban} onChange={event => setDebitIban(event.target.value.toUpperCase().replace(/\s+/g, '').slice(0, 24))} placeholder="SA0000000000000000000000"/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('payment-reference')}</span><Input dir="ltr" value={reference} onChange={event => setReference(event.target.value.slice(0, 35))} placeholder="SAL-2026-11"/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('creation-date')}</span><Input dir="ltr" type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('creation-time-hhmm')}</span><Input dir="ltr" inputMode="numeric" value={time} onChange={event => setTime(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1030"/></label>
+            <label className="grid gap-2 text-sm"><span className="font-medium">{t('company-bank-code')}</span><Input dir="ltr" value="RJHI" readOnly aria-readonly="true" className="bg-muted text-muted-foreground"/></label>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 p-4 text-sm">
-            <span><strong>{rows.length}</strong> {t('موظف','employees')}</span>
-            <span><strong dir="ltr">{totalText}</strong> {t('ر.س. صافي التحويل','SAR total net')}</span>
-            {excluded.length > 0 && <span className="text-muted-foreground"><strong>{excluded.length}</strong> {t('مستبعد (خارج الكفالة)','excluded (not under kafala)')}</span>}
+            <span><strong>{rows.length}</strong> {t('employees-2')}</span>
+            <span><strong dir="ltr">{totalText}</strong> {t('sar-total-net')}</span>
+            {excluded.length > 0 && <span className="text-muted-foreground"><strong>{excluded.length}</strong> {t('excluded-not-under-kafala')}</span>}
             <span className={'inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ' + (ok ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-destructive/10 text-destructive')}>
               {ok ? <CheckCircle2 className="size-4"/> : <AlertCircle className="size-4"/>}
-              {ok ? (locked ? t('الملف جاهز للتنزيل','Ready to download') : t('اقفل المسير لتنزيل الملف','Lock the payroll to download')) : t(`${issues.length} مشكلة تمنع التنزيل`, `${issues.length} issue(s) block the download`)}
+              {ok ? (locked ? t('ready-to-download') : t('lock-the-payroll-to-download')) : t('issue-s-block-the-download', [issues.length])}
             </span>
-            {loading && <span className="text-xs text-muted-foreground">{t('جارٍ الحساب…','Calculating…')}</span>}
+            {loading && <span className="text-xs text-muted-foreground">{t('calculating')}</span>}
           </div>
 
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 rounded border-input" checked={excludeInvalid} onChange={event => setExcludeInvalid(event.target.checked)}/>
-            <span>{t('استثناء الموظفين غير المؤهلين من الملف','Leave out employees with blocking issues')}{blocked.length > 0 && <small className="text-muted-foreground"> ({blocked.length})</small>}</span>
+            <span>{t('leave-out-employees-with-blocking-issues')}{blocked.length > 0 && <small className="text-muted-foreground"> ({blocked.length})</small>}</span>
           </label>
 
           {error && <Alert variant="destructive"><AlertCircle/><AlertDescription>{error}</AlertDescription></Alert>}
 
-          {issues.length > 0 && <Alert variant="destructive"><AlertCircle/><AlertDescription>{issues.slice(0, 4).map((issue, index) => <div key={index}>{issue.message}</div>)}{issues.length > 4 && <div>{t(`و${issues.length - 4} مشكلة أخرى…`, `and ${issues.length - 4} more…`)}</div>}</AlertDescription></Alert>}
-          {excluded.length > 0 && <details className="rounded-lg border border-border bg-muted/20 p-3 text-sm"><summary className="cursor-pointer font-medium">{t(`${excluded.length} موظف مستبعد: خارج كفالة الشركة أو حالتها غير مسجّلة`, `${excluded.length} employee(s) left out: not under this company’s sponsorship, or status unrecorded`)}</summary><ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-muted-foreground">{excluded.map((row, index) => <li key={index}>{row.name}{row.reason === 'unknown_sponsorship' ? t(' — حالة الكفالة غير مسجّلة',' — sponsorship status not recorded') : ''}</li>)}</ul></details>}
-          {warnings.length > 0 && <details className="rounded-lg border border-border bg-muted/20 p-3 text-sm"><summary className="cursor-pointer font-medium">{t(`${warnings.length} تنبيه غير مانع`, `${warnings.length} non-blocking warning(s)`)}</summary><ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-muted-foreground">{warnings.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></details>}
-          {ok && !locked && <Alert><AlertCircle/><AlertDescription>{t('هذه معاينة فقط. اقفل مسير الرواتب أولاً قبل تنزيل ملف التحويل.','Preview only. Lock the payroll before downloading the transfer file.')}</AlertDescription></Alert>}
+          {issues.length > 0 && <Alert variant="destructive"><AlertCircle/><AlertDescription>{issues.slice(0, 4).map((issue, index) => <div key={index}>{issue.message}</div>)}{issues.length > 4 && <div>{t('and-more', [issues.length - 4])}</div>}</AlertDescription></Alert>}
+          {excluded.length > 0 && <details className="rounded-lg border border-border bg-muted/20 p-3 text-sm"><summary className="cursor-pointer font-medium">{t('employee-s-left-out-not-under-this-companys-sponsorship', [excluded.length])}</summary><ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-muted-foreground">{excluded.map((row, index) => <li key={index}>{row.name}{row.reason === 'unknown_sponsorship' ? t('sponsorship-status-not-recorded') : ''}</li>)}</ul></details>}
+          {warnings.length > 0 && <details className="rounded-lg border border-border bg-muted/20 p-3 text-sm"><summary className="cursor-pointer font-medium">{t('non-blocking-warning-s', [warnings.length])}</summary><ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-muted-foreground">{warnings.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></details>}
+          {ok && !locked && <Alert><AlertCircle/><AlertDescription>{t('preview-only-lock-the-payroll-before-downloading-the')}</AlertDescription></Alert>}
 
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
-              <TableHeader><TableRow><TableHead>{t('الموظف','Employee')}</TableHead><TableHead>{t('الهوية','ID')}</TableHead><TableHead>{t('البنك','Bank')}</TableHead><TableHead>{t('الآيبان','IBAN')}</TableHead><TableHead>{t('الأساسي','Basic')}</TableHead><TableHead>{t('السكن','Housing')}</TableHead><TableHead>{t('بدلات أخرى','Other')}</TableHead><TableHead>{t('الاستقطاعات','Deductions')}</TableHead><TableHead>{t('الصافي','Net')}</TableHead><TableHead>{t('أيام','Days')}</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>{t('employee')}</TableHead><TableHead>{t('id')}</TableHead><TableHead>{t('bank')}</TableHead><TableHead>{t('iban')}</TableHead><TableHead>{t('basic')}</TableHead><TableHead>{t('housing')}</TableHead><TableHead>{t('other-2')}</TableHead><TableHead>{t('deductions')}</TableHead><TableHead>{t('net')}</TableHead><TableHead>{t('days')}</TableHead></TableRow></TableHeader>
               <TableBody>
                 {rows.map(row => (
                   <TableRow key={row.employeeId} className={row.issues?.some((issue: Row) => issue.level === 'error') ? 'bg-destructive/5' : ''}>
@@ -179,19 +180,19 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
                     <TableCell className="tabular-nums" dir="ltr">{row.workingDays}</TableCell>
                   </TableRow>
                 ))}
-                {!rows.length && !loading && <TableRow><TableCell colSpan={10} className="py-8 text-center text-muted-foreground">{t('لا توجد بنود في هذا المسير.','This payroll has no lines.')}</TableCell></TableRow>}
+                {!rows.length && !loading && <TableRow><TableCell colSpan={10} className="py-8 text-center text-muted-foreground">{t('this-payroll-has-no-lines')}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
 
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('يُنزّل الملف باسم ','The file downloads as ')}<bdi dir="ltr">{fileName}</bdi>{t(' — ارفعه في الراجحي: إدارة النقد ← حماية الأجور ← رفع ملف.',' — upload it in Al Rajhi: Cash Management → Wage Protection → Upload file.')}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('the-file-downloads-as')}<bdi dir="ltr">{fileName}</bdi>{t('upload-it-in-al-rajhi-cash-management-wage-protection')}</p>
           {savedNotice && <p className="text-xs leading-relaxed text-muted-foreground">{savedNotice}</p>}
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
-          <Button variant="outline" onClick={onClose}>{t('إغلاق','Close')}</Button>
-          <Button variant="outline" onClick={saveCompany} disabled={saving}><Save/>{t('حفظ بيانات الحساب','Save account details')}</Button>
-          <Button onClick={download} disabled={!downloadable}><Download/>{t('تنزيل .sif','Download .sif')}</Button>
+          <Button variant="outline" onClick={onClose}>{t('close')}</Button>
+          <Button variant="outline" onClick={saveCompany} disabled={saving}><Save/>{t('save-account-details')}</Button>
+          <Button onClick={download} disabled={!downloadable}><Download/>{t('download-sif')}</Button>
         </div>
       </DialogContent>
     </Dialog>

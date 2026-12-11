@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React, { useMemo, useState } from 'react';
 import { Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { PageHeading } from '@/components/page-heading';
@@ -14,7 +15,7 @@ type Props = {
   employees: any[];
   branch: string;
   lang: 'ar' | 'en';
-  t: (ar: string, en: string) => string;
+  t: Translator;
   money: (value: any) => string;
   fmtDate: (value: any) => string;
   name: (employee: any) => string;
@@ -89,10 +90,10 @@ export function EmployeesPage({
   return (
     <div>
       <PageHeading
-        title={t('الموظفون', 'Employees')}
-        description={t('بيانات الموظفين والهوية والإقامة والتعاقد.', 'Employee records, identity and contract details.')}
+        title={t('employees')}
+        description={t('employee-records-identity-and-contract-details')}
         action={can('employees') ? () => setPage('templates') : undefined}
-        actionLabel={t('إضافة موظف', 'Add employee')}
+        actionLabel={t('add-employee')}
         isAdmin={can('employees')}
         t={t}
       />
@@ -106,39 +107,39 @@ export function EmployeesPage({
                 className="ps-9"
                 value={search}
                 onChange={(event) => { setSearch(event.target.value); setCurrentPage(1); }}
-                placeholder={t('ابحث بالاسم، رقم الهوية / الإقامة، الجوال...', 'Search name, ID/Iqama number, mobile…')}
-                aria-label={t('بحث في الموظفين', 'Search employees')}
+                placeholder={t('search-name-id-iqama-number-mobile')}
+                aria-label={t('search-employees')}
               />
             </div>
 
             <Select value={view} onValueChange={(value: any) => { setView(value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-36" aria-label={t('حالة الموظف', 'Employee status')}>
+              <SelectTrigger className="w-36" aria-label={t('employee-status')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('الكل', 'All')}</SelectItem>
-                <SelectItem value="active">{t('على رأس العمل', 'Active')}</SelectItem>
-                <SelectItem value="pending">{t('قيد المتابعة', 'Pending')}</SelectItem>
+                <SelectItem value="all">{t('all')}</SelectItem>
+                <SelectItem value="active">{t('active-2')}</SelectItem>
+                <SelectItem value="pending">{t('pending-3')}</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={sponsorship} onValueChange={(value: any) => { setSponsorship(value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-40" aria-label={t('الكفالة', 'Sponsorship')}>
+              <SelectTrigger className="w-40" aria-label={t('sponsorship')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('كل الكفالات', 'All sponsorship')}</SelectItem>
-                <SelectItem value="under">{t('تحت كفالة الشركة', 'Company sponsorship')}</SelectItem>
-                <SelectItem value="not">{t('ليست تحت الكفالة', 'Not company sponsored')}</SelectItem>
+                <SelectItem value="all">{t('all-sponsorship')}</SelectItem>
+                <SelectItem value="under">{t('company-sponsorship')}</SelectItem>
+                <SelectItem value="not">{t('not-company-sponsored')}</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={gap || 'none'} onValueChange={(value) => { setGap(value === 'none' ? '' : value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-44" aria-label={t('مرشّح النواقص', 'Missing-data filter')}>
+              <SelectTrigger className="w-44" aria-label={t('missing-data-filter')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">{t('بدون مرشّح نواقص', 'No missing-data filter')}</SelectItem>
+                <SelectItem value="none">{t('no-missing-data-filter')}</SelectItem>
                 {gapDefinitions.map((definition) => (
                   <SelectItem key={definition.key} value={definition.key}>
                     {lang === 'ar' ? definition.ar : definition.en}
@@ -154,20 +155,20 @@ export function EmployeesPage({
                     target="_blank"
                     href={`/api/reports/employees.html?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}
                   >
-                    <Printer /> {t('طباعة', 'Print')}
+                    <Printer /> {t('print')}
                   </a>
                 </Button>
               )}
               {can('reports') && can('exports') && (
                 <Button variant="outline" size="sm" asChild>
                   <a href={`/api/reports/employees.csv?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}>
-                    <Download /> {t('تصدير', 'Export')}
+                    <Download /> {t('export')}
                   </a>
                 </Button>
               )}
               {can('employees') && (
                 <Button size="sm" onClick={() => openForm('employees')}>
-                  <Plus /> {t('إضافة موظف', 'Add employee')}
+                  <Plus /> {t('add-employee')}
                 </Button>
               )}
             </div>
@@ -176,9 +177,9 @@ export function EmployeesPage({
           {activeGap && (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
               <Filter className="size-4 text-muted-foreground" />
-              <span>{t('مرشّح النواقص', 'Missing-data filter')}: {lang === 'ar' ? activeGap.ar : activeGap.en}</span>
+              <span>{t('missing-data-filter')}: {lang === 'ar' ? activeGap.ar : activeGap.en}</span>
               <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setGap('')}>
-                {t('مسح المرشح', 'Clear filter')}
+                {t('clear-filter')}
               </Button>
             </div>
           )}
@@ -191,9 +192,9 @@ export function EmployeesPage({
                 <Users className="size-6" />
               </span>
               <div>
-                <p className="font-medium">{search ? t('لا توجد نتائج مطابقة', 'No matching results') : t('لا يوجد موظفون حتى الآن', 'No employees yet')}</p>
+                <p className="font-medium">{search ? t('no-matching-results') : t('no-employees-yet')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {search ? t('جرّب كلمات أخرى أو غيّر المرشحات.', 'Try another search or update the filters.') : t('أضف أول موظف من نموذج مباشرة موظف جديد.', 'Add the first employee from the New Employee form.')}
+                  {search ? t('try-another-search-or-update-the-filters') : t('add-the-first-employee-from-the-new-employee-form')}
                 </p>
               </div>
             </div>
@@ -202,16 +203,16 @@ export function EmployeesPage({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="min-w-56">{t('الموظف', 'Employee')}</TableHead>
-                    <TableHead>{t('رقم الهوية / الإقامة', 'ID / Iqama')}</TableHead>
-                    <TableHead>{t('الفرع', 'Branch')}</TableHead>
-                    <TableHead>{t('المسمى الوظيفي', 'Job title')}</TableHead>
-                    <TableHead>{t('الجنسية', 'Nationality')}</TableHead>
-                    <TableHead>{t('المباشرة', 'Start date')}</TableHead>
-                    <TableHead>{t('الراتب', 'Salary')}</TableHead>
-                    <TableHead>{t('انتهاء الإقامة', 'Iqama expiry')}</TableHead>
-                    <TableHead>{t('الحالة', 'Status')}</TableHead>
-                    <TableHead className="w-24 text-end">{t('إجراءات', 'Actions')}</TableHead>
+                    <TableHead className="min-w-56">{t('employee')}</TableHead>
+                    <TableHead>{t('id-iqama')}</TableHead>
+                    <TableHead>{t('branch')}</TableHead>
+                    <TableHead>{t('job-title-2')}</TableHead>
+                    <TableHead>{t('nationality')}</TableHead>
+                    <TableHead>{t('start-date')}</TableHead>
+                    <TableHead>{t('salary')}</TableHead>
+                    <TableHead>{t('iqama-expiry')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead className="w-24 text-end">{t('actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -231,8 +232,8 @@ export function EmployeesPage({
                             <span className="min-w-0">
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate font-medium">{name(employee) || '—'}</span>
-                                {hasNewBadge(employee) && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{t('جديد', 'New')}</Badge>}
-                                {hasSupervisorBadge(employee) && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">{t('مشرف فرع', 'Supervisor')}</Badge>}
+                                {hasNewBadge(employee) && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{t('new')}</Badge>}
+                                {hasSupervisorBadge(employee) && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">{t('supervisor')}</Badge>}
                               </span>
                               <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                                 {employee.phone || employee.email || '—'}
@@ -254,7 +255,7 @@ export function EmployeesPage({
                         </TableCell>
                         <TableCell className="text-end">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="icon-sm" aria-label={t('تعديل', 'Edit')} onClick={() => openForm('employees', employee)}>
+                            <Button variant="ghost" size="icon-sm" aria-label={t('edit')} onClick={() => openForm('employees', employee)}>
                               <Pencil />
                             </Button>
                             {can('trash') && (
@@ -262,7 +263,7 @@ export function EmployeesPage({
                                 variant="ghost"
                                 size="icon-sm"
                                 className="text-destructive"
-                                aria-label={t('نقل إلى سلة المحذوفات', 'Move to recycle bin')}
+                                aria-label={t('move-to-recycle-bin')}
                                 onClick={() => setDialog({ kind: 'trash-move', collection: 'employees', record: employee })}
                               >
                                 <Trash2 />
@@ -280,14 +281,14 @@ export function EmployeesPage({
         </CardContent>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm text-muted-foreground">
-          <span>{t(`${rows.length} موظف`, `${rows.length} employees`)}</span>
+          <span>{t('employees-3', [rows.length])}</span>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setCurrentPage((value) => Math.max(1, value - 1))}>
-              {t('السابق', 'Previous')}
+              {t('previous')}
             </Button>
             <span className="tabular-nums">{page} / {pageCount}</span>
             <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setCurrentPage((value) => Math.min(pageCount, value + 1))}>
-              {t('التالي', 'Next')}
+              {t('next')}
             </Button>
           </div>
         </div>

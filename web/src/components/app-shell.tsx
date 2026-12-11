@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import {
   AlertCircle,
@@ -31,7 +32,7 @@ export type AppShellProps = {
   page: string;
   heading: string;
   lang: 'ar' | 'en';
-  t: (ar: string, en: string) => string;
+  t: Translator;
   user: Row;
   company: Row;
   initials: (value: string) => string;
@@ -103,9 +104,9 @@ export function AppShell({
 }: AppShellProps) {
   const companyName =
     lang === 'ar'
-      ? company?.nameAr || company?.companyNameAr || t('شركتك', 'Your Company')
-      : company?.nameEn || company?.companyNameEn || t('Your Company', 'Your Company');
-  const displayName = user?.name || user?.adminName || t('مدير النظام', 'Administrator');
+      ? company?.nameAr || company?.companyNameAr || t('your-company-2')
+      : company?.nameEn || company?.companyNameEn || t('your-company');
+  const displayName = user?.name || user?.adminName || t('administrator');
 
   const go = (key: string) => {
     setPage(key);
@@ -156,7 +157,7 @@ export function AppShell({
           className="absolute inset-y-0 -start-1 hidden w-2 cursor-col-resize lg:block"
           role="separator"
           aria-orientation="vertical"
-          aria-label={t('تغيير عرض القائمة', 'Resize the menu')}
+          aria-label={t('resize-the-menu')}
           onPointerDown={onResizeStart}
         />
 
@@ -169,7 +170,7 @@ export function AppShell({
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">Deep HR</p>
                 <p className="truncate text-[11px] text-sidebar-foreground/60">
-                  {t('نظام الموارد البشرية', 'Human resources')}
+                  {t('human-resources')}
                 </p>
               </div>
             )}
@@ -179,7 +180,7 @@ export function AppShell({
             size="icon-sm"
             className="hidden text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:inline-flex"
             onClick={() => setSidebar(!sidebarCollapsed)}
-            aria-label={sidebarCollapsed ? t('توسيع القائمة', 'Expand menu') : t('طي القائمة', 'Collapse menu')}
+            aria-label={sidebarCollapsed ? t('expand-menu') : t('collapse-menu')}
           >
             {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
           </Button>
@@ -188,7 +189,7 @@ export function AppShell({
             size="icon-sm"
             className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:hidden"
             onClick={() => setMobileMenu(false)}
-            aria-label={t('إغلاق القائمة', 'Close menu')}
+            aria-label={t('close-menu')}
           >
             <X />
           </Button>
@@ -202,7 +203,7 @@ export function AppShell({
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium">{companyName}</p>
               <p className="truncate text-[10px] text-sidebar-foreground/55">
-                {t('مساحة العمل الرئيسية', 'Main workspace')}
+                {t('main-workspace')}
               </p>
             </div>
             <ChevronDown className="size-3.5 text-sidebar-foreground/50" />
@@ -211,7 +212,7 @@ export function AppShell({
 
         {!sidebarCollapsed && (
           <p className="px-5 pb-1 text-[10px] font-semibold tracking-[0.18em] text-sidebar-foreground/45">
-            {t('مساحة العمل', 'WORKSPACE')}
+            {t('workspace')}
           </p>
         )}
 
@@ -285,10 +286,10 @@ export function AppShell({
                   sidebarCollapsed ? 'justify-center px-0' : 'justify-start',
                 )}
                 onClick={() => setPage('audit')}
-                title={t('سجل النشاط', 'Audit history')}
+                title={t('audit-history')}
               >
                 <History className="size-[17px]" />
-                {!sidebarCollapsed && <span>{t('سجل النشاط', 'Audit history')}</span>}
+                {!sidebarCollapsed && <span>{t('audit-history')}</span>}
               </Button>
               <Button
                 variant={page === 'settings' ? 'secondary' : 'ghost'}
@@ -298,10 +299,10 @@ export function AppShell({
                   sidebarCollapsed ? 'justify-center px-0' : 'justify-start',
                 )}
                 onClick={() => setPage('settings')}
-                title={t('الإعدادات', 'Settings')}
+                title={t('settings')}
               >
                 <Settings className="size-[17px]" />
-                {!sidebarCollapsed && <span>{t('الإعدادات', 'Settings')}</span>}
+                {!sidebarCollapsed && <span>{t('settings')}</span>}
               </Button>
             </>
           )}
@@ -312,9 +313,9 @@ export function AppShell({
                 <ShieldCheck className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold">{t('مساحة خاصة وآمنة', 'A private workspace')}</p>
+                <p className="text-xs font-semibold">{t('a-private-workspace')}</p>
                 <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/55">
-                  {t('صلاحيات واضحة. بيانات محفوظة.', 'Clear permissions. Durable records.')}
+                  {t('clear-permissions-durable-records')}
                 </p>
               </div>
             </div>
@@ -333,14 +334,14 @@ export function AppShell({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold">{displayName}</p>
                   <p className="truncate text-[10px] text-sidebar-foreground/55">
-                    {isAdmin ? t('مدير النظام', 'Administrator') : t('عرض فقط', 'Read-only viewer')}
+                    {isAdmin ? t('administrator') : t('read-only-viewer-2')}
                   </p>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   className="text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  aria-label={t('تسجيل الخروج', 'Sign out')}
+                  aria-label={t('sign-out')}
                   onClick={onSignOut}
                 >
                   <LogOut />
@@ -354,7 +355,7 @@ export function AppShell({
       {mobileMenu && (
         <button
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden"
-          aria-label={t('إغلاق القائمة', 'Close menu')}
+          aria-label={t('close-menu')}
           onClick={() => setMobileMenu(false)}
         />
       )}
@@ -365,14 +366,14 @@ export function AppShell({
             variant="ghost"
             size="icon-sm"
             className="lg:hidden"
-            aria-label={t('فتح القائمة', 'Open menu')}
+            aria-label={t('open-menu')}
             onClick={() => setMobileMenu(true)}
           >
             <Menu />
           </Button>
 
           <div className="hidden min-w-0 items-center gap-1.5 text-xs text-muted-foreground md:flex">
-            <span className="truncate">{t('مساحة العمل', 'Workspace')}</span>
+            <span className="truncate">{t('workspace-2')}</span>
             <ChevronLeft className="size-3.5" />
             <strong className="truncate font-medium text-foreground">{heading}</strong>
           </div>
@@ -392,7 +393,7 @@ export function AppShell({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={t('تبديل المظهر', 'Toggle appearance')}
+              aria-label={t('toggle-appearance')}
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             >
               {theme === 'dark' ? <Sun /> : <Moon />}
@@ -406,7 +407,7 @@ export function AppShell({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={t('التنبيهات', 'Notifications')}
+                aria-label={t('notifications')}
                 className="relative"
                 onClick={() => setShowNotifications(!showNotifications)}
               >
@@ -418,7 +419,7 @@ export function AppShell({
               {showNotifications && (
                 <div className="absolute end-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl">
                   <div className="flex items-center justify-between px-3 py-2.5">
-                    <strong className="text-sm">{t('التنبيهات', 'Notifications')}</strong>
+                    <strong className="text-sm">{t('notifications')}</strong>
                     <Button variant="ghost" size="icon-xs" onClick={() => setShowNotifications(false)}>
                       <X />
                     </Button>
@@ -439,7 +440,7 @@ export function AppShell({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-xs font-medium">
-                            {notification.titleAr || notification.title || t('موعد يحتاج متابعة', 'Upcoming deadline')}
+                            {notification.titleAr || notification.title || t('upcoming-deadline')}
                           </span>
                           <span className="mt-0.5 block text-[10px] text-muted-foreground">
                             {fmtDate(notification.dueDate)}
@@ -449,7 +450,7 @@ export function AppShell({
                     ))}
                     {!notifications.length && (
                       <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-                        {t('لا توجد تنبيهات جديدة.', 'No new notifications.')}
+                        {t('no-new-notifications')}
                       </p>
                     )}
                   </div>
@@ -463,7 +464,7 @@ export function AppShell({
                       setShowNotifications(false);
                     }}
                   >
-                    {t('فتح مركز التنبيهات', 'Open notification center')}
+                    {t('open-notification-center')}
                   </Button>
                 </div>
               )}
@@ -482,16 +483,16 @@ export function AppShell({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 shadow-sm">
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-emerald-500" />
-              {demo ? t('وضع العرض التجريبي', 'Demonstration mode') : t('مساحة الشركة الخاصة', 'Private company workspace')}
+              {demo ? t('demonstration-mode') : t('private-company-workspace')}
             </span>
             <div className="flex min-w-0 items-center gap-2">
               <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
               <Select value={branch} onValueChange={onBranchChange}>
-                <SelectTrigger size="sm" className="min-w-44 bg-background" aria-label={t('اختيار الفرع', 'Select branch')}>
-                  <SelectValue placeholder={t('اختيار الفرع', 'Select branch')} />
+                <SelectTrigger size="sm" className="min-w-44 bg-background" aria-label={t('select-branch')}>
+                  <SelectValue placeholder={t('select-branch')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{t('جميع الفروع', 'All branches')}</SelectItem>
+                  <SelectItem value="all">{t('all-branches')}</SelectItem>
                   {branchOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
@@ -506,7 +507,7 @@ export function AppShell({
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive" role="alert">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               <span className="flex-1">{error}</span>
-              <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={clearError} aria-label={t('إغلاق الخطأ', 'Dismiss error')}>
+              <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={clearError} aria-label={t('dismiss-error')}>
                 <X />
               </Button>
             </div>

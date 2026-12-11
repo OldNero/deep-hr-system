@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { KeyRound, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ type Row = Record<string, any>;
 type Props = {
   data: any;
   users: Row[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   isAdmin: boolean;
   busy: boolean;
@@ -31,7 +32,7 @@ type Props = {
   Empty: React.ComponentType<any>;
   PageHeading: React.ComponentType<any>;
   ResourceTable: React.ComponentType<{ collection: string }>;
-  BackupPanel: React.ComponentType<{ t: (ar: string, en: string) => string; lang: any }>;
+  BackupPanel: React.ComponentType<{ t: Translator; lang: any }>;
   PayrollSettings: React.ComponentType;
   Security: React.ComponentType;
   ReminderSettings: React.ComponentType<any>;
@@ -66,13 +67,13 @@ export function SettingsPage(props: Props) {
   if (!isAdmin) {
     return (
       <>
-        <PageHeading description={t('هوية الشركة، السياسات، وصلاحيات الوصول في مكان واحد.', 'Company identity, policies and access in one place.')} />
+        <PageHeading description={t('company-identity-policies-and-access-in-one-place')} />
         <Card>
           <CardContent className="p-6">
             <Empty
               icon={KeyRound}
-              title={t('للمدير فقط', 'Administrator access')}
-              text={t('تحتاج صلاحية مدير النظام لتعديل الإعدادات.', 'An administrator account is required to change settings.')}
+              title={t('administrator-access')}
+              text={t('an-administrator-account-is-required-to-change-settings')}
             />
           </CardContent>
         </Card>
@@ -82,7 +83,7 @@ export function SettingsPage(props: Props) {
 
   return (
     <>
-      <PageHeading description={t('هوية الشركة، السياسات، وصلاحيات الوصول في مكان واحد.', 'Company identity, policies and access in one place.')} />
+      <PageHeading description={t('company-identity-policies-and-access-in-one-place')} />
 
       <Tabs value={settingsTab} onValueChange={setSettingsTab}>
         <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
@@ -111,11 +112,11 @@ export function SettingsPage(props: Props) {
           <Card>
             <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
               <div>
-                <CardTitle className="text-base">{t('حسابات الدخول', 'Login accounts')}</CardTitle>
-                <p className="text-sm text-muted-foreground">{t('حسابات النظام مستقلة عن سجلات الموظفين.', 'Login accounts are separate from employee records.')}</p>
+                <CardTitle className="text-base">{t('login-accounts')}</CardTitle>
+                <p className="text-sm text-muted-foreground">{t('login-accounts-are-separate-from-employee-records')}</p>
               </div>
               <Button size="sm" onClick={() => { setDialog({ kind: 'user' }); setForm({ role: 'viewer', permissions: {}, branches: [] }); }}>
-                <Plus /> {t('إضافة مستخدم', 'Add user')}
+                <Plus /> {t('add-user')}
               </Button>
             </CardHeader>
             <CardContent className="p-0">
@@ -123,11 +124,11 @@ export function SettingsPage(props: Props) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>{t('المستخدم', 'User')}</TableHead>
-                      <TableHead>{t('البريد الإلكتروني', 'Email')}</TableHead>
-                      <TableHead>{t('الدور', 'Role')}</TableHead>
-                      <TableHead>{t('الحالة', 'Status')}</TableHead>
-                      <TableHead>{t('الإجراءات', 'Actions')}</TableHead>
+                      <TableHead>{t('user')}</TableHead>
+                      <TableHead>{t('email-3')}</TableHead>
+                      <TableHead>{t('role')}</TableHead>
+                      <TableHead>{t('status')}</TableHead>
+                      <TableHead>{t('actions-2')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -135,14 +136,14 @@ export function SettingsPage(props: Props) {
                       <TableRow key={user.id}>
                         <TableCell className="text-sm">{user.name}</TableCell>
                         <TableCell dir="ltr" className="text-xs">{user.email}</TableCell>
-                        <TableCell className="text-sm">{['admin', 'administrator'].includes(user.role) ? t('مدير النظام', 'Administrator') : t('عرض فقط', 'Viewer')}</TableCell>
+                        <TableCell className="text-sm">{['admin', 'administrator'].includes(user.role) ? t('administrator') : t('viewer')}</TableCell>
                         <TableCell><Badge value={user.active === false ? 'inactive' : 'active'} /></TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
                             <Button
                               size="icon"
                               variant="ghost"
-                              aria-label={t('تعديل المستخدم', 'Edit user')}
+                              aria-label={t('edit-user')}
                               onClick={() => { setDialog({ kind: 'user', record: user }); setForm({ ...user, password: '' }); }}
                             >
                               <Pencil />
@@ -150,7 +151,7 @@ export function SettingsPage(props: Props) {
                             <Button
                               size="icon"
                               variant="ghost"
-                              aria-label={t('إصدار رمز استعادة', 'Generate reset token')}
+                              aria-label={t('generate-reset-token')}
                               onClick={() => run(async () => {
                                 const result = await props.post(`/api/users/${user.id}/reset-token`);
                                 setDialog({ kind: 'reset-token', record: result });
@@ -185,14 +186,14 @@ export function SettingsPage(props: Props) {
                       body: JSON.stringify({ ...existing, nameAr: item.nameAr, nameEn: existing?.nameEn || '', occupationCode: item.code }),
                     });
                     await refresh();
-                  }, t('تمت إضافة المهنة الرسمية', 'Official occupation added'));
+                  }, t('official-occupation-added'));
                 }}
               />
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">{t(configs[settingsTab]?.ar || '', configs[settingsTab]?.en || '')}</span>
-            <Button size="sm" onClick={() => openForm(settingsTab)}><Plus /> {t('إضافة', 'Add')}</Button>
+            <Button size="sm" onClick={() => openForm(settingsTab)}><Plus /> {t('add')}</Button>
           </div>
           <ResourceTable collection={settingsTab} />
         </TabsContent>

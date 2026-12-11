@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Mail, Save, ShieldCheck } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,7 +13,7 @@ type Props = {
   data: any;
   api: (path: string, options?: any) => Promise<any>;
   run: <T>(action: () => Promise<T>, message?: string) => Promise<T | undefined>;
-  t: (ar: string, en: string) => string;
+  t: Translator;
 };
 
 export function MailSettings({ data, api, run, t }: Props) {
@@ -64,11 +65,11 @@ export function MailSettings({ data, api, run, t }: Props) {
             pass: form.pass || undefined,
           },
         }),
-      }), t('تم حفظ إعدادات البريد', 'Email settings saved'));
+      }), t('email-settings-saved'));
       const next = await api('/api/settings').catch(() => null);
       if (next?.mail) setCurrent(next.mail);
     } catch (caught: any) {
-      setError(caught?.message || t('تعذر حفظ إعدادات البريد', 'Could not save email settings'));
+      setError(caught?.message || t('could-not-save-email-settings'));
     } finally {
       setBusy(false);
     }
@@ -80,13 +81,13 @@ export function MailSettings({ data, api, run, t }: Props) {
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="flex items-center gap-2"><Mail className="size-5" />{t('البريد الإلكتروني', 'Email delivery')}</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Mail className="size-5" />{t('email-delivery')}</CardTitle>
               <CardDescription className="mt-1">
-                {t('أرسل قسائم الرواتب إلى بريد الموظف عبر خادم SMTP الخاص بشركتك.', 'Send payslips to employee email through your company SMTP server.')}
+                {t('send-payslips-to-employee-email-through-your-company')}
               </CardDescription>
             </div>
             <Badge variant={configured ? 'default' : 'secondary'}>
-              {configured ? t('مهيأ', 'Configured') : t('غير مهيأ', 'Not configured')}
+              {configured ? t('configured') : t('not-configured')}
             </Badge>
           </div>
         </CardHeader>
@@ -94,36 +95,36 @@ export function MailSettings({ data, api, run, t }: Props) {
           <form className="space-y-5" onSubmit={save}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="mail-host">{t('خادم SMTP', 'SMTP host')}</Label>
+                <Label htmlFor="mail-host">{t('smtp-host')}</Label>
                 <Input id="mail-host" dir="ltr" value={form.host} onChange={(event) => set('host', event.target.value)} placeholder="smtp.example.com" />
               </div>
               <div className="grid grid-cols-[1fr_auto] gap-3">
                 <div className="space-y-2">
-                  <Label htmlFor="mail-port">{t('المنفذ', 'Port')}</Label>
+                  <Label htmlFor="mail-port">{t('port')}</Label>
                   <Input id="mail-port" type="number" min={1} max={65535} dir="ltr" value={form.port} onChange={(event) => set('port', event.target.value)} />
                 </div>
                 <div className="flex items-end pb-2">
                   <Label htmlFor="mail-secure" className="flex items-center gap-2 whitespace-nowrap">
                     <Switch id="mail-secure" checked={form.secure} onCheckedChange={(value) => set('secure', value)} />
-                    {t('TLS مباشر', 'Implicit TLS')}
+                    {t('implicit-tls')}
                   </Label>
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mail-user">{t('اسم المستخدم', 'Username')}</Label>
+                <Label htmlFor="mail-user">{t('username')}</Label>
                 <Input id="mail-user" dir="ltr" autoComplete="off" value={form.user} onChange={(event) => set('user', event.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mail-pass">{t('كلمة المرور', 'Password')}</Label>
+                <Label htmlFor="mail-pass">{t('password')}</Label>
                 <Input id="mail-pass" type="password" dir="ltr" autoComplete="new-password" value={form.pass} onChange={(event) => set('pass', event.target.value)} placeholder={current.hasPassword ? '••••••••' : ''} />
-                <p className="text-xs text-muted-foreground">{t('اتركها فارغة للإبقاء على كلمة المرور الحالية.', 'Leave blank to keep the current password.')}</p>
+                <p className="text-xs text-muted-foreground">{t('leave-blank-to-keep-the-current-password')}</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mail-from">{t('بريد المرسل', 'Sender email')}</Label>
+                <Label htmlFor="mail-from">{t('sender-email')}</Label>
                 <Input id="mail-from" type="email" dir="ltr" value={form.fromEmail} onChange={(event) => set('fromEmail', event.target.value)} placeholder="hr@company.com" />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mail-name">{t('اسم المرسل', 'Sender name')}</Label>
+                <Label htmlFor="mail-name">{t('sender-name')}</Label>
                 <Input id="mail-name" value={form.fromName} onChange={(event) => set('fromName', event.target.value)} />
               </div>
             </div>
@@ -131,8 +132,8 @@ export function MailSettings({ data, api, run, t }: Props) {
             {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-              <Button type="submit" disabled={busy}><Save className="size-4" />{t('حفظ الإعدادات', 'Save settings')}</Button>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" />{t('تُحفظ بيانات الدخول على خادمك ولا تظهر للواجهة.', 'Credentials stay on your server and are never returned to the browser.')}</span>
+              <Button type="submit" disabled={busy}><Save className="size-4" />{t('save-settings')}</Button>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" />{t('credentials-stay-on-your-server-and-are-never-returned')}</span>
             </div>
           </form>
         </CardContent>
@@ -140,11 +141,11 @@ export function MailSettings({ data, api, run, t }: Props) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t('التحقق من الإعدادات', 'Delivery checklist')}</CardTitle>
+          <CardTitle className="text-base">{t('delivery-checklist')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <p>{t('استخدم منفذ 587 مع STARTTLS أو منفذ 465 مع TLS مباشر. بعض الخوادم تتطلب كلمة مرور تطبيق.', 'Use port 587 with STARTTLS or 465 with implicit TLS. Some providers require an app password.')}</p>
-          <p>{t('يجب أن يحتوي ملف الموظف على بريد إلكتروني قبل إرسال القسيمة.', 'The employee record must have an email address before a payslip can be sent.')}</p>
+          <p>{t('use-port-587-with-starttls-or-465-with-implicit-tls')}</p>
+          <p>{t('the-employee-record-must-have-an-email-address-before-a')}</p>
         </CardContent>
       </Card>
     </div>

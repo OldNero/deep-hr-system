@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 ﻿import React, { useMemo, useState } from 'react';
 import { CalendarCheck, CalendarClock, Check, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ type Props = {
   applications: Row[];
   candidates: Row[];
   vacancies: Row[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   isAdmin: boolean;
   busy: boolean;
@@ -62,11 +63,11 @@ export function InterviewsPage(props: Props) {
   };
   const resultLabel = (value: string) =>
     ({
-      pending: t('بانتظار النتيجة', 'Pending'),
-      passed: t('ناجح', 'Passed'),
-      failed: t('غير ناجح', 'Failed'),
-      no_show: t('لم يحضر', 'No show'),
-      cancelled: t('ملغاة', 'Cancelled'),
+      pending: t('pending-2'),
+      passed: t('passed'),
+      failed: t('failed'),
+      no_show: t('no-show'),
+      cancelled: t('cancelled'),
     }[value] || value);
   const canRecord = (row: Row) => isAdmin && row.status === 'scheduled' && !busy && !pendingId;
 
@@ -76,23 +77,20 @@ export function InterviewsPage(props: Props) {
     await run(async () => {
       await post(`/api/interviews/${row.id}/result`, { result, version: row.version });
       await refresh();
-    }, result === 'cancelled' ? t('أُلغيت المقابلة', 'Interview cancelled') : t('سُجلت نتيجة المقابلة', 'Interview result saved'));
+    }, result === 'cancelled' ? t('interview-cancelled') : t('interview-result-saved'));
     setPendingId(null);
   }
 
   return (
     <>
       <PageHeading
-        title={t('المقابلات', 'Interviews')}
-        description={t(
-          'جدول المقابلات ونتائجها. يُرسل تذكير تلقائي عبر قاعدة تذكيرات المقابلات.',
-          'Interview schedule and outcomes. Reminders are sent through the interview reminder rule.',
-        )}
+        title={t('interviews')}
+        description={t('interview-schedule-and-outcomes-reminders-are-sent')}
         extra={
           isAdmin ? (
             <Button disabled={busy} onClick={() => openForm('interviews')}>
               <Plus className="size-4" />
-              {t('مقابلة جديدة', 'Schedule interview')}
+              {t('schedule-interview')}
             </Button>
           ) : null
         }
@@ -100,15 +98,15 @@ export function InterviewsPage(props: Props) {
       <div className="mb-4 flex flex-wrap gap-2">
         {(['upcoming', 'past', 'all'] as const).map((key) => (
           <Button key={key} size="sm" variant={filter === key ? 'default' : 'outline'} onClick={() => setFilter(key)}>
-            {key === 'upcoming' ? t('القادمة', 'Upcoming') : key === 'past' ? t('الماضية', 'Past') : t('الكل', 'All')}
+            {key === 'upcoming' ? t('upcoming') : key === 'past' ? t('past') : t('all')}
           </Button>
         ))}
       </div>
       {shown.length === 0 ? (
         <Empty
           icon={CalendarCheck}
-          title={t('لا توجد مقابلات', 'No interviews yet')}
-          text={t('جدول مقابلة من زر «مقابلة جديدة».', 'Schedule one using the “Schedule interview” button.')}
+          title={t('no-interviews-yet')}
+          text={t('schedule-one-using-the-schedule-interview-button')}
         />
       ) : (
         <Card>
@@ -117,14 +115,14 @@ export function InterviewsPage(props: Props) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-start text-xs text-muted-foreground">
-                    <th className="px-4 py-3 text-start">{t('المرشح', 'Candidate')}</th>
-                    <th className="px-4 py-3 text-start">{t('الوظيفة', 'Vacancy')}</th>
-                    <th className="px-4 py-3 text-start">{t('الموعد', 'When')}</th>
-                    <th className="px-4 py-3 text-start">{t('الطريقة', 'Mode')}</th>
-                    <th className="px-4 py-3 text-start">{t('المقابل', 'Interviewer')}</th>
-                    <th className="px-4 py-3 text-start">{t('الحالة', 'Status')}</th>
-                    <th className="px-4 py-3 text-start">{t('النتيجة', 'Result')}</th>
-                    <th className="px-4 py-3 text-start">{t('إجراءات', 'Actions')}</th>
+                    <th className="px-4 py-3 text-start">{t('candidate')}</th>
+                    <th className="px-4 py-3 text-start">{t('vacancy')}</th>
+                    <th className="px-4 py-3 text-start">{t('when')}</th>
+                    <th className="px-4 py-3 text-start">{t('mode')}</th>
+                    <th className="px-4 py-3 text-start">{t('interviewer')}</th>
+                    <th className="px-4 py-3 text-start">{t('status')}</th>
+                    <th className="px-4 py-3 text-start">{t('result')}</th>
+                    <th className="px-4 py-3 text-start">{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -153,23 +151,23 @@ export function InterviewsPage(props: Props) {
                             <>
                               <Button size="sm" variant="outline" disabled={pendingId === row.id} onClick={() => record(row, 'passed')}>
                                 <Check className="size-3.5" />
-                                {t('ناجح', 'Passed')}
+                                {t('passed')}
                               </Button>
                               <Button size="sm" variant="outline" disabled={pendingId === row.id} onClick={() => record(row, 'failed')}>
-                                {t('غير ناجح', 'Failed')}
+                                {t('failed')}
                               </Button>
                               <Button size="sm" variant="outline" disabled={pendingId === row.id} onClick={() => record(row, 'no_show')}>
-                                {t('لم يحضر', 'No show')}
+                                {t('no-show')}
                               </Button>
                               <Button size="sm" variant="ghost" disabled={pendingId === row.id} onClick={() => record(row, 'cancelled')}>
                                 <X className="size-3.5" />
-                                {t('إلغاء', 'Cancel')}
+                                {t('cancel')}
                               </Button>
                             </>
                           ) : null}
                           {isAdmin ? (
                             <Button size="sm" variant="ghost" onClick={() => openForm('interviews', row)}>
-                              {t('تعديل', 'Edit')}
+                              {t('edit')}
                             </Button>
                           ) : null}
                         </div>

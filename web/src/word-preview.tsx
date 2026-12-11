@@ -1,3 +1,4 @@
+import {createT} from './i18n';
 import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import { FileText, RefreshCw, TriangleAlert } from 'lucide-react';
@@ -13,7 +14,7 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
   templateId: string; employeeId?: string; inputs: Record<string, unknown>;
   lang: 'ar' | 'en'; enabled: boolean; refreshKey?: number;
 }) {
-  const t = (ar: string, en: string) => lang === 'ar' ? ar : en;
+  const t=createT(lang);
   const [images, setImages] = useState<string[]>([]);
   const [state, setState] = useState<'waiting' | 'working' | 'ready' | 'error'>('waiting');
   const [problem, setProblem] = useState('');
@@ -43,7 +44,7 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
         if (!response.ok) {
           // A 5xx from the server hides its reason, so the operator needs to see
           // what the server said rather than an endless "waiting".
-          let message = t('تعذر تجهيز المعاينة', 'The preview could not be prepared');
+          let message = t('the-preview-could-not-be-prepared');
           try {
             const payload = await response.json();
             if (payload?.error) message = String(payload.error);
@@ -75,20 +76,20 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
 
   return <section className="space-y-3 rounded-xl border border-border bg-card p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-semibold">{t('المعاينة المطابقة للطباعة', 'Preview as printed')}</h3>
+      <h3 className="text-sm font-semibold">{t('preview-as-printed')}</h3>
       <span className={'word-preview-state is-' + state}>
-        {state === 'ready' ? t('محدَّثة', 'Up to date')
-          : state === 'working' ? t('جارٍ التحديث…', 'Updating…')
-            : state === 'error' ? t('تعذرت المعاينة', 'Preview unavailable')
-              : t('بانتظار اكتمال البيانات', 'Waiting for the data')}
+        {state === 'ready' ? t('up-to-date')
+          : state === 'working' ? t('updating')
+            : state === 'error' ? t('preview-unavailable')
+              : t('waiting-for-the-data')}
       </span>
     </div>
-    <p className="text-xs leading-relaxed text-muted-foreground">{t('هذه هي الورقة التي ستُطبع من ملف Word الأصلي، وتُحدَّث بعد كل تعديل.', 'This is the sheet that prints from the original Word file; it refreshes after every change.')}</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">{t('this-is-the-sheet-that-prints-from-the-original-word')}</p>
     {state === 'error' && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
       <TriangleAlert size={17} />
-      <span>{problem || t('تعذر تجهيز المعاينة', 'The preview could not be prepared')}</span>
+      <span>{problem || t('the-preview-could-not-be-prepared')}</span>
       <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>
-        <RefreshCw size={15} /> {t('إعادة المحاولة', 'Try again')}
+        <RefreshCw size={15} /> {t('try-again')}
       </Button>
     </div>}
     {images.length > 0
@@ -98,8 +99,8 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
       : <div className="word-preview-empty">
         <FileText size={20} />
         <span>{state === 'error'
-          ? t('لم تُرسم الورقة. أصلح المشكلة أعلاه ثم أعد المحاولة.', 'The sheet was not drawn. Fix the problem above, then try again.')
-          : enabled ? t('جارٍ تجهيز المعاينة…', 'Preparing the preview…') : t('أكمل البيانات المطلوبة أعلاه لتظهر المعاينة.', 'Complete the required data above to see the preview.')}</span>
+          ? t('the-sheet-was-not-drawn-fix-the-problem-above-then-try')
+          : enabled ? t('preparing-the-preview') : t('complete-the-required-data-above-to-see-the-preview')}</span>
       </div>}
   </section>;
 }

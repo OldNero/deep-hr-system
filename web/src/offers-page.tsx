@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 ﻿import React, { useMemo, useState } from 'react';
 import { Check, FileSignature, Plus, Send, UserCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ type Props = {
   applications: Row[];
   candidates: Row[];
   vacancies: Row[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   isAdmin: boolean;
   busy: boolean;
@@ -68,10 +69,10 @@ export function OffersPage(props: Props) {
     if (!canAct(row)) return;
     setPendingId(row.id);
     const messages: Record<string, string> = {
-      send: t('أُرسل العرض إلى المرشح', 'Offer sent to the candidate'),
-      accept: t('سُجل قبول العرض', 'Offer acceptance recorded'),
-      withdraw: t('سُحب العرض', 'Offer withdrawn'),
-      hire: t('تم توظيف المرشح وإنشاء ملف الموظف', 'Candidate hired and employee record created'),
+      send: t('offer-sent-to-the-candidate'),
+      accept: t('offer-acceptance-recorded'),
+      withdraw: t('offer-withdrawn'),
+      hire: t('candidate-hired-and-employee-record-created'),
     };
     const result = await run(async () => {
       const response = await post(`/api/offers/${row.id}/${action}`, { version: row.version });
@@ -79,7 +80,7 @@ export function OffersPage(props: Props) {
       return response;
     }, messages[action]);
     if (action === 'hire' && result?.employee) {
-      showToast(t('تم إنشاء ملف الموظف', 'Employee record created'));
+      showToast(t('employee-record-created'));
     }
     setPendingId(null);
   }
@@ -90,7 +91,7 @@ export function OffersPage(props: Props) {
     await run(async () => {
       await post(`/api/offers/${row.id}/decline`, { version: row.version, reason: declineReason.trim() });
       await refresh();
-    }, t('سُجل رفض العرض', 'Offer decline recorded'));
+    }, t('offer-decline-recorded'));
     setPendingId(null);
     setDeclining(null);
     setDeclineReason('');
@@ -99,16 +100,13 @@ export function OffersPage(props: Props) {
   return (
     <>
       <PageHeading
-        title={t('عروض العمل', 'Job offers')}
-        description={t(
-          'أنشئ عرضاً من طلب توظيف، أرسله للمرشح، وسجّل القبول أو الرفض. عند القبول استخدم «توظيف» لإنشاء ملف الموظف.',
-          'Create an offer from an application, send it to the candidate and record the answer. Once accepted, use “Hire” to create the employee record.',
-        )}
+        title={t('job-offers')}
+        description={t('create-an-offer-from-an-application-send-it-to-the')}
         extra={
           isAdmin ? (
             <Button disabled={busy} onClick={() => openForm('offers')}>
               <Plus className="size-4" />
-              {t('عرض جديد', 'New offer')}
+              {t('new-offer')}
             </Button>
           ) : null
         }
@@ -116,15 +114,15 @@ export function OffersPage(props: Props) {
       <div className="mb-4 flex flex-wrap gap-2">
         {(['active', 'closed', 'all'] as const).map((key) => (
           <Button key={key} size="sm" variant={filter === key ? 'default' : 'outline'} onClick={() => setFilter(key)}>
-            {key === 'active' ? t('الجارية', 'Active') : key === 'closed' ? t('المغلقة', 'Closed') : t('الكل', 'All')}
+            {key === 'active' ? t('active') : key === 'closed' ? t('closed') : t('all')}
           </Button>
         ))}
       </div>
       {shown.length === 0 ? (
         <Empty
           icon={FileSignature}
-          title={t('لا توجد عروض عمل', 'No offers yet')}
-          text={t('أنشئ عرضاً واربطه بطلب توظيف.', 'Create one and link it to an application.')}
+          title={t('no-offers-yet')}
+          text={t('create-one-and-link-it-to-an-application')}
         />
       ) : (
         <Card>
@@ -133,13 +131,13 @@ export function OffersPage(props: Props) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="px-4 py-3 text-start">{t('المرشح', 'Candidate')}</th>
-                    <th className="px-4 py-3 text-start">{t('الوظيفة', 'Vacancy')}</th>
-                    <th className="px-4 py-3 text-start">{t('المسمى', 'Title')}</th>
-                    <th className="px-4 py-3 text-start">{t('الراتب', 'Salary')}</th>
-                    <th className="px-4 py-3 text-start">{t('المباشرة', 'Start')}</th>
-                    <th className="px-4 py-3 text-start">{t('الحالة', 'Status')}</th>
-                    <th className="px-4 py-3 text-start">{t('إجراءات', 'Actions')}</th>
+                    <th className="px-4 py-3 text-start">{t('candidate')}</th>
+                    <th className="px-4 py-3 text-start">{t('vacancy')}</th>
+                    <th className="px-4 py-3 text-start">{t('title')}</th>
+                    <th className="px-4 py-3 text-start">{t('salary')}</th>
+                    <th className="px-4 py-3 text-start">{t('start-2')}</th>
+                    <th className="px-4 py-3 text-start">{t('status')}</th>
+                    <th className="px-4 py-3 text-start">{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -160,35 +158,35 @@ export function OffersPage(props: Props) {
                           {row.status === 'draft' && canAct(row) ? (
                             <Button size="sm" variant="outline" onClick={() => transition(row, 'send')}>
                               <Send className="size-3.5" />
-                              {t('إرسال', 'Send')}
+                              {t('send')}
                             </Button>
                           ) : null}
                           {row.status === 'sent' && canAct(row) ? (
                             <>
                               <Button size="sm" variant="outline" onClick={() => transition(row, 'accept')}>
                                 <Check className="size-3.5" />
-                                {t('قبول', 'Accept')}
+                                {t('accept')}
                               </Button>
                               <Button size="sm" variant="ghost" onClick={() => { setDeclining(row); setDeclineReason(''); }}>
                                 <X className="size-3.5" />
-                                {t('رفض', 'Decline')}
+                                {t('decline')}
                               </Button>
                             </>
                           ) : null}
                           {row.status === 'accepted' && canAct(row) ? (
                             <Button size="sm" onClick={() => transition(row, 'hire')}>
                               <UserCheck className="size-3.5" />
-                              {t('توظيف', 'Hire')}
+                              {t('hire')}
                             </Button>
                           ) : null}
                           {['draft', 'sent', 'accepted'].includes(String(row.status)) && canAct(row) ? (
                             <Button size="sm" variant="ghost" onClick={() => transition(row, 'withdraw')}>
-                              {t('سحب', 'Withdraw')}
+                              {t('withdraw')}
                             </Button>
                           ) : null}
                           {isAdmin ? (
                             <Button size="sm" variant="ghost" onClick={() => openForm('offers', row)}>
-                              {t('تعديل', 'Edit')}
+                              {t('edit')}
                             </Button>
                           ) : null}
                         </div>
@@ -204,23 +202,23 @@ export function OffersPage(props: Props) {
       {declining ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl">
-            <h2 className="text-lg font-semibold">{t('رفض العرض', 'Decline offer')}</h2>
+            <h2 className="text-lg font-semibold">{t('decline-offer')}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {candidateName(declining)} — {vacancyTitle(declining)}
             </p>
-            <label className="mt-4 block text-sm font-medium">{t('سبب الرفض *', 'Decline reason *')}</label>
+            <label className="mt-4 block text-sm font-medium">{t('decline-reason')}</label>
             <textarea
               className="mt-1 min-h-24 w-full rounded-md border border-border bg-background p-2 text-sm"
               value={declineReason}
               onChange={(event) => setDeclineReason(event.target.value)}
-              placeholder={t('مثال: رفض المرشح تاريخ المباشرة', 'Example: candidate declined the start date')}
+              placeholder={t('example-candidate-declined-the-start-date')}
             />
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDeclining(null)} disabled={!!pendingId}>
-                {t('إلغاء', 'Cancel')}
+                {t('cancel')}
               </Button>
               <Button onClick={() => declining && decline(declining)} disabled={!declineReason.trim() || !!pendingId}>
-                {t('تأكيد الرفض', 'Confirm decline')}
+                {t('confirm-decline')}
               </Button>
             </div>
           </div>

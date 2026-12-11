@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { History, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import {
 type Row = Record<string, any>;
 
 type Props = {
-  t: (ar: string, en: string) => string;
+  t: Translator;
   fmtDate: (value: any) => string;
   audit: Row[];
   setAudit: (value: Row[]) => void;
@@ -30,10 +31,10 @@ export function AuditPage(props: Props) {
   return (
     <>
       <PageHeading
-        description={t('سجل يحفظ من قام بالتغيير، ومتى، ولماذا.', 'A record of who changed what, when and why.')}
+        description={t('a-record-of-who-changed-what-when-and-why')}
         extra={(
           <Button variant="outline" onClick={refresh}>
-            <RefreshCw /> {t('تحديث', 'Refresh')}
+            <RefreshCw /> {t('refresh')}
           </Button>
         )}
       />
@@ -45,11 +46,11 @@ export function AuditPage(props: Props) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('الوقت', 'Time')}</TableHead>
-                    <TableHead>{t('المستخدم', 'Actor')}</TableHead>
-                    <TableHead>{t('الإجراء', 'Action')}</TableHead>
-                    <TableHead>{t('السجل', 'Record')}</TableHead>
-                    <TableHead>{t('السبب', 'Reason')}</TableHead>
+                    <TableHead>{t('time')}</TableHead>
+                    <TableHead>{t('actor')}</TableHead>
+                    <TableHead>{t('action-2')}</TableHead>
+                    <TableHead>{t('record')}</TableHead>
+                    <TableHead>{t('reason')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -78,8 +79,8 @@ export function AuditPage(props: Props) {
             <div className="py-2">
               {React.createElement(Empty as any, {
                 icon: History,
-                title: t('لا توجد أنشطة لعرضها', 'No activity to display'),
-                text: t('ستظهر الإجراءات الحساسة وتعديلات السجلات هنا.', 'Sensitive actions and record changes will appear here.'),
+                title: t('no-activity-to-display'),
+                text: t('sensitive-actions-and-record-changes-will-appear-here'),
               })}
             </div>
           )}

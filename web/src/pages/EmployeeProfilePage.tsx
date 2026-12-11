@@ -35,8 +35,8 @@ export function EmployeeProfilePage(props: ProfileProps) {
   const tenure = empMonths == null
     ? null
     : ([
-        Math.floor(empMonths / 12) ? t(`${Math.floor(empMonths / 12)} سنة`, `${Math.floor(empMonths / 12)} yr`) : '',
-        empMonths % 12 ? t(`${empMonths % 12} شهر`, `${empMonths % 12} mo`) : '',
+        Math.floor(empMonths / 12) ? t('yr', [Math.floor(empMonths / 12)]) : '',
+        empMonths % 12 ? t('mo', [empMonths % 12]) : '',
       ].filter(Boolean).join(' ') || null);
 
   const tabs: [string, string, string][] = [
@@ -84,72 +84,72 @@ export function EmployeeProfilePage(props: ProfileProps) {
       const text = Array.isArray(value)
         ? value.join(lang === 'ar' ? '، ' : ', ')
         : typeof value === 'boolean'
-          ? (value ? t('نعم', 'Yes') : t('لا', 'No'))
+          ? (value ? t('yes') : t('no-2'))
           : value;
       return [label, text] as [string, any];
     });
 
   const groups: { title: string; rows: [string, any][] }[] = [
     {
-      title: t('البيانات الشخصية', 'Personal details'),
+      title: t('personal-details'),
       rows: [
-        [t('الاسم بالعربية', 'Arabic name'), emp.nameAr],
-        [t('الاسم بالإنجليزية', 'English name'), emp.nameEn],
+        [t('arabic-name'), emp.nameAr],
+        [t('english-name'), emp.nameEn],
         ...(can('identity')
           ? ([
-              [t('رقم الهوية / الإقامة', 'ID number'), emp.iqamaNumber],
-              [t('حالة الإقامة', 'Iqama status'), optionLabel('iqamaStatus', emp.iqamaStatus) || labelStatus(emp.iqamaStatus)],
-              [t('انتهاء الإقامة', 'Iqama expiry'), fmtDate(emp.iqamaExpiry)],
-              [t('العنوان الوطني', 'National address'), emp.nationalAddress],
+              [t('id-number'), emp.iqamaNumber],
+              [t('iqama-status'), optionLabel('iqamaStatus', emp.iqamaStatus) || labelStatus(emp.iqamaStatus)],
+              [t('iqama-expiry'), fmtDate(emp.iqamaExpiry)],
+              [t('national-address'), emp.nationalAddress],
             ] as [string, any][])
           : []),
-        [t('الجنسية', 'Nationality'), nationalityLabel(emp.nationality, lang)],
-        [t('تاريخ الميلاد', 'Date of birth'), fmtDate(emp.dateOfBirth)],
-        [t('السن', 'Age'), empAge == null ? '' : `${empAge} ${t('سنة', 'yrs')}`],
+        [t('nationality'), nationalityLabel(emp.nationality, lang)],
+        [t('date-of-birth'), fmtDate(emp.dateOfBirth)],
+        [t('age'), empAge == null ? '' : `${empAge} ${t('yrs')}`],
       ],
     },
     {
-      title: t('بيانات الاتصال', 'Contact details'),
+      title: t('contact-details'),
       rows: [
-        [t('رقم الجوال', 'Mobile'), emp.phone],
-        [t('البريد الإلكتروني', 'Email'), emp.email],
-        ...(can('medical') ? ([[t('التأمين الطبي', 'Medical insurance'), emp.medicalInsurance]] as [string, any][]) : []),
-        ...(can('bank') ? ([[t('رقم الآيبان', 'IBAN'), emp.iban]] as [string, any][]) : []),
+        [t('mobile-2'), emp.phone],
+        [t('email-3'), emp.email],
+        ...(can('medical') ? ([[t('medical-insurance'), emp.medicalInsurance]] as [string, any][]) : []),
+        ...(can('bank') ? ([[t('iban-2'), emp.iban]] as [string, any][]) : []),
       ],
     },
     {
-      title: t('بيانات التوظيف', 'Employment details'),
+      title: t('employment-details'),
       rows: [
-        [t('الفرع', 'Branch'), branchName(emp.branchId)],
-        [t('القسم', 'Department'), departmentLabel],
-        [t('المسمى الوظيفي', 'Job title'), jobTitleLabel],
-        [t('تاريخ المباشرة', 'Start date'), fmtDate(serviceStart)],
-        [t('مدة الخدمة', 'Tenure'), tenure],
-        [t('تاريخ انتهاء العقد', 'Contract end date'), fmtDate(emp.contractEndDate)],
-        [t('حالة الموظف', 'Employee status'), labelStatus(emp.status || 'active')],
-        [t('حالة العامل', 'Worker status'), optionLabel('workerStatus', emp.workerStatus) || (emp.workerStatus ? labelStatus(emp.workerStatus) : '')],
-        [t('شارة الموظف', 'Employee badge'), optionLabel('workerBadge', emp.workerBadge)],
-        [t('رخصة العمل', 'Work permit'), optionLabel('workPermitStatus', emp.workPermitStatus)],
-        [t('نقل الخدمات', 'Services transfer'), optionLabel('servicesTransfer', emp.servicesTransfer) || emp.servicesTransfer],
-        [t('مرات النقل', 'Transfer count'), emp.transferCount],
+        [t('branch'), branchName(emp.branchId)],
+        [t('department'), departmentLabel],
+        [t('job-title-2'), jobTitleLabel],
+        [t('start-date-2'), fmtDate(serviceStart)],
+        [t('tenure'), tenure],
+        [t('contract-end-date'), fmtDate(emp.contractEndDate)],
+        [t('employee-status'), labelStatus(emp.status || 'active')],
+        [t('worker-status'), optionLabel('workerStatus', emp.workerStatus) || (emp.workerStatus ? labelStatus(emp.workerStatus) : '')],
+        [t('employee-badge'), optionLabel('workerBadge', emp.workerBadge)],
+        [t('work-permit'), optionLabel('workPermitStatus', emp.workPermitStatus)],
+        [t('services-transfer'), optionLabel('servicesTransfer', emp.servicesTransfer) || emp.servicesTransfer],
+        [t('transfer-count'), emp.transferCount],
       ],
     },
     ...(can('salary')
       ? ([
           {
-            title: t('الراتب والاستقطاعات', 'Salary and deductions'),
+            title: t('salary-and-deductions'),
             rows: [
-              [t('الراتب الإجمالي', 'Total salary'), moneyText(emp.totalSalaryHalala)],
-              [t('الأساسي 65%', 'Basic 65%'), moneyText(emp.basicSalaryHalala)],
-              [t('السكن 25%', 'Housing 25%'), moneyText(emp.housingAllowanceHalala)],
-              [t('النقل 10%', 'Transport 10%'), moneyText(emp.transportAllowanceHalala)],
-              [t('البدلات', 'Allowances'), moneyText(emp.allowancesHalala)],
-              [t('استقطاع gosi', 'GOSI deduction'), moneyText(emp.gosiDeductionHalala)],
+              [t('total-salary-3'), moneyText(emp.totalSalaryHalala)],
+              [t('basic-65'), moneyText(emp.basicSalaryHalala)],
+              [t('housing-25'), moneyText(emp.housingAllowanceHalala)],
+              [t('transport-10'), moneyText(emp.transportAllowanceHalala)],
+              [t('allowances'), moneyText(emp.allowancesHalala)],
+              [t('gosi-deduction'), moneyText(emp.gosiDeductionHalala)],
             ],
           },
         ] as { title: string; rows: [string, any][] }[])
       : []),
-    ...(customRows.length ? [{ title: t('حقول مخصصة', 'Custom fields'), rows: customRows }] : []),
+    ...(customRows.length ? [{ title: t('custom-fields-2'), rows: customRows }] : []),
   ];
 
   const stat = (label: string, value: React.ReactNode, foot?: React.ReactNode) => (
@@ -170,15 +170,15 @@ export function EmployeeProfilePage(props: ProfileProps) {
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background px-5 py-3.5">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {t('ملف الموظف', 'EMPLOYEE PROFILE')}
+              {t('employee-profile')}
             </p>
-            <p className="text-sm text-muted-foreground">{t('كل التفاصيل، محفوظة', 'Every detail, kept together')}</p>
+            <p className="text-sm text-muted-foreground">{t('every-detail-kept-together')}</p>
           </div>
           <div className="flex items-center gap-1.5">
-            <Button variant="outline" size="sm" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('تبديل لغة ملف الموظف', 'Switch profile language')}>
+            <Button variant="outline" size="sm" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('switch-profile-language')}>
               <Globe2 /> {lang === 'ar' ? 'English' : 'العربية'}
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => setProfile(null)} aria-label={t('إغلاق', 'Close')}>
+            <Button variant="ghost" size="icon" onClick={() => setProfile(null)} aria-label={t('close')}>
               <X />
             </Button>
           </div>
@@ -192,14 +192,14 @@ export function EmployeeProfilePage(props: ProfileProps) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-lg font-semibold">{name(emp)}</h2>
-                {hasNewBadge(emp) && <UiBadge variant="secondary">{t('جديد', 'New')}</UiBadge>}
-                {hasSupervisorBadge(emp) && <UiBadge variant="outline">{t('مشرف فرع', 'Supervisor')}</UiBadge>}
+                {hasNewBadge(emp) && <UiBadge variant="secondary">{t('new')}</UiBadge>}
+                {hasSupervisorBadge(emp) && <UiBadge variant="outline">{t('supervisor')}</UiBadge>}
               </div>
               <p className="mt-0.5 text-sm text-muted-foreground">{lang === 'ar' ? emp.nameEn : emp.nameAr}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {can('identity') && (
                   <>
-                    {t('رقم الهوية / الإقامة', 'National ID / iqama')}: <span dir="ltr">{emp.iqamaNumber || '—'}</span>
+                    {t('national-id-iqama')}: <span dir="ltr">{emp.iqamaNumber || '—'}</span>
                     <WarningBadge issue={checkNationalId(emp.iqamaNumber)} lang={lang} /> ·{' '}
                   </>
                 )}
@@ -209,7 +209,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
             <div className="flex items-center gap-1.5">
               <Badge value={emp.status || 'active'} />
               {isAdmin && (
-                <Button variant="outline" size="icon-sm" onClick={() => openForm('employees', emp)} aria-label={t('تعديل الموظف', 'Edit employee')}>
+                <Button variant="outline" size="icon-sm" onClick={() => openForm('employees', emp)} aria-label={t('edit-employee')}>
                   <Pencil />
                 </Button>
               )}
@@ -228,15 +228,15 @@ export function EmployeeProfilePage(props: ProfileProps) {
 
           <TabsContent value="overview" className="space-y-4">
             <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2">
-              {stat(t('تاريخ الالتحاق', 'Joining date'), fmtDate(emp.joinDate), tenure ? t('مدة الخدمة', 'Tenure') + ': ' + tenure : t('أضف تاريخ الالتحاق', 'Add the joining date'))}
-              {stat(t('السن', 'Age'), empAge == null ? '—' : `${empAge} ${t('سنة', 'yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('أضف تاريخ الميلاد', 'Add the date of birth'))}
-              {stat(t('الفرع', 'Branch'), branchName(emp.branchId), emp.jobTitle || t('بدون مسمى وظيفي', 'No job title'))}
-              {stat(t('الحالة', 'Status'), labelStatus(emp.status || 'active'), emp.workerStatus ? labelStatus(emp.workerStatus) : nationalityLabel(emp.nationality, lang))}
+              {stat(t('joining-date'), fmtDate(emp.joinDate), tenure ? t('tenure') + ': ' + tenure : t('add-the-joining-date'))}
+              {stat(t('age'), empAge == null ? '—' : `${empAge} ${t('yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('add-the-date-of-birth'))}
+              {stat(t('branch'), branchName(emp.branchId), emp.jobTitle || t('no-job-title-2'))}
+              {stat(t('status'), labelStatus(emp.status || 'active'), emp.workerStatus ? labelStatus(emp.workerStatus) : nationalityLabel(emp.nationality, lang))}
             </div>
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">{t('المعلومات الأساسية', 'Basic information')}</CardTitle>
+                <CardTitle className="text-base">{t('basic-information')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-5">
@@ -264,18 +264,18 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <CalendarDays className="size-4 text-muted-foreground" />
-                    {t('رصيد الإجازة السنوية', 'Annual leave balance')}
+                    {t('annual-leave-balance')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap gap-6">
                     <div>
-                      <p className="text-xs text-muted-foreground">{t('المتاح', 'Available')}</p>
-                      <p className="text-xl font-semibold tabular-nums">{Number(emp.leaveBalance.availableDays ?? emp.leaveBalance).toFixed(2)} <span className="text-xs font-normal text-muted-foreground">{t('يوم', 'days')}</span></p>
+                      <p className="text-xs text-muted-foreground">{t('available')}</p>
+                      <p className="text-xl font-semibold tabular-nums">{Number(emp.leaveBalance.availableDays ?? emp.leaveBalance).toFixed(2)} <span className="text-xs font-normal text-muted-foreground">{t('days-3')}</span></p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">{t('مستخدم', 'Used')}</p>
-                      <p className="text-xl font-semibold tabular-nums">{Number(emp.leaveBalance.usedDays || 0).toFixed(2)} <span className="text-xs font-normal text-muted-foreground">{t('يوم', 'days')}</span></p>
+                      <p className="text-xs text-muted-foreground">{t('used')}</p>
+                      <p className="text-xl font-semibold tabular-nums">{Number(emp.leaveBalance.usedDays || 0).toFixed(2)} <span className="text-xs font-normal text-muted-foreground">{t('days-3')}</span></p>
                     </div>
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
@@ -283,12 +283,12 @@ export function EmployeeProfilePage(props: ProfileProps) {
                       ? (
                           <>
                             {emp.leaveBalance.accrualStartBasis === 'contract'
-                              ? t('يبدأ الاحتساب من العقد بتاريخ', 'Accrual starts from the contract dated')
-                              : t('يبدأ الاحتساب من تاريخ المباشرة', 'Accrual starts from the joining date')}{' '}
-                            <bdi>{fmtDate(emp.leaveBalance.accrualStartDate)}</bdi> · {t('1.75 يوم لكل شهر مكتمل حتى خمس سنوات، ثم 2.5 يوم لكل شهر مكتمل.', '1.75 days per completed month for the first five years, then 2.5 days per completed month.')}
+                              ? t('accrual-starts-from-the-contract-dated')
+                              : t('accrual-starts-from-the-joining-date')}{' '}
+                            <bdi>{fmtDate(emp.leaveBalance.accrualStartDate)}</bdi> · {t('1-75-days-per-completed-month-for-the-first-five-years')}
                           </>
                         )
-                      : t('أضف تاريخ العقد أو المباشرة لحساب رصيد الإجازة.', 'Add a contract or joining date to calculate leave balance.')}
+                      : t('add-a-contract-or-joining-date-to-calculate-leave')}
                   </p>
                 </CardContent>
               </Card>
@@ -297,7 +297,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
             {emp.notes && (
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{t('ملاحظات', 'Notes')}</CardTitle>
+                  <CardTitle className="text-base">{t('notes')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground">{emp.notes}</p>
@@ -312,11 +312,11 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 {profileHistory.map((entry: any, index: any) => (
                   <article key={index} className="relative">
                     <span className="absolute -start-[26px] top-1.5 size-2 rounded-full border-2 border-background bg-primary" />
-                    <p className="text-sm font-medium">{t('نسخة محفوظة', 'Saved version')} {entry.version || ''}</p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">{entry.data?.reason || entry.reason || t('بيانات الموظف كما كانت وقت الحفظ', 'Employee details at the time of saving')}</p>
+                    <p className="text-sm font-medium">{t('saved-version')} {entry.version || ''}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{entry.data?.reason || entry.reason || t('employee-details-at-the-time-of-saving')}</p>
                     {can('salary') && entry.data?.basicSalaryHalala != null && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {t('راتب أساسي', 'Basic salary')}: {money(entry.data.basicSalaryHalala)} · {t('ساري من', 'Effective from')}: {fmtDate(entry.data.effectiveDate || entry.data.joinDate)}
+                        {t('basic-salary')}: {money(entry.data.basicSalaryHalala)} · {t('effective-from-2')}: {fmtDate(entry.data.effectiveDate || entry.data.joinDate)}
                       </p>
                     )}
                     <small className="mt-1 block text-xs text-muted-foreground">{fmtDate(entry.created_at || entry.effectiveFrom || entry.at || entry.createdAt)}</small>
@@ -327,8 +327,8 @@ export function EmployeeProfilePage(props: ProfileProps) {
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <History className="size-6 text-muted-foreground" />
-                  <p className="font-medium">{t('تاريخ محفوظ في سجل النشاط', 'History is kept in the audit trail')}</p>
-                  <p className="text-sm text-muted-foreground">{t('راجع سجل النشاط للتعديلات الموثّقة.', 'See the audit trail for recorded changes.')}</p>
+                  <p className="font-medium">{t('history-is-kept-in-the-audit-trail')}</p>
+                  <p className="text-sm text-muted-foreground">{t('see-the-audit-trail-for-recorded-changes')}</p>
                 </CardContent>
               </Card>
             )}
@@ -361,8 +361,8 @@ export function EmployeeProfilePage(props: ProfileProps) {
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <FileText className="size-6 text-muted-foreground" />
-                  <p className="font-medium">{t('لا توجد نماذج صادرة', 'No issued forms')}</p>
-                  <p className="text-sm text-muted-foreground">{t('ستظهر النماذج الصادرة لهذا الموظف هنا.', 'Issued forms for this employee will appear here.')}</p>
+                  <p className="font-medium">{t('no-issued-forms')}</p>
+                  <p className="text-sm text-muted-foreground">{t('issued-forms-for-this-employee-will-appear-here')}</p>
                 </CardContent>
               </Card>
             )}
@@ -380,7 +380,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
                         size="sm"
                         onClick={() => { setDialog({ kind: 'leave-opening', record: emp }); setForm({ asOf: dateToday(), days: '0', reference: '', reason: '' }); }}
                       >
-                        {t('رصيد افتتاحي', 'Opening balance')}
+                        {t('opening-balance')}
                       </Button>
                     )}
                     <Button
@@ -391,7 +391,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
                         setForm((current: any) => ({ ...current, employeeId: emp.id }));
                       }}
                     >
-                      <Plus /> {t('إضافة سجل', 'Add record')}
+                      <Plus /> {t('add-record')}
                     </Button>
                   </div>
                 )}

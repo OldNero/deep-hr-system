@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Building2, CalendarClock, ChartPie, ShieldCheck, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +9,7 @@ type Row = Record<string, any>;
 type Props = {
   activeEmployees: Row[];
   nationalities: { ar: string; en: string }[];
-  t: (ar: string, en: string) => string;
+  t: Translator;
   lang: string;
   transferText: (employee: Row) => string;
   hasNewBadge: (employee: Row) => boolean;
@@ -86,7 +87,7 @@ export function StatsPage({
   };
 
   const countryLabel = (english: string) => {
-    if (!english) return t('غير مسجل', 'Not recorded');
+    if (!english) return t('not-recorded');
     const found = nationalities.find((item) => item.en === english);
     return found ? (lang === 'ar' ? found.ar : found.en) : english;
   };
@@ -161,8 +162,8 @@ export function StatsPage({
     return (
       <>
         <PageHeading
-          title={t('الإحصاءات', 'Workforce statistics')}
-          description={t('لا توجد بيانات كافية في هذا النطاق لعرض الإحصاءات.', 'There is not enough data in this scope to show statistics.')}
+          title={t('workforce-statistics')}
+          description={t('there-is-not-enough-data-in-this-scope-to-show')}
         />
         <Card>
           <CardContent className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
@@ -170,8 +171,8 @@ export function StatsPage({
               <ChartPie className="size-7" />
             </span>
             <div>
-              <p className="font-medium text-foreground">{t('لا توجد بيانات', 'No data')}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t('أضف موظفين أو غيّر الفرع لعرض التكوين.', 'Add employees or change the branch to see the composition.')}</p>
+              <p className="font-medium text-foreground">{t('no-data')}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t('add-employees-or-change-the-branch-to-see-the')}</p>
             </div>
           </CardContent>
         </Card>
@@ -180,24 +181,24 @@ export function StatsPage({
   }
 
   const kpis = [
-    { label: t('الموظفون النشطون', 'Active employees'), value: countText(total), foot: t('بعد استثناء المؤرشفين', 'Archived excluded') },
-    { label: t('سعوديون', 'Saudi'), value: countText(saudis.length), foot: t('رقم الهوية يبدأ بـ 1', 'ID starts with 1'), percent: pctText(saudis.length, total) },
-    { label: t('غير سعوديين', 'Non-Saudi'), value: countText(nonSaudis.length), foot: t('رقم الهوية يبدأ بـ 2', 'ID starts with 2'), percent: pctText(nonSaudis.length, total) },
-    { label: t('تحت كفالة الشركة', 'On company kafala'), value: countText(sponsorCounts.under), foot: t('من غير السعوديين', 'of non-Saudis'), percent: pctText(sponsorCounts.under, nonSaudis.length) },
-    { label: t('موظفون جدد', 'New employees'), value: countText(newWorkers), foot: t('شارة الموظف: جديد', 'Employee badge: new'), percent: pctText(newWorkers, total) },
+    { label: t('active-employees'), value: countText(total), foot: t('archived-excluded') },
+    { label: t('saudi'), value: countText(saudis.length), foot: t('id-starts-with-1'), percent: pctText(saudis.length, total) },
+    { label: t('non-saudi'), value: countText(nonSaudis.length), foot: t('id-starts-with-2'), percent: pctText(nonSaudis.length, total) },
+    { label: t('on-company-kafala'), value: countText(sponsorCounts.under), foot: t('of-non-saudis'), percent: pctText(sponsorCounts.under, nonSaudis.length) },
+    { label: t('new-employees'), value: countText(newWorkers), foot: t('employee-badge-new'), percent: pctText(newWorkers, total) },
   ];
 
   return (
     <>
       <PageHeading
-        title={t('الإحصاءات', 'Workforce statistics')}
-        description={t('تكوين القوى العاملة حسب الجنسية والكفالة وشارة الموظف، مع تفصيل لكل بلد وفرع.', 'Workforce composition by nationality, sponsorship and employee badge, with country and branch detail.')}
+        title={t('workforce-statistics')}
+        description={t('workforce-composition-by-nationality-sponsorship-and')}
         extra={
           <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
             <Building2 className="size-4" />
-            {branch === 'all' ? t('جميع الفروع', 'All branches') : branchName(branch)}
+            {branch === 'all' ? t('all-branches') : branchName(branch)}
             <strong className="tabular-nums text-foreground">{countText(total)}</strong>
-            {t('موظفاً نشطاً', 'active employees')}
+            {t('active-employees-2')}
           </span>
         }
       />
@@ -222,25 +223,25 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="size-4 text-muted-foreground" />
-              {t('السعوديون وغير السعوديين', 'Saudi vs non-Saudi')}
+              {t('saudi-vs-non-saudi')}
             </CardTitle>
-            <CardDescription>{t('يُستدل على الجنسية من أول رقم في الهوية: 1 سعودي، 2 غير سعودي.', 'Nationality is inferred from the first ID digit: 1 Saudi, 2 non-Saudi.')}</CardDescription>
+            <CardDescription>{t('nationality-is-inferred-from-the-first-id-digit-1-saudi')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-border bg-muted/30 p-4">
-                <span className="text-xs text-muted-foreground">{t('سعوديون', 'Saudi')}</span>
+                <span className="text-xs text-muted-foreground">{t('saudi')}</span>
                 <strong className="mt-1 block text-2xl tabular-nums">{countText(saudis.length)}</strong>
-                <span className="text-xs text-muted-foreground">{pctText(saudis.length, total)} {t('من الإجمالي', 'of total')}</span>
+                <span className="text-xs text-muted-foreground">{pctText(saudis.length, total)} {t('of-total')}</span>
               </div>
               <div className="rounded-xl border border-border bg-muted/30 p-4">
-                <span className="text-xs text-muted-foreground">{t('غير سعوديين', 'Non-Saudi')}</span>
+                <span className="text-xs text-muted-foreground">{t('non-saudi')}</span>
                 <strong className="mt-1 block text-2xl tabular-nums">{countText(nonSaudis.length)}</strong>
-                <span className="text-xs text-muted-foreground">{pctText(nonSaudis.length, total)} {t('من الإجمالي', 'of total')}</span>
+                <span className="text-xs text-muted-foreground">{pctText(nonSaudis.length, total)} {t('of-total')}</span>
               </div>
               {unknownIds.length > 0 && (
                 <div className="rounded-xl border border-border bg-muted/30 p-4">
-                  <span className="text-xs text-muted-foreground">{t('هوية غير محددة', 'Unknown ID')}</span>
+                  <span className="text-xs text-muted-foreground">{t('unknown-id')}</span>
                   <strong className="mt-1 block text-2xl tabular-nums">{countText(unknownIds.length)}</strong>
                   <span className="text-xs text-muted-foreground">{pctText(unknownIds.length, total)}</span>
                 </div>
@@ -256,24 +257,24 @@ export function StatsPage({
             />
 
             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-1" />{t('سعوديون', 'Saudi')}</span>
-              <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-2" />{t('غير سعوديين', 'Non-Saudi')}</span>
-              {unknownIds.length > 0 && <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-3" />{t('غير محدد', 'Unknown')}</span>}
+              <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-1" />{t('saudi')}</span>
+              <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-2" />{t('non-saudi')}</span>
+              {unknownIds.length > 0 && <span className="flex items-center gap-1.5"><i className="size-2 rounded-sm bg-chart-3" />{t('unknown')}</span>}
             </div>
 
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">{t('التفصيل حسب البلد', 'Breakdown by country')}</h3>
-              <span className="text-xs text-muted-foreground">{t('الإجمالي', 'Total')}: {countText(total)}</span>
+              <h3 className="text-sm font-medium">{t('breakdown-by-country')}</h3>
+              <span className="text-xs text-muted-foreground">{t('total')}: {countText(total)}</span>
             </div>
             <div className="overflow-x-auto rounded-lg border border-border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('البلد', 'Country')}</TableHead>
-                    <TableHead>{t('الإجمالي', 'Total')}</TableHead>
-                    <TableHead>{t('سعوديون', 'Saudi')}</TableHead>
-                    <TableHead>{t('غير سعوديين', 'Non-Saudi')}</TableHead>
-                    <TableHead>{t('النسبة', 'Share')}</TableHead>
+                    <TableHead>{t('country')}</TableHead>
+                    <TableHead>{t('total')}</TableHead>
+                    <TableHead>{t('saudi')}</TableHead>
+                    <TableHead>{t('non-saudi')}</TableHead>
+                    <TableHead>{t('share')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -308,18 +309,18 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-muted-foreground" />
-              {t('كفالة الشركة', 'Company kafala')}
+              {t('company-kafala')}
             </CardTitle>
-            <CardDescription>{t('بين غير السعوديين فقط؛ السعودي لا يكون على كفالة.', 'Among non-Saudis only; Saudis are never sponsored.')}</CardDescription>
+            <CardDescription>{t('among-non-saudis-only-saudis-are-never-sponsored')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {nonSaudis.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">{t('لا ينطبق هذا التفصيل على النطاق الحالي.', 'This breakdown does not apply to the current scope.')}</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">{t('this-breakdown-does-not-apply-to-the-current-scope')}</p>
             ) : (
               <>
                 <div className="flex items-baseline gap-2">
                   <strong className="text-3xl tabular-nums">{countText(sponsorCounts.under)}</strong>
-                  <span className="text-xs text-muted-foreground">{t('تحت كفالة الشركة', 'on company kafala')} · {pctText(sponsorCounts.under, nonSaudis.length)}</span>
+                  <span className="text-xs text-muted-foreground">{t('on-company-kafala-2')} · {pctText(sponsorCounts.under, nonSaudis.length)}</span>
                 </div>
                 <SegmentedBar
                   items={[
@@ -329,11 +330,11 @@ export function StatsPage({
                   ]}
                 />
                 <div className="space-y-3">
-                  <MeterRow label={t('تحت كفالة الشركة', 'On company kafala')} value={sponsorCounts.under} base={nonSaudis.length} tone={SEGMENTS[0]} />
-                  <MeterRow label={t('ليس على الكفالة', 'Not on company kafala')} value={sponsorCounts.not} base={nonSaudis.length} tone={SEGMENTS[1]} />
-                  <MeterRow label={t('غير مسجل / لم يكتمل', 'Not recorded / incomplete')} value={sponsorCounts.unknown} base={nonSaudis.length} tone={SEGMENTS[2]} />
+                  <MeterRow label={t('on-company-kafala')} value={sponsorCounts.under} base={nonSaudis.length} tone={SEGMENTS[0]} />
+                  <MeterRow label={t('not-on-company-kafala')} value={sponsorCounts.not} base={nonSaudis.length} tone={SEGMENTS[1]} />
+                  <MeterRow label={t('not-recorded-incomplete')} value={sponsorCounts.unknown} base={nonSaudis.length} tone={SEGMENTS[2]} />
                 </div>
-                <p className="text-xs leading-5 text-muted-foreground">{t('من حقل نقل الخدمات: تحت الكفالة أو مكتمل = على كفالة الشركة. السعوديون مستثنون.', 'From services transfer: under sponsorship or completed = company kafala. Saudis are excluded.')}</p>
+                <p className="text-xs leading-5 text-muted-foreground">{t('from-services-transfer-under-sponsorship-or-completed')}</p>
               </>
             )}
           </CardContent>
@@ -343,9 +344,9 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="size-4 text-muted-foreground" />
-              {t('شارة الموظف', 'Employee badge')}
+              {t('employee-badge')}
             </CardTitle>
-            <CardDescription>{t('الموظفون الجدد ومشرفو الفروع مقابل بقية الموظفين.', 'New employees and branch supervisors versus the rest of the team.')}</CardDescription>
+            <CardDescription>{t('new-employees-and-branch-supervisors-versus-the-rest-of')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <SegmentedBar
@@ -356,12 +357,12 @@ export function StatsPage({
               ]}
             />
             <div className="space-y-3">
-              <MeterRow label={t('على رأس العمل — بدون شارة جديدة', 'Active — no new badge')} value={fullTime} base={total} tone={SEGMENTS[0]} />
-              <MeterRow label={t('موظف جديد — شارة', 'New employee — badge')} value={newWorkers} base={total} tone={SEGMENTS[1]} />
-              <MeterRow label={t('غير مسجل / حالات أخرى', 'Not recorded / other')} value={otherStatus} base={total} tone={SEGMENTS[2]} />
+              <MeterRow label={t('active-no-new-badge')} value={fullTime} base={total} tone={SEGMENTS[0]} />
+              <MeterRow label={t('new-employee-badge')} value={newWorkers} base={total} tone={SEGMENTS[1]} />
+              <MeterRow label={t('not-recorded-other')} value={otherStatus} base={total} tone={SEGMENTS[2]} />
             </div>
             <p className="text-xs leading-5 text-muted-foreground">
-              {t(`شارة «موظف جديد» و«مشرف فرع» تُدار من قائمة شارة الموظف في نموذج الموظف. مشرفو الفروع: ${countText(supervisors)}. لا توجد صفحة فرعية للموظفين الجدد.`, `The “New employee” and “Branch supervisor” badges are set from the employee badge dropdown on the employee form. Branch supervisors: ${countText(supervisors)}. There is no separate new-employee sub-page.`)}
+              {t('the-new-employee-and-branch-supervisor-badges-are-set', [countText(supervisors)])}
             </p>
           </CardContent>
         </Card>
@@ -370,18 +371,18 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-muted-foreground" />
-              {t('حالة الإقامة', 'Iqama status')}
+              {t('iqama-status')}
             </CardTitle>
-            <CardDescription>{t('لغير السعوديين فقط، حسب تاريخ انتهاء الإقامة.', 'For non-Saudis only, based on iqama expiry.')}</CardDescription>
+            <CardDescription>{t('for-non-saudis-only-based-on-iqama-expiry')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {nonSaudis.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('لا ينطبق هذا التفصيل على النطاق الحالي.', 'This breakdown does not apply to the current scope.')}</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('this-breakdown-does-not-apply-to-the-current-scope')}</p>
             ) : (
               <>
                 <div className="flex items-baseline gap-2">
                   <strong className="text-3xl tabular-nums">{countText(iqamaCounts.valid)}</strong>
-                  <span className="text-xs text-muted-foreground">{t('إقامات سارية', 'valid iqamas')} · {pctText(iqamaCounts.valid, nonSaudis.length)}</span>
+                  <span className="text-xs text-muted-foreground">{t('valid-iqamas')} · {pctText(iqamaCounts.valid, nonSaudis.length)}</span>
                 </div>
                 <SegmentedBar
                   items={[
@@ -391,9 +392,9 @@ export function StatsPage({
                   ]}
                 />
                 <div className="space-y-3">
-                  <MeterRow label={t('سارية', 'Valid')} value={iqamaCounts.valid} base={nonSaudis.length} tone={SEGMENTS[0]} />
-                  <MeterRow label={t('منتهية', 'Expired')} value={iqamaCounts.expired} base={nonSaudis.length} tone={SEGMENTS[1]} />
-                  <MeterRow label={t('غير مسجلة / أخرى', 'Not recorded / other')} value={iqamaCounts.other} base={nonSaudis.length} tone={SEGMENTS[2]} />
+                  <MeterRow label={t('valid')} value={iqamaCounts.valid} base={nonSaudis.length} tone={SEGMENTS[0]} />
+                  <MeterRow label={t('expired-2')} value={iqamaCounts.expired} base={nonSaudis.length} tone={SEGMENTS[1]} />
+                  <MeterRow label={t('not-recorded-other-2')} value={iqamaCounts.other} base={nonSaudis.length} tone={SEGMENTS[2]} />
                 </div>
               </>
             )}
@@ -404,17 +405,17 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CalendarClock className="size-4 text-muted-foreground" />
-              {t('انتهاء العقود', 'Contract expiry')}
+              {t('contract-expiry')}
             </CardTitle>
-            <CardDescription>{t('الموظفون النشطون حسب الأيام المتبقية حتى نهاية العقد.', 'Active employees by days remaining on their contract.')}</CardDescription>
+            <CardDescription>{t('active-employees-by-days-remaining-on-their-contract')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <MeterRow label={t('منتهي', 'Expired')} value={contractCounts.expired} base={total} tone={SEGMENTS[1]} />
-            <MeterRow label={t('خلال 30 يوماً', 'Within 30 days')} value={contractCounts.d30} base={total} tone={SEGMENTS[3]} />
-            <MeterRow label={t('خلال 60 يوماً', 'Within 60 days')} value={contractCounts.d60} base={total} tone={SEGMENTS[3]} />
-            <MeterRow label={t('خلال 90 يوماً', 'Within 90 days')} value={contractCounts.d90} base={total} tone={SEGMENTS[4]} />
-            <MeterRow label={t('لاحقاً', 'Later')} value={contractCounts.later} base={total} tone={SEGMENTS[0]} />
-            <MeterRow label={t('بدون تاريخ عقد', 'No contract end date')} value={contractCounts.none} base={total} tone={SEGMENTS[2]} />
+            <MeterRow label={t('expired')} value={contractCounts.expired} base={total} tone={SEGMENTS[1]} />
+            <MeterRow label={t('within-30-days')} value={contractCounts.d30} base={total} tone={SEGMENTS[3]} />
+            <MeterRow label={t('within-60-days')} value={contractCounts.d60} base={total} tone={SEGMENTS[3]} />
+            <MeterRow label={t('within-90-days')} value={contractCounts.d90} base={total} tone={SEGMENTS[4]} />
+            <MeterRow label={t('later')} value={contractCounts.later} base={total} tone={SEGMENTS[0]} />
+            <MeterRow label={t('no-contract-end-date')} value={contractCounts.none} base={total} tone={SEGMENTS[2]} />
           </CardContent>
         </Card>
 
@@ -422,19 +423,19 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Building2 className="size-4 text-muted-foreground" />
-              {t('التوزيع على الفروع', 'Branch distribution')}
+              {t('branch-distribution')}
             </CardTitle>
-            <CardDescription>{t('أكبر الفروع بعدد الموظفين النشطين في النطاق الحالي.', 'Branches with the most active employees in the current scope.')}</CardDescription>
+            <CardDescription>{t('branches-with-the-most-active-employees-in-the-current')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {branches.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('لا توجد بيانات فروع في النطاق الحالي.', 'There is no branch data in the current scope.')}</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('there-is-no-branch-data-in-the-current-scope')}</p>
             ) : (
               branches.slice(0, 8).map(([id, value]) => (
-                <MeterRow key={id || 'none'} label={id ? branchName(id) : t('بدون فرع', 'No branch')} value={value} base={branchMax} tone={SEGMENTS[4]} />
+                <MeterRow key={id || 'none'} label={id ? branchName(id) : t('no-branch')} value={value} base={branchMax} tone={SEGMENTS[4]} />
               ))
             )}
-            {branches.length > 8 && <p className="text-xs text-muted-foreground">{t('تظهر أكبر 8 فروع؛ استخدم مرشح الفرع لعرض بقية الفروع.', 'Top 8 branches shown; use the branch filter to inspect the rest.')}</p>}
+            {branches.length > 8 && <p className="text-xs text-muted-foreground">{t('top-8-branches-shown-use-the-branch-filter-to-inspect')}</p>}
           </CardContent>
         </Card>
 
@@ -442,27 +443,27 @@ export function StatsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CalendarClock className="size-4 text-muted-foreground" />
-              {t('الموظفون الجدد', 'New joiners')}
+              {t('new-joiners')}
             </CardTitle>
-            <CardDescription>{t('من تاريخ المباشرة، ضمن الموظفين النشطين.', 'By join date, among active employees.')}</CardDescription>
+            <CardDescription>{t('by-join-date-among-active-employees')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg border border-border p-3">
-                <span className="block text-xs text-muted-foreground">{t('آخر 30 يوماً', 'Last 30 days')}</span>
+                <span className="block text-xs text-muted-foreground">{t('last-30-days')}</span>
                 <strong className="mt-1 block text-xl tabular-nums">{countText(newJoiners.d30)}</strong>
               </div>
               <div className="rounded-lg border border-border p-3">
-                <span className="block text-xs text-muted-foreground">{t('آخر 90 يوماً', 'Last 90 days')}</span>
+                <span className="block text-xs text-muted-foreground">{t('last-90-days')}</span>
                 <strong className="mt-1 block text-xl tabular-nums">{countText(newJoiners.d90)}</strong>
               </div>
               <div className="rounded-lg border border-border p-3">
-                <span className="block text-xs text-muted-foreground">{t('بدون تاريخ مباشرة', 'No join date')}</span>
+                <span className="block text-xs text-muted-foreground">{t('no-join-date')}</span>
                 <strong className="mt-1 block text-xl tabular-nums">{countText(newJoiners.missing)}</strong>
               </div>
             </div>
-            <MeterRow label={t('آخر 30 يوماً', 'Last 30 days')} value={newJoiners.d30} base={total} tone={SEGMENTS[0]} />
-            <MeterRow label={t('آخر 90 يوماً', 'Last 90 days')} value={newJoiners.d90} base={total} tone={SEGMENTS[4]} />
+            <MeterRow label={t('last-30-days')} value={newJoiners.d30} base={total} tone={SEGMENTS[0]} />
+            <MeterRow label={t('last-90-days')} value={newJoiners.d90} base={total} tone={SEGMENTS[4]} />
           </CardContent>
         </Card>
       </div>

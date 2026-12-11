@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Download, Info, KeyRound, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ type Props = {
   api: (path: string, options?: RequestInit) => Promise<any>;
   setDialog: (value: Row) => void;
   setForm: (value: Row) => void;
-  t: (ar: string, en: string) => string;
+  t: Translator;
 };
 
 export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, setDialog, setForm, t }: Props) {
@@ -25,8 +26,8 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <CardTitle>{t('حماية حساب المدير', 'Protect your administrator account')}</CardTitle>
-            <CardDescription>{t('أضف المصادقة متعددة العوامل وراجع النسخ الاحتياطية.', 'Add multi-factor authentication and review backups.')}</CardDescription>
+            <CardTitle>{t('protect-your-administrator-account')}</CardTitle>
+            <CardDescription>{t('add-multi-factor-authentication-and-review-backups')}</CardDescription>
           </div>
           <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <ShieldCheck className="size-5" />
@@ -39,9 +40,9 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
             <KeyRound className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <strong className="block text-sm">{t('تطبيق المصادقة (TOTP)', 'Authenticator app (TOTP)')}</strong>
+            <strong className="block text-sm">{t('authenticator-app-totp')}</strong>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t('استخدم تطبيق مصادقة متوافق لإضافة طبقة حماية.', 'Use a compatible authenticator app for an additional layer of security.')}
+              {t('use-a-compatible-authenticator-app-for-an-additional')}
             </p>
           </div>
           <Button
@@ -53,13 +54,13 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
               setForm({ password: '' });
             }}
           >
-            {t('إعداد المصادقة', 'Set up MFA')}
+            {t('set-up-mfa')}
           </Button>
         </div>
 
         {mfa && (
           <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-            <p className="text-sm">{t('أضف المفتاح إلى تطبيق المصادقة، ثم أدخل الرمز للتأكيد.', 'Add the key to your authenticator app, then enter a code to confirm.')}</p>
+            <p className="text-sm">{t('add-the-key-to-your-authenticator-app-then-enter-a-code')}</p>
             <code className="block overflow-x-auto rounded-md border border-border bg-background px-3 py-2 text-sm" dir="ltr">
               {mfa.secret || mfa.setupKey}
             </code>
@@ -72,19 +73,19 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
                     await post('/api/mfa/confirm', { code });
                     setMfa(null);
                   },
-                  t('تم تفعيل المصادقة متعددة العوامل', 'Multi-factor authentication enabled'),
+                  t('multi-factor-authentication-enabled'),
                 );
               }}
             >
               <Input
-                aria-label={t('رمز التحقق', 'Verification code')}
+                aria-label={t('verification-code')}
                 inputMode="numeric"
                 required
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
                 className="w-40"
               />
-              <Button size="sm">{t('تأكيد', 'Confirm')}</Button>
+              <Button size="sm">{t('confirm')}</Button>
             </form>
           </div>
         )}
@@ -94,9 +95,9 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
             <Download className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <strong className="block text-sm">{t('النسخ الاحتياطية المشفرة', 'Encrypted backups')}</strong>
+            <strong className="block text-sm">{t('encrypted-backups')}</strong>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t('تُدار عبر أدوات الخادم المرفقة وتعليمات الاستعادة.', 'Managed with the included server tools and restoration instructions.')}
+              {t('managed-with-the-included-server-tools-and-restoration')}
             </p>
           </div>
           <Button
@@ -111,17 +112,14 @@ export function SecuritySettings({ mfa, code, setCode, setMfa, run, post, api, s
               })
             }
           >
-            {t('عرض حالة النظام', 'View system health')}
+            {t('view-system-health')}
           </Button>
         </div>
 
         <div className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:text-amber-200">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            {t(
-              'إرسال بريد إعادة تعيين كلمة المرور يحتاج موفر بريد مهيأ. لا تعرض البيانات الحساسة في رسائل التنبيه.',
-              'Password reset email delivery requires a configured mail provider. Reminder messages avoid sensitive details.'
-            )}
+            {t('password-reset-email-delivery-requires-a-configured')}
           </span>
         </div>
       </CardContent>

@@ -56,8 +56,8 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
         type="button"
         variant="ghost"
         size="icon"
-        aria-label={t("تفاصيل", "Details")}
-        title={t("تفاصيل", "Details")}
+        aria-label={t('details')}
+        title={t('details')}
         onClick={openDetails}
       >
         <Eye size={15} />
@@ -108,8 +108,8 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
         type="button"
         variant="ghost"
         size="icon"
-        aria-label={t("تفاصيل السجل", "Record details")}
-        title={t("تفاصيل السجل", "Record details")}
+        aria-label={t('record-details')}
+        title={t('record-details')}
         onClick={openDetails}
       >
         <Eye size={15} />
@@ -119,8 +119,8 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={t("تعديل", "Edit")}
-          title={t("تعديل", "Edit")}
+          aria-label={t('edit')}
+          title={t('edit')}
           onClick={() =>
             collection === "attendance"
               ? setAttEditor({
@@ -140,8 +140,8 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={t("المزيد من الإجراءات", "More actions")}
-            title={t("المزيد من الإجراءات", "More actions")}
+            aria-label={t('more-actions')}
+            title={t('more-actions')}
           >
             <MoreHorizontal size={15} />
           </Button>
@@ -149,7 +149,7 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
         <DropdownMenuContent align="end" className="w-52">
           {collection === "applications" && (
             <DropdownMenuItem onSelect={() => ctx.scoreApplication(r)}>
-              {t("حساب درجة المطابقة", "Calculate match score")}
+              {t('calculate-match-score')}
             </DropdownMenuItem>
           )}
           {collection === "applications" && r.scoreBreakdown?.length > 0 && (
@@ -158,16 +158,16 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
                 setDialog({
                   kind: "score-breakdown",
                   record: r,
-                  title: t("تفاصيل درجة المطابقة", "Match score breakdown"),
+                  title: t('match-score-breakdown'),
                 })
               }
             >
-              {t("تفاصيل الدرجة", "Score breakdown")}
+              {t('score-breakdown')}
             </DropdownMenuItem>
           )}
           {collection === "vacancies" && (
             <DropdownMenuItem onSelect={() => ctx.scoreVacancy(r)}>
-              {t("حساب درجات المتقدمين", "Score all applicants")}
+              {t('score-all-applicants')}
             </DropdownMenuItem>
           )}
           {collection === "payroll" &&
@@ -175,12 +175,12 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
               String(r.status || "draft")
             ) && (
               <DropdownMenuItem onSelect={() => openPayrollReview(r)}>
-                {t("مراجعة البنود", "Review lines")}
+                {t('review-lines')}
               </DropdownMenuItem>
             )}
           {collection === "payroll" && r.lines?.length > 0 && (
             <DropdownMenuItem onSelect={() => setBankFile(r)}>
-              {t("ملف الأجور (الراجحي)", "WPS file (Al Rajhi)")}
+              {t('wps-file-al-rajhi')}
             </DropdownMenuItem>
           )}
           {actions.map((a: string) => {
@@ -202,7 +202,7 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
                 rel="noreferrer"
               >
                 <Download size={15} />
-                {t("تنزيل المرفق", "Download attachment")}
+                {t('download-attachment')}
               </a>
             </DropdownMenuItem>
           )}
@@ -217,7 +217,7 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
                 }}
               >
                 <Trash2 size={15} />
-                {t("نقل إلى سلة المحذوفات", "Move to recycle bin")}
+                {t('move-to-recycle-bin')}
               </DropdownMenuItem>
             </>
           )}

@@ -1,3 +1,4 @@
+import {type Translator} from './i18n';
 // The copy a document was issued with. It is read from the bytes the server
 // captured on the day of issuance, never re-rendered from the current template,
 // so what the owner opens years later is the sheet that was actually signed.
@@ -11,7 +12,7 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
   issuedId: string;
   hasSheet: boolean;
   lang: 'ar' | 'en';
-  t: (ar: string, en: string) => string;
+  t: Translator;
 }) {
   const [pages, setPages] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -56,21 +57,21 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold">
-          {t('نسخة محفوظة من الملف الأصلي', 'Frozen copy of the original file')}
+          {t('frozen-copy-of-the-original-file')}
         </span>
         <span className={'text-xs ' + (error ? 'text-destructive' : 'text-muted-foreground')}>
           {error
-            ? t('تعذر عرض النسخة المحفوظة', 'The frozen copy could not be shown')
+            ? t('the-frozen-copy-could-not-be-shown')
             : loading
-              ? t('جارٍ التحميل…', 'Loading…')
-              : t('محفوظة عند الإصدار', 'Saved at issuance')}
+              ? t('loading')
+              : t('saved-at-issuance')}
         </span>
       </div>
       {error
         ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
             <span>{error}</span>
             <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>
-              {t('إعادة المحاولة', 'Try again')}
+              {t('try-again')}
             </Button>
           </div>
         : <div className={'issued-sheet-pages' + (loading ? ' is-loading' : '')}>

@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import {
   AlertCircle,
@@ -21,7 +22,7 @@ export type LoginPageProps = {
   status: Row | null;
   lang: 'ar' | 'en';
   setLang: (lang: 'ar' | 'en') => void;
-  t: (ar: string, en: string) => string;
+  t: Translator;
   error: string;
   busy: boolean;
   toast: string;
@@ -86,28 +87,25 @@ export function LoginPage({
               DEEP HR SYSTEM
             </span>
             <p className="mt-1 text-sm text-white/80">
-              {t('نظام إدارة الموارد البشرية', 'Human resources workspace')}
+              {t('human-resources-workspace')}
             </p>
           </div>
         </div>
 
         <div className="relative max-w-xl space-y-5 pb-12">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">
-            {t('فريق واحد.', 'One team.')}
+            {t('one-team')}
             <br />
-            {t('كل التفاصيل بين يديك.', 'Every detail, together.')}
+            {t('every-detail-together')}
           </h1>
           <p className="max-w-md text-base leading-7 text-white/70">
-            {t(
-              'مساحة خاصة لإدارة موظفي شركتك، من أول يوم عمل إلى كل خطوة قادمة.',
-              'A private workspace for your people, from the first day of work to every step ahead.',
-            )}
+            {t('a-private-workspace-for-your-people-from-the-first-day')}
           </p>
         </div>
 
         <div className="relative flex items-center gap-2 text-sm text-white/65">
           <ShieldCheck className="size-4" />
-          {t('خاص بشركتك · محفوظ على خادمك', 'Private to your company · Stored on your server')}
+          {t('private-to-your-company-stored-on-your-server')}
         </div>
       </section>
 
@@ -135,26 +133,23 @@ export function LoginPage({
                 </span>
                 <CardTitle className="text-2xl">
                   {setupRequired
-                    ? t('لنجهّز نظام ديب للموارد البشرية', 'Let’s set up Deep HR System')
-                    : t('أهلاً بعودتك', 'Welcome back')}
+                    ? t('lets-set-up-deep-hr-system')
+                    : t('welcome-back')}
                 </CardTitle>
                 <CardDescription>
                   {setupRequired
-                    ? t(
-                        'خطوات بسيطة لإنشاء مساحة شركتك الخاصة.',
-                        'A few details to create your private company workspace.',
-                      )
-                    : t('سجّل الدخول لمتابعة فريقك وأعمالك.', 'Sign in to your people and your work.')}
+                    ? t('a-few-details-to-create-your-private-company-workspace')
+                    : t('sign-in-to-your-people-and-your-work')}
                 </CardDescription>
 
                 {setupRequired && (
                   <div className="flex items-center gap-2 pt-1 text-xs font-medium">
                     <span className={setupStep === 0 ? 'text-primary' : 'text-muted-foreground'}>
-                      {t('1 معلومات الشركة', '1 Company')}
+                      {t('1-company')}
                     </span>
                     <Separator className="flex-1" />
                     <span className={setupStep === 1 ? 'text-primary' : 'text-muted-foreground'}>
-                      {t('2 حساب المدير', '2 Administrator')}
+                      {t('2-administrator')}
                     </span>
                   </div>
                 )}
@@ -171,7 +166,7 @@ export function LoginPage({
                 <form onSubmit={submit} className="space-y-4">
                   {authReset ? (
                     <>
-                      <Field label={t('رمز الاستعادة من مدير النظام', 'Reset token from your administrator')}>
+                      <Field label={t('reset-token-from-your-administrator')}>
                         <Input
                           required
                           autoComplete="off"
@@ -181,12 +176,9 @@ export function LoginPage({
                         />
                       </Field>
                       <p className="text-xs text-muted-foreground">
-                        {t(
-                          'الرمز صالح لمدة 30 دقيقة ويُستخدم مرة واحدة.',
-                          'Tokens expire after 30 minutes and can be used once.',
-                        )}
+                        {t('tokens-expire-after-30-minutes-and-can-be-used-once')}
                       </p>
-                      <Field label={t('كلمة المرور الجديدة', 'New password')}>
+                      <Field label={t('new-password')}>
                         <Input
                           type="password"
                           required
@@ -210,7 +202,7 @@ export function LoginPage({
                   ) : (
                     <>
                       {setupRequired && (
-                        <Field label={t('اسم المدير', 'Administrator name')}>
+                        <Field label={t('administrator-name')}>
                           <Input
                             required
                             autoComplete="name"
@@ -220,7 +212,7 @@ export function LoginPage({
                         </Field>
                       )}
                       {setupRequired && status?.setupTokenRequired && (
-                        <Field label={t('رمز تهيئة النظام من المالك', 'Owner enrollment token')}>
+                        <Field label={t('owner-enrollment-token')}>
                           <Input
                             type="password"
                             required
@@ -231,7 +223,7 @@ export function LoginPage({
                           />
                         </Field>
                       )}
-                      <Field label={t('البريد الإلكتروني', 'Email address')}>
+                      <Field label={t('email-address')}>
                         <Input
                           type="email"
                           required
@@ -242,7 +234,7 @@ export function LoginPage({
                           onChange={(event) => update('email', event.target.value)}
                         />
                       </Field>
-                      <Field label={t('كلمة المرور', 'Password')}>
+                      <Field label={t('password')}>
                         <Input
                           type="password"
                           required
@@ -255,14 +247,11 @@ export function LoginPage({
                       </Field>
                       {setupRequired && (
                         <p className="text-xs text-muted-foreground">
-                          {t(
-                            '12 حرفاً على الأقل. لا توجد كلمة مرور افتراضية.',
-                            'At least 12 characters. There is no default password.',
-                          )}
+                          {t('at-least-12-characters-there-is-no-default-password')}
                         </p>
                       )}
                       {!setupRequired && (
-                        <Field label={t('رمز المصادقة (عند التفعيل)', 'Authenticator code (if enabled)')}>
+                        <Field label={t('authenticator-code-if-enabled')}>
                           <Input
                             inputMode="numeric"
                             autoComplete="one-time-code"
@@ -280,20 +269,20 @@ export function LoginPage({
                     {busy ? (
                       <LoaderCircle className="size-4 animate-spin" />
                     ) : authReset ? (
-                      t('تحديث كلمة المرور', 'Reset password')
+                      t('reset-password')
                     ) : companyStep ? (
-                      t('متابعة إلى حساب المدير', 'Continue to administrator')
+                      t('continue-to-administrator')
                     ) : setupRequired ? (
-                      t('إنشاء مساحة الشركة', 'Create company workspace')
+                      t('create-company-workspace')
                     ) : (
-                      t('تسجيل الدخول', 'Sign in')
+                      t('sign-in')
                     )}
                     {!busy && <ArrowLeft className="size-4" />}
                   </Button>
 
                   {setupRequired && setupStep === 1 && (
                     <Button type="button" variant="ghost" className="w-full" onClick={() => setSetupStep(0)}>
-                      {t('الرجوع لمعلومات الشركة', 'Back to company details')}
+                      {t('back-to-company-details')}
                     </Button>
                   )}
 
@@ -308,8 +297,8 @@ export function LoginPage({
                       }}
                     >
                       {authReset
-                        ? t('العودة لتسجيل الدخول', 'Back to sign in')
-                        : t('لديك رمز استعادة؟', 'Have a reset token?')}
+                        ? t('back-to-sign-in')
+                        : t('have-a-reset-token')}
                     </Button>
                   )}
                 </form>
@@ -317,16 +306,13 @@ export function LoginPage({
                 <Separator className="my-5" />
                 <div className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
                   <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
-                  {t(
-                    'بيانات الموظفين خاصة ومحمية بصلاحيات الوصول.',
-                    'Employee data is private and protected by access controls.',
-                  )}
+                  {t('employee-data-is-private-and-protected-by-access')}
                 </div>
               </CardContent>
             </Card>
 
             <p className="mt-5 text-center text-xs text-muted-foreground">
-              {t('نظام ديب للموارد البشرية', 'Deep HR System')} · {new Date().getFullYear()}
+              {t('deep-hr-system')} · {new Date().getFullYear()}
             </p>
           </div>
         </div>

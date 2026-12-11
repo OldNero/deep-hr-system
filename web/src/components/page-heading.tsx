@@ -1,3 +1,4 @@
+import {type Translator} from '../i18n';
 import React from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ export type PageHeadingProps = {
   extra?: React.ReactNode;
   heading?: React.ReactNode;
   isAdmin: boolean;
-  t: (ar: string, en: string) => string;
+  t: Translator;
 };
 
 export function PageHeading({
@@ -38,7 +39,7 @@ export function PageHeading({
         {action && isAdmin && (
           <Button size="sm" onClick={action}>
             <Plus className="size-4" />
-            {actionLabel || t('إضافة سجل', 'Add record')}
+            {actionLabel || t('add-record')}
           </Button>
         )}
       </div>
