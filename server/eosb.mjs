@@ -242,8 +242,11 @@ function referenceName(db, table, id) {
 export async function settlementDocx(db, record) {
   const templatePath = path.resolve(ROOT, EOSB_FORM_TEMPLATE);
   if (!existsSync(templatePath)) fail('نموذج تصفية المستحقات غير موجود على الخادم / The settlement Word form is missing on the server', 409);
-  const employee = record.employee || {};
+  // The settlement row keeps only the calculator's employee summary; the form
+  // prints the register itself (nationality, job, department, salary split).
+  const employee = employeeRow(db, record.employeeId) || record.employee || {};
   const values = settlementFormValues(record, {
+    employee,
     jobTitle: referenceName(db, 'jobs', employee.jobTitleId),
     department: referenceName(db, 'departments', employee.departmentId),
   });

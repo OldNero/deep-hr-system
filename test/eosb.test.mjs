@@ -20,12 +20,22 @@ function fixture() {
   const db = openDatabase(':memory:');
   initBusiness(db);
   const user = { id: 'eosb-admin', role: 'administrator', permissions: { employees: true }, branches: [], modules: [] };
+  const department = createRecord(db, 'departments', { nameAr: 'المطبخ', nameEn: 'Kitchen' });
+  const job = createRecord(db, 'jobs', { nameAr: 'طباخ', nameEn: 'Cook', departmentId: department.id });
   const employee = createRecord(db, 'employees', {
     number: 'EOSB-0001',
     nameAr: 'موظف تجريبي',
     nameEn: 'Fictional Employee',
+    iqamaNumber: '2451234567',
+    nationality: 'السعودية',
+    healthCertificateExpiry: '2026-05-04',
     joinDate: '2020-01-01',
+    jobTitleId: job.id,
+    departmentId: department.id,
     totalSalaryHalala: 600000,
+    basicSalaryHalala: 390000,
+    housingAllowanceHalala: 150000,
+    transportAllowanceHalala: 60000,
   });
   const invoke = async (path, body = {}, method = 'POST', actor = user, query = new URLSearchParams()) =>
     handleBusiness({ db, user: actor, method, path, body, query, audit: () => {}, now: new Date() });
@@ -300,10 +310,17 @@ test('docx and xlsx exports return real Arabic documents', async () => {
     assert.equal(docx.data.subarray(0, 2).toString(), 'PK');
     const zip = await JSZip.loadAsync(docx.data);
     const documentXml = await zip.file('word/document.xml').async('string');
-    // The export is the owner's printed form: heading, employee, the filled
-    // leave line, and no leftover placeholders.
+    // The export is the owner's printed form: heading, register details, the
+    // filled salary split and leave line, and no leftover placeholders.
     assert.match(documentXml, /كشف تصفية مستحقات موظف/);
     assert.match(documentXml, /موظف تجريبي/);
+    assert.match(documentXml, /السعودية/);
+    assert.match(documentXml, /طباخ/);
+    assert.match(documentXml, /المطبخ/);
+    assert.match(documentXml, /04\/05\/2026/);
+    assert.match(documentXml, /3,900\.00/);
+    assert.match(documentXml, /1,500\.00/);
+    assert.match(documentXml, /600\.00/);
     assert.match(documentXml, /1,000\.00/);
     assert.ok(!documentXml.includes('{{'));
 

@@ -33,8 +33,10 @@ function date(value) {
  * same arithmetic the calculator applies). Custody and advance are not tracked
  * by this installation, so those rows print empty for the signing parties.
  */
-export function settlementFormValues(record, { jobTitle = '', department = '' } = {}) {
-  const employee = record.employee || {};
+export function settlementFormValues(record, { jobTitle = '', department = '', employee: fullEmployee = null } = {}) {
+  // The settlement's own employee summary carries only the fields the
+  // calculator needs, so callers pass the full register row when they have it.
+  const employee = fullEmployee || record.employee || {};
   const exitReasonAr = record.exitReasonAr || '';
   const exitReasonEn = record.exitReasonEn || '';
   const benefitType = exitReasonAr && exitReasonEn ? `${exitReasonAr} / ${exitReasonEn}` : exitReasonAr || exitReasonEn;
