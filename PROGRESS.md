@@ -432,3 +432,11 @@ A fill of the template through `fillDocx` and the Word engine printed one page w
 ### Deleting settlement drafts — 11 December 2026
 
 Draft settlements could be created and edited but never removed, so a mistaken or test draft stayed in the list until it was approved. `DELETE /api/eosb/:id` now removes a settlement, but only while it is a draft: issued records answer 409 (`لا يمكن حذف إلا المسودات / Only draft settlements can be deleted`) instead of being lost, and the delete is audited as `eosb.draft_deleted` with the full before-snapshot. The row action sits next to Edit and Approve on draft rows (destructive styling, confirmation prompt, the list refreshes without it); approved and paid rows only show the exports. `test/eosb.test.mjs` adds a test proving a draft disappears (list empties, detail 404) and an approved settlement survives the attempt with 409. The full suite (327 tests) passes.
+
+### In-app confirmation dialogs instead of browser prompts — 11 December 2026
+
+The draft-delete and approve actions opened the browser's own confirm box. They now run through the app's Dialog: deleting a draft shows "حذف مسودة التسوية هذه؟" with the employee and the payable amount, a muted "this cannot be undone" line, an outline Cancel and a destructive Delete; approving shows the employee's name and a checkbox that decides whether the employee is marked as ended. Nothing is sent until the modal's action button is pressed, and cancel leaves the row untouched.
+
+The payslip Void action was the last `window.prompt` in the app; it now opens a dialog that asks for the void reason and keeps the destructive button disabled until five characters are typed. A new test, `web/test/dialogs.test.mjs`, walks `web/src` and fails if `window.confirm`, `window.alert` or `window.prompt` ever comes back.
+
+An end-to-end browser run on a fresh database (setup wizard, seeded employee, seeded draft settlement) confirmed the delete dialog's copy and its Cancel/Delete behaviour, the approve dialog with its checkbox, and that confirming the modal actually removes the row. `tsc`, the build and the full suite pass.

@@ -6,6 +6,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import {
   Table,
   TableBody,
   TableCell,
@@ -42,6 +51,7 @@ export function PayslipsPanel({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyAll, setBusyAll] = useState(false);
+  const [voiding, setVoiding] = useState<{ row: Row; reason: string } | null>(null);
 
   const load = async () => {
     try {
@@ -74,11 +84,17 @@ export function PayslipsPanel({
   };
 
   const voidPayslip = async (row: Row) => {
-    const reason = window.prompt(t('reason-for-voiding-this-payslip'));
-    if (!reason || reason.trim().length < 5) return;
+    setVoiding({ row, reason: '' });
+  };
+
+  const confirmVoid = async () => {
+    if (!voiding) return;
+    const reason = voiding.reason.trim();
+    if (reason.length < 5) return;
     setBusy(true);
     try {
-      await post(`/api/payslips/${row.id}/void`, { reason });
+      await post(`/api/payslips/${voiding.row.id}/void`, { reason });
+      setVoiding(null);
       await load();
     } catch (err: any) {
       setError(err?.message || t('could-not-void-payslip'));
@@ -223,6 +239,33 @@ export function PayslipsPanel({
           </div>
         )}
       </CardContent>
+      <Dialog open={Boolean(voiding)} onOpenChange={open => { if (!open) setVoiding(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('void')}</DialogTitle>
+            <DialogDescription>{t('reason-for-voiding-this-payslip')}</DialogDescription>
+          </DialogHeader>
+          <Input
+            value={voiding?.reason || ''}
+            onChange={event => setVoiding(current => (current ? { ...current, reason: event.target.value } : current))}
+            placeholder={t('reason-for-voiding-this-payslip')}
+            aria-label={t('reason-for-voiding-this-payslip')}
+          />
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setVoiding(null)} disabled={busy}>
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void confirmVoid()}
+              disabled={busy || (voiding?.reason.trim().length || 0) < 5}
+            >
+              {t('void')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

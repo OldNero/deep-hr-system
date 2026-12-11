@@ -4,6 +4,8 @@ import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle,
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -235,6 +237,7 @@ export function EosbPage({
   const [listLoading, setListLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [editing, setEditing] = useState<Row | null>(null);
+  const [confirming, setConfirming] = useState<{ kind: 'delete' | 'approve'; record: Row; markEmployeeEnded: boolean } | null>(null);
   // Amounts the user typed by hand stay put when the legal calculator refreshes
   // the defaults for the untouched rows.
   const touched = useRef<Record<string, boolean>>({});
@@ -410,10 +413,14 @@ export function EosbPage({
   }
 
   async function changeStatus(record: Row, status: 'approved' | 'paid') {
-    let markEmployeeEnded = false;
     if (status === 'approved') {
-      markEmployeeEnded = window.confirm(t('approve-the-settlement-and-mark-the-employee-as-ended'));
+      setConfirming({ kind: 'approve', record, markEmployeeEnded: true });
+      return;
     }
+    await applyStatus(record, status, false);
+  }
+
+  async function applyStatus(record: Row, status: 'approved' | 'paid', markEmployeeEnded: boolean) {
     setBusy(true);
     try {
       const updated = await api(`/api/eosb/${record.id}/status`, {
@@ -429,8 +436,19 @@ export function EosbPage({
     }
   }
 
-  async function deleteDraft(record: Row) {
-    if (!window.confirm(`${t('delete-this-draft-settlement')}\n${t('this-action-cannot-be-undone')}`)) return;
+  function deleteDraft(record: Row) {
+    setConfirming({ kind: 'delete', record, markEmployeeEnded: false });
+  }
+
+  async function confirmAction() {
+    const pending = confirming;
+    if (!pending) return;
+    setConfirming(null);
+    if (pending.kind === 'approve') await applyStatus(pending.record, 'approved', pending.markEmployeeEnded);
+    else await performDelete(pending.record);
+  }
+
+  async function performDelete(record: Row) {
     setBusy(true);
     try {
       await api(`/api/eosb/${record.id}`, { method: 'DELETE', body: JSON.stringify({}) });
@@ -755,6 +773,47 @@ export function EosbPage({
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(confirming)} onOpenChange={open => { if (!open) setConfirming(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {confirming?.kind === 'approve'
+                ? `${t('approve')} · ${confirming?.record ? (lang === 'ar' ? confirming.record.employeeNameAr : confirming.record.employeeNameEn || confirming.record.employeeNameAr) : ''}`
+                : t('delete-this-draft-settlement')}
+            </DialogTitle>
+            <DialogDescription>
+              {confirming?.kind === 'approve'
+                ? t('approve-the-settlement-and-mark-the-employee-as-ended')
+                : `${t('this-action-cannot-be-undone')} ${confirming?.record ? (lang === 'ar' ? confirming.record.employeeNameAr : confirming.record.employeeNameEn || confirming.record.employeeNameAr) : ''} · ${money(confirming?.record?.finalNetPayout)}`}
+            </DialogDescription>
+          </DialogHeader>
+          {confirming?.kind === 'approve' && (
+            <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+              <Checkbox
+                checked={confirming.markEmployeeEnded}
+                onCheckedChange={value => setConfirming(current => current ? { ...current, markEmployeeEnded: value === true } : current)}
+                aria-label={t('mark-the-employee-as-ended')}
+                className="mt-0.5"
+              />
+              <span>{t('mark-the-employee-as-ended')}</span>
+            </label>
+          )}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirming(null)} disabled={busy}>
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant={confirming?.kind === 'delete' ? 'destructive' : 'default'}
+              onClick={() => void confirmAction()}
+              disabled={busy}
+            >
+              {confirming?.kind === 'delete' ? t('delete') : t('approve')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
