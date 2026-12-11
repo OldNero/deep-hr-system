@@ -88,3 +88,29 @@ test('the leave and permission forms join the Abu Mahal set as drafts for review
   assert.equal(companyTemplateDefinitions.find(item => item.builtinKey === 'abu_mahal.leave_request').nameAr, 'نموذج طلب إجازة');
   assert.equal(companyTemplateDefinitions.find(item => item.builtinKey === 'abu_mahal.permission_request').nameAr, 'نموذج طلب استئذان');
 });
+
+test('the salary adjustment notice fills its salary tables from the employee record', () => {
+  const definition = companyTemplateDefinitions.find(item => item.builtinKey === 'abu_mahal.salary_adjustment');
+  assert.ok(definition, 'abu_mahal.salary_adjustment is missing');
+  assert.equal(definition.nameAr, 'إشعار تعديل راتب');
+  assert.equal(definition.category, 'notice');
+  assert.equal(definition.financialEffect, 'none');
+  assert.equal(definition.status, 'draft');
+  assert.equal(definition.requiresReview, true);
+  assert.equal(definition.layoutProfile, 'company_form_v1');
+  assert.equal(definition.wordTemplate, 'forms/word/salary-adjustment.docx');
+  const fields = new Map(definition.inputFields.map(field => [field.key, field]));
+  // The "before" columns mirror the recorded salary and stay locked; the owner
+  // types the new figures.
+  for (const key of ['basic_salary', 'housing_allowance', 'transport_allowance', 'total_salary']) {
+    assert.equal(fields.get(key)?.type, 'money', key + ' must be money');
+    assert.equal(fields.get(key)?.readOnly, true, key + ' must be read-only');
+  }
+  for (const key of ['new_basic_salary', 'new_total_salary']) {
+    assert.equal(fields.get(key)?.type, 'money', key + ' must be money');
+    assert.equal(fields.get(key)?.required, true, key + ' must be required');
+  }
+  assert.equal(definition.inputFields.length, 13);
+  assert.ok(definition.content.includes('{{input.total_salary}}'));
+  assert.ok(definition.content.includes('{{input.new_total_salary}}'));
+});

@@ -411,6 +411,53 @@ const definitions=[
       blankSignatureRows(['توقيع الموظف بالعلم و الإحاطة / Employee','إدارة الموارد البشرية / HR Manager']),
     ].join('\n\n'),
   },
+  {
+    builtinKey:'abu_mahal.salary_adjustment',
+    nameAr:'إشعار تعديل راتب',
+    nameEn:'Salary adjustment',
+    category:'notice',
+    sourceFile:'نموذج تعديل راتب.docx',
+    wordTemplate:'forms/word/salary-adjustment.docx',
+    financialEffect:'none',
+    inputFields:[
+      input('effective_date','تاريخ سريان القرار','Effective date','date',{required:true}),
+      input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
+      input('job_title','المسمى الوظيفي','Job title','text',{maxLength:200}),
+      input('department','الإدارة أو القسم','Department','text',{maxLength:200}),
+      input('basic_salary','الراتب الأساسي قبل التعديل','Basic salary before','money',{readOnly:true}),
+      input('housing_allowance','بدل السكن قبل التعديل','Housing allowance before','money',{readOnly:true}),
+      input('transport_allowance','بدل النقل قبل التعديل','Transport allowance before','money',{readOnly:true}),
+      input('total_salary','الإجمالي قبل التعديل','Total before','money',{readOnly:true}),
+      input('new_basic_salary','الراتب الأساسي بعد التعديل','New basic salary','money',{required:true}),
+      input('new_housing_allowance','بدل السكن بعد التعديل','New housing allowance','money',{}),
+      input('new_transport_allowance','بدل النقل بعد التعديل','New transport allowance','money',{}),
+      input('new_total_salary','الإجمالي بعد التعديل','New total','money',{required:true}),
+    ],
+    reviewNotesAr:'نموذج إشعار تعديل راتب: تملأ أرقام «قبل التعديل» تلقائياً من راتب الموظف المسجل، ويكتب المسؤول أرقام «بعد التعديل» ويراجعها قبل الإصدار. النموذج يوثّق القرار ولا يغيّر راتب الموظف في النظام.',
+    reviewNotesEn:'Salary-adjustment notice: the “before” figures fill from the employee’s recorded salary and the operator types the “after” figures. The form records the decision; it does not change the employee’s salary in the system.',
+    content:[
+      '## إشعار تعديل راتب / Salary adjustment',
+      'بناء على قرار الإدارة العليا و تحفيز العاملين فقد تقرر تعديل راتب الموظف وفقا لما يلي:',
+      section('بيانات الموظف','Employee data',[
+        '| اسم الموظف | {{input.employee_name}} | Employee name |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
+        '| المسمى الوظيفي | {{input.job_title}} | Job title |',
+        '| الإدارة أو القسم | {{input.department}} | Department |',
+      ]),
+      section('الراتب قبل التعديل','Salary before adjustment',[
+        '| الأساسي / Basic | {{input.basic_salary}} | بدل السكن / Housing | {{input.housing_allowance}} |',
+        '| بدل النقل / Transport | {{input.transport_allowance}} | الإجمالي / Total | {{input.total_salary}} |',
+      ]),
+      section('الراتب بعد التعديل','Salary after adjustment',[
+        '| الأساسي / Basic | {{input.new_basic_salary}} | بدل السكن / Housing | {{input.new_housing_allowance}} |',
+        '| بدل النقل / Transport | {{input.new_transport_allowance}} | الإجمالي / Total | {{input.new_total_salary}} |',
+      ]),
+      'يبدأ سريان هذا القرار من تاريخ {{input.effective_date}}',
+      '## التوقيعات / Signatures',
+      blankSignatureRows(['توقيع الموظف / Employee','إدارة الموارد البشرية / HR Manager','المدير التنفيذي / CEO']),
+    ].join('\n\n'),
+  },
 ];
 
 export const companyTemplateDefinitions=Object.freeze(definitions.map(definition=>{
