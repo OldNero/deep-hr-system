@@ -300,8 +300,12 @@ test('docx and xlsx exports return real Arabic documents', async () => {
     assert.equal(docx.data.subarray(0, 2).toString(), 'PK');
     const zip = await JSZip.loadAsync(docx.data);
     const documentXml = await zip.file('word/document.xml').async('string');
-    assert.match(documentXml, /مخالصة نهائية وتصفية مستحقات/);
+    // The export is the owner's printed form: heading, employee, the filled
+    // leave line, and no leftover placeholders.
+    assert.match(documentXml, /كشف تصفية مستحقات موظف/);
     assert.match(documentXml, /موظف تجريبي/);
+    assert.match(documentXml, /1,000\.00/);
+    assert.ok(!documentXml.includes('{{'));
 
     const xlsx = await invoke('/api/eosb/export/xlsx', {}, 'GET');
     assert.ok(Buffer.isBuffer(xlsx.data));

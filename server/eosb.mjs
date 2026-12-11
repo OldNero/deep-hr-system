@@ -1,10 +1,16 @@
+import {existsSync, readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
 import {calculateEosb, deadlineFor, EXIT_REASONS} from './eosb.calculator.ts';
 import {eosbCreateSchema, eosbPreviewSchema, eosbStatusSchema, eosbUpdateSchema} from './eosb.schema.ts';
-import {createPdf} from './printing.mjs';
-import {getSetting} from './db.mjs';
+import {fillDocx} from './docx-fill.mjs';
+import {docxToPdf} from './word-pdf.mjs';
+import {EOSB_FORM_TEMPLATE, settlementFormValues} from './eosb-form.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const REFERENCE_TABLES = new Set(['jobs', 'departments']);
 
 const EXIT_LABELS = {
   employer_termination:['إنهاء من صاحب العمل','Employer termination'],
@@ -219,110 +225,29 @@ function listSettlements(db, user, query) {
   });
 }
 
-export function buildSettlementDocx(settlement, company = {}) {
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[character]));
-  const run = (text, {bold = false, size = 22, color = '1f2937'} = {}) =>
-    `<w:r><w:rPr><w:rFonts w:ascii="Noto Sans Arabic" w:hAnsi="Noto Sans Arabic" w:cs="Noto Sans Arabic"/><w:rtl/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${bold ? '<w:b/>' : ''}<w:color w:val="${color}"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
-  const paragraph = (text, options = {}) =>
-    `<w:p><w:pPr><w:bidi/><w:jc w:val="${options.align || 'right'}"/><w:spacing w:after="${options.after ?? 100}" w:line="280" w:lineRule="auto"/></w:pPr>${run(text, options)}</w:p>`;
-  const cell = (text, width = 3000, options = {}) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/><w:shd w:val="clear" w:fill="${options.fill || 'FFFFFF'}"/><w:vAlign w:val="center"/></w:tcPr>${paragraph(text, {...options, after:20})}</w:tc>`;
-  const row = (values, widths, options = {}) => `<w:tr>${values.map((value, index) => cell(value, widths[index] || 3000, options)).join('')}</w:tr>`;
-  const table = (rows, widths) =>
-    `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="9600" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="6" w:color="d1d5db"/><w:left w:val="single" w:sz="6" w:color="d1d5db"/><w:bottom w:val="single" w:sz="6" w:color="d1d5db"/><w:right w:val="single" w:sz="6" w:color="d1d5db"/><w:insideH w:val="single" w:sz="6" w:color="d1d5db"/><w:insideV w:val="single" w:sz="6" w:color="d1d5db"/></w:tblBorders><w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr>${rows.map((values, index) => row(values, widths, index === 0 ? {bold:true, fill:'F3F4F6'} : {})).join('')}</w:tbl>`;
-  const money = value => `${(Number(value || 0) / 100).toFixed(2)} SAR`;
-  const percent = `${Number(settlement.eosbPercent || 0).toFixed(1)}%`;
-  const companyAr = company.nameAr || 'الشركة';
-  const companyEn = company.nameEn || 'Company';
-
-  const body = [
-    paragraph(companyAr, {bold:true, size:32, align:'center', after:40}),
-    paragraph(companyEn, {size:20, color:'6b7280', align:'center', after:180}),
-    paragraph('مخالصة نهائية وتصفية مستحقات', {bold:true, size:34, align:'center', after:60}),
-    paragraph('FINAL CLEARANCE & END-OF-SERVICE SETTLEMENT', {size:18, color:'6b7280', align:'center', after:220}),
-    paragraph('بيانات الموظف / Employee details', {bold:true, size:24, after:80}),
-    table([
-      ['البيان / Item', 'القيمة / Value'],
-      ['الاسم / Name', settlement.employeeNameAr || settlement.employeeNameEn || ''],
-      ['رقم الهوية / الإقامة / ID / Iqama number', settlement.employeeIqamaNumber || ''],
-      ['تاريخ المباشرة / Hire date', settlement.hireDate],
-      ['آخر يوم عمل / Last working day', settlement.lastWorkingDay],
-      ['سبب انتهاء العلاقة / Exit reason', settlement.exitReasonAr || settlement.exitReason],
-      ['الراتب الشهري الأخير / Last monthly wage', money(settlement.lastMonthlyWage)],
-    ], [3400, 6200]),
-    paragraph('', {after:80}),
-    paragraph('تفاصيل المستحقات / Settlement breakdown', {bold:true, size:24, after:80}),
-    table([
-      ['البند / Item', 'المبلغ / Amount'],
-      ['مدة الخدمة / Service period', `${settlement.tenureYears} سنة، ${settlement.tenureMonths} شهر، ${settlement.tenureDays} يوم`],
-      ['تعويض أول 5 سنوات / First 5 years (Article 84)', money(settlement.first5YearsEosb)],
-      ['تعويض ما بعد 5 سنوات / Beyond 5 years (Article 84)', money(settlement.beyond5YearsEosb)],
-      ['إجمالي مكافأة نهاية الخدمة / Gross EOSB', money(settlement.grossEosb)],
-      ['نسبة الاستحقاق / Applied percentage (Articles 85 & 87)', percent],
-      ['صافي مكافأة نهاية الخدمة / Net EOSB', money(settlement.netEosb)],
-      ['أيام راتب غير مدفوعة / Unpaid salary days', `${settlement.unpaidSalaryDays} — ${money(settlement.unpaidSalaryAmount)}`],
-      ['أيام إجازة غير مستخدمة / Unused leave days', `${settlement.unusedLeaveDays} — ${money(settlement.unusedLeaveAmount)}`],
-      ['إجمالي التسوية / Total gross settlement', money(settlement.totalGrossSettlement)],
-      ['الخصومات / Deductions (Article 88)', money(settlement.deductionsAmount)],
-      ['صافي المستحق النهائي / Final net payout', money(settlement.finalNetPayout)],
-      ['آخر موعد للسداد / Payout deadline', `${settlement.payoutDeadlineDate} (${settlement.deadlineDays} يوم)`],
-    ], [5200, 4400]),
-    paragraph('', {after:80}),
-    paragraph(settlement.deductionsNotes ? `ملاحظات الخصومات / Deduction notes: ${settlement.deductionsNotes}` : '', {size:20, color:'4b5563', after:120}),
-    paragraph('تم إعداد هذه المخالصة وفقاً لنظام العمل السعودي، وتُعد سنداً نهائياً بين الطرفين بعد التوقيع.', {size:20, color:'4b5563', after:260}),
-    table([
-      ['صاحب العمل / Employer', 'الموظف / Employee'],
-      ['الاسم: __________________', 'الاسم: __________________'],
-      ['التوقيع: __________________', 'التوقيع: __________________'],
-      ['التاريخ: __________________', 'التاريخ: __________________'],
-    ], [4800, 4800]),
-  ].join('');
-
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="850"/><w:bidi/></w:sectPr></w:body></w:document>`;
+/** The register name behind a job-title or department id, for the printed form. */
+function referenceName(db, table, id) {
+  if (!id || !REFERENCE_TABLES.has(table)) return '';
+  const row = db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);
+  if (!row) return '';
+  const data = JSON.parse(row.data || '{}');
+  return data.nameAr || data.nameEn || '';
 }
 
-export async function buildDocxBuffer(settlement, company) {
-  const zip = new JSZip();
-  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
-  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/document.xml', buildSettlementDocx(settlement, company));
-  return zip.generateAsync({type:'nodebuffer', compression:'DEFLATE'});
-}
-
-function settlementHtml(settlement, company = {}) {
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-  const money = value => `${(Number(value || 0) / 100).toFixed(2)} SAR`;
-  const rows = [
-    ['مدة الخدمة', `${settlement.tenureYears} سنة، ${settlement.tenureMonths} شهر، ${settlement.tenureDays} يوم`],
-    ['تعويض أول 5 سنوات (المادة 84)', money(settlement.first5YearsEosb)],
-    ['تعويض ما بعد 5 سنوات (المادة 84)', money(settlement.beyond5YearsEosb)],
-    ['إجمالي مكافأة نهاية الخدمة', money(settlement.grossEosb)],
-    ['نسبة الاستحقاق (المادتان 85 و87)', `${Number(settlement.eosbPercent || 0).toFixed(1)}%`],
-    ['صافي مكافأة نهاية الخدمة', money(settlement.netEosb)],
-    [`أيام راتب غير مدفوعة (${settlement.unpaidSalaryDays})`, money(settlement.unpaidSalaryAmount)],
-    [`أيام إجازة غير مستخدمة (${settlement.unusedLeaveDays})`, money(settlement.unusedLeaveAmount)],
-    ['إجمالي التسوية', money(settlement.totalGrossSettlement)],
-    ['الخصومات (المادة 88)', money(settlement.deductionsAmount)],
-    ['صافي المستحق النهائي', money(settlement.finalNetPayout)],
-    ['آخر موعد للسداد', `${settlement.payoutDeadlineDate} (${settlement.deadlineDays} يوم)`],
-  ];
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>
-  @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:'Noto Sans Arabic','Segoe UI',sans-serif;color:#1f2937;font-size:11px;line-height:1.7;margin:0}
-  header{text-align:center;border-bottom:2px solid #0f766e;padding-bottom:10px;margin-bottom:14px}h1{font-size:20px;margin:8px 0 2px}h2{font-size:15px;margin:0;color:#0f766e}.muted{color:#6b7280;font-size:10px}
-  .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin:12px 0}.meta div{display:flex;justify-content:space-between;border-bottom:1px dotted #d1d5db;padding:4px 0}
-  table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #d1d5db;padding:6px 8px;text-align:right}th{background:#f3f4f6}td:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
-  .net{background:#ecfdf5;font-weight:700;color:#065f46}.note{background:#f9fafb;border:1px solid #e5e7eb;padding:8px;margin:10px 0;font-size:10px;color:#4b5563}
-  .sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:34px}.sign div{border-top:1px solid #9ca3af;padding-top:6px;text-align:center}
-  </style></head><body><header><div class="muted">${esc(company.nameEn || '')}</div><h1>${esc(company.nameAr || 'الشركة')}</h1><h2>مخالصة نهائية وتصفية مستحقات</h2><div class="muted">FINAL CLEARANCE &amp; END-OF-SERVICE SETTLEMENT</div></header>
-  <div class="meta"><div><span>الاسم</span><strong>${esc(settlement.employeeNameAr || settlement.employeeNameEn)}</strong></div><div><span>رقم الهوية / الإقامة</span><strong>${esc(settlement.employeeIqamaNumber)}</strong></div><div><span>تاريخ المباشرة</span><strong>${esc(settlement.hireDate)}</strong></div><div><span>آخر يوم عمل</span><strong>${esc(settlement.lastWorkingDay)}</strong></div><div><span>سبب انتهاء العلاقة</span><strong>${esc(settlement.exitReasonAr || settlement.exitReason)}</strong></div><div><span>الراتب الشهري الأخير</span><strong>${money(settlement.lastMonthlyWage)}</strong></div></div>
-  <table><thead><tr><th>البند</th><th>المبلغ / القيمة</th></tr></thead><tbody>${rows.map(([label, value], index) => `<tr class="${index === 10 ? 'net' : ''}"><td>${esc(label)}</td><td>${esc(value)}</td></tr>`).join('')}</tbody></table>
-  ${settlement.deductionsNotes ? `<div class="note">ملاحظات الخصومات: ${esc(settlement.deductionsNotes)}</div>` : ''}
-  <div class="note">تم إعداد هذه المخالصة وفقاً لنظام العمل السعودي (المواد 84، 85، 87، 88). تُعد سنداً نهائياً بين الطرفين بعد التوقيع، ويُحتفظ بنسخة في ملف الموظف.</div>
-  <div class="sign"><div>صاحب العمل / Employer<br><br>الاسم والتوقيع</div><div>الموظف / Employee<br><br>الاسم والتوقيع</div></div>
-  </body></html>`;
+/**
+ * The owner prints the final settlement on their own one-page Word form. The
+ * supplied file is filled in place, so the letterhead, table, wording and
+ * signature blocks stay exactly as the owner designed them.
+ */
+export async function settlementDocx(db, record) {
+  const templatePath = path.resolve(ROOT, EOSB_FORM_TEMPLATE);
+  if (!existsSync(templatePath)) fail('نموذج تصفية المستحقات غير موجود على الخادم / The settlement Word form is missing on the server', 409);
+  const employee = record.employee || {};
+  const values = settlementFormValues(record, {
+    jobTitle: referenceName(db, 'jobs', employee.jobTitleId),
+    department: referenceName(db, 'departments', employee.departmentId),
+  });
+  return fillDocx(readFileSync(templatePath), values);
 }
 
 async function xlsxBuffer(records) {
@@ -492,13 +417,14 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
   if (second === 'export' && method === 'GET') {
     const record = recordById(db, first);
     if (!record || !scopeAllowed(user, db, record.employeeId)) fail('التسوية غير موجودة / Settlement not found', 404);
-    const company = getSetting(db, 'company') || {};
     if (third === 'docx') {
-      const buffer = await buildDocxBuffer(record, company);
+      const buffer = await settlementDocx(db, record);
       return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeIqamaNumber || record.id}.docx`,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')};
     }
     if (third === 'pdf') {
-      const buffer = await createPdf(settlementHtml(record, company));
+      // The PDF is the same filled form, converted by Word or LibreOffice, so
+      // both downloads print identically.
+      const buffer = await docxToPdf(await settlementDocx(db, record), {fitFooter:false});
       return {data:buffer, raw:true, headers:attachmentHeaders(`eosb-${record.employeeIqamaNumber || record.id}.pdf`,'application/pdf')};
     }
     fail('Unknown export format', 404);

@@ -1,0 +1,68 @@
+/**
+ * Values for the owner's printed Employee Final Settlement form
+ * (`forms/word/end-of-service-settlement.docx`, rebuilt from the supplied
+ * تصفية مستحقات موظف.docx by scripts/make-eosb-form.py).
+ *
+ * The form is one A4 page: the employee's register details, the salary split,
+ * the payable lines and the total. The layout, letterhead and signature blocks
+ * stay exactly as the owner supplied them; only the {{tokens}} in the value
+ * cells are replaced.
+ */
+
+export const EOSB_FORM_TEMPLATE = 'forms/word/end-of-service-settlement.docx';
+
+const moneyPattern = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Halalas to a printed amount; empty when the register has no such value. */
+function money(value) {
+  if (value === null || value === undefined || value === '') return '';
+  return moneyPattern.format(Number(value || 0) / 100);
+}
+
+/** ISO date to the printed dd/mm/yyyy, empty when absent. */
+function date(value) {
+  const text = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
+  return `${text.slice(8, 10)}/${text.slice(5, 7)}/${text.slice(0, 4)}`;
+}
+
+/**
+ * The form prints one amount per row. The salary split comes from the employee
+ * register; the payable lines are the settlement's own numbers, so the printed
+ * total equals annual leave + salary + service benefit − other deductions (the
+ * same arithmetic the calculator applies). Custody and advance are not tracked
+ * by this installation, so those rows print empty for the signing parties.
+ */
+export function settlementFormValues(record, { jobTitle = '', department = '' } = {}) {
+  const employee = record.employee || {};
+  const exitReasonAr = record.exitReasonAr || '';
+  const exitReasonEn = record.exitReasonEn || '';
+  const benefitType = exitReasonAr && exitReasonEn ? `${exitReasonAr} / ${exitReasonEn}` : exitReasonAr || exitReasonEn;
+  const deductions = Number(record.deductionsAmount || 0);
+
+  return {
+    employee_name: record.employeeNameAr || record.employeeNameEn || '',
+    identity_number: record.employeeIqamaNumber || '',
+    nationality: employee.nationality || '',
+    joining_date: date(record.hireDate),
+    last_working_day: date(record.lastWorkingDay),
+    // The register records iqama/work-permit/passport expiries, not the last
+    // visa return date, so this line is left for the signing parties.
+    visa_return_date: '',
+    health_certificate_expiry: date(employee.healthCertificateExpiry),
+    position: jobTitle,
+    department,
+    benefit_type: benefitType,
+    basic_salary: money(employee.basicSalaryHalala),
+    housing_allowance: money(employee.housingAllowanceHalala),
+    transport_allowance: money(employee.transportAllowanceHalala),
+    total_salary: money(employee.totalSalaryHalala),
+    annual_leave: money(record.unusedLeaveAmount),
+    salary: money(record.unpaidSalaryAmount),
+    other_deductions: deductions > 0 ? `−${money(deductions)}` : money(0),
+    service_benefit: money(record.netEosb),
+    custody: '',
+    advance: '',
+    total_payable: money(record.finalNetPayout),
+  };
+}
