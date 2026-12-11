@@ -374,6 +374,43 @@ const definitions=[
       blankSignatureRows(['توقيع الموظف بالعلم / Employee','إدارة الموارد البشرية / HR Manager']),
     ].join('\n\n'),
   },
+  {
+    builtinKey:'abu_mahal.notice',
+    nameAr:'إشعار',
+    nameEn:'Notice',
+    category:'notice',
+    sourceFile:'إشعار.docx',
+    sourceHash:'d5255e2ce9081d1d37a2e804dc9ba8906130d5f28e6b484d90f076a85606ad7c',
+    wordTemplate:'forms/word/notice.docx',
+    financialEffect:'none',
+    inputFields:[
+      input('notice_date','التاريخ','Date','date',{required:true}),
+      input('subject','الموضوع','Subject','text',{required:true,maxLength:200}),
+      input('employee_name','اسم الموظف','Employee name','text',{required:true,maxLength:200}),
+      input('identity_number','رقم الهوية / الإقامة','ID / Iqama number','text',{required:true,classification:'identity',maxLength:60}),
+      input('job_title','المسمى الوظيفي','Job title','text',{maxLength:200}),
+      input('message','نص الإشعار','Notice text','textarea',{required:true,maxLength:4000}),
+    ],
+    reviewNotesAr:'نموذج إشعار عام: يوثّق رسالة موجهة للموظف. النص يكتبه منشئ الإشعار ولا ينشئ أثراً مالياً أو جزاءً تلقائياً.',
+    reviewNotesEn:'General notice: records a written message addressed to one employee. The sender writes the text; the form posts no penalty and has no financial effect.',
+    content:[
+      '## إشعار / Notice',
+      section('بيانات الإشعار','Notice details',[
+        '| التاريخ | {{input.notice_date}} | Date |',
+        '| الموضوع | {{input.subject}} | Subject |',
+        '| اسم الموظف | {{input.employee_name}} | Employee name |',
+        '| رقم الهوية / الإقامة | {{input.identity_number}} | ID / Iqama number |',
+        '| المسمى الوظيفي | {{input.job_title}} | Job title |',
+      ]),
+      '## نص الإشعار / Notice text',
+      'الأستاذ/ {{input.employee_name}}',
+      'السلام عليكم ورحمة الله وبركاته،،،',
+      '{{input.message}}',
+      'وتفضلوا بقبول فائق الاحترام و التقدير،،،',
+      '## التوقيعات / Signatures',
+      blankSignatureRows(['توقيع الموظف بالعلم و الإحاطة / Employee','إدارة الموارد البشرية / HR Manager']),
+    ].join('\n\n'),
+  },
 ];
 
 export const companyTemplateDefinitions=Object.freeze(definitions.map(definition=>{

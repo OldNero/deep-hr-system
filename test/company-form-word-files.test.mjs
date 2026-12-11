@@ -73,10 +73,10 @@ test('every Word template fills completely and keeps its letterhead', async () =
 });
 
 test('the leave and permission forms join the Abu Mahal set as drafts for review', () => {
-  for (const key of ['abu_mahal.leave_request', 'abu_mahal.permission_request']) {
+  for (const key of ['abu_mahal.leave_request', 'abu_mahal.permission_request', 'abu_mahal.notice']) {
     const definition = companyTemplateDefinitions.find(item => item.builtinKey === key);
     assert.ok(definition, key + ' is missing');
-    assert.equal(['leave_request', 'permission_request'].includes(definition.category), true);
+    assert.equal(['leave_request', 'permission_request', 'notice'].includes(definition.category), true);
     assert.equal(definition.financialEffect, 'none');
     assert.equal(definition.status, 'draft');
     assert.equal(definition.requiresReview, true);
