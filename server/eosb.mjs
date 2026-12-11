@@ -59,6 +59,45 @@ function stamp() {
   return new Date().toISOString();
 }
 
+/**
+ * Adds the printed-settlement columns to databases created before the form was
+ * revamped; fresh databases get them from schema.sql.
+ */
+export function initializeEosbSchema(db) {
+  const columns = new Set(db.prepare('PRAGMA table_info(end_of_service_settlements)').all().map(column => column.name));
+  for (const [name, definition] of [
+    ['custody_amount', 'INTEGER NOT NULL DEFAULT 0'],
+    ['advance_amount', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    if (!columns.has(name)) db.exec(`ALTER TABLE end_of_service_settlements ADD COLUMN ${name} ${definition}`);
+  }
+}
+
+/**
+ * The settlement form prints the amounts the user enters for the leave, salary,
+ * benefit, custody, advance and other-deduction rows. When an amount is absent
+ * the legal calculator supplies it, so older drafts and the API keep working.
+ */
+function applyAmounts(calculation, input) {
+  const unusedLeaveAmount = input.unusedLeaveAmount ?? calculation.unusedLeaveAmount;
+  const unpaidSalaryAmount = input.unpaidSalaryAmount ?? calculation.unpaidSalaryAmount;
+  const netEosb = input.serviceBenefitAmount ?? calculation.netEosb;
+  const deductionsAmount = input.deductionsAmount || 0;
+  const custodyAmount = input.custodyAmount || 0;
+  const advanceAmount = input.advanceAmount || 0;
+  const totalGrossSettlement = netEosb + unpaidSalaryAmount + unusedLeaveAmount;
+  return {
+    ...calculation,
+    netEosb,
+    unpaidSalaryAmount,
+    unusedLeaveAmount,
+    custodyAmount,
+    advanceAmount,
+    totalGrossSettlement,
+    finalNetPayout: Math.max(totalGrossSettlement - deductionsAmount - custodyAmount - advanceAmount, 0),
+  };
+}
+
 function addDays(value, days) {
   return new Date(+new Date(`${value}T00:00:00.000Z`) + days * 86400000).toISOString().slice(0, 10);
 }
@@ -123,6 +162,8 @@ function mapRecord(row) {
     netEosb:row.net_eosb,
     unpaidSalaryAmount:row.unpaid_salary_amount,
     unusedLeaveAmount:row.unused_leave_amount,
+    custodyAmount:row.custody_amount,
+    advanceAmount:row.advance_amount,
     totalGrossSettlement:row.total_gross_settlement,
     finalNetPayout:row.final_net_payout,
     payoutDeadlineDate:row.payout_deadline_date,
@@ -164,15 +205,17 @@ function insertRecord(db, input, calculation, employee, user) {
     unpaid_salary_days,unused_leave_days,deductions_amount,deductions_notes,
     tenure_years,tenure_months,tenure_days,total_tenure_decimal,
     first_5_years_eosb,beyond_5_years_eosb,gross_eosb,eosb_multiplier,net_eosb,
-    unpaid_salary_amount,unused_leave_amount,total_gross_settlement,final_net_payout,
+    unpaid_salary_amount,unused_leave_amount,custody_amount,advance_amount,
+    total_gross_settlement,final_net_payout,
     payout_deadline_date,created_by,created_at,updated_at,version
-  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
+  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
     id, employee.id, input.hireDate, input.lastWorkingDay, input.exitReason, input.lastMonthlyWage,
     input.unpaidSalaryDays, input.unusedLeaveDays, input.deductionsAmount, input.deductionsNotes,
     calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
     calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
-    calculation.unusedLeaveAmount, calculation.totalGrossSettlement, calculation.finalNetPayout,
+    calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
+    calculation.totalGrossSettlement, calculation.finalNetPayout,
     calculation.payoutDeadlineDate, user.id, now, now,
   );
   return recordById(db, id);
@@ -185,7 +228,8 @@ function updateDraftRecord(db, record, input, calculation) {
     unpaid_salary_days=?,unused_leave_days=?,deductions_amount=?,deductions_notes=?,
     tenure_years=?,tenure_months=?,tenure_days=?,total_tenure_decimal=?,
     first_5_years_eosb=?,beyond_5_years_eosb=?,gross_eosb=?,eosb_multiplier=?,net_eosb=?,
-    unpaid_salary_amount=?,unused_leave_amount=?,total_gross_settlement=?,final_net_payout=?,
+    unpaid_salary_amount=?,unused_leave_amount=?,custody_amount=?,advance_amount=?,
+    total_gross_settlement=?,final_net_payout=?,
     payout_deadline_date=?,updated_at=?,version=version+1
     WHERE id=? AND version=?`).run(
     input.hireDate, input.lastWorkingDay, input.exitReason, input.lastMonthlyWage,
@@ -193,7 +237,8 @@ function updateDraftRecord(db, record, input, calculation) {
     calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
     calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
-    calculation.unusedLeaveAmount, calculation.totalGrossSettlement, calculation.finalNetPayout,
+    calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
+    calculation.totalGrossSettlement, calculation.finalNetPayout,
     calculation.payoutDeadlineDate, now, record.id, record.version,
   );
   if (Number(result?.changes ?? 0) !== 1) fail('تم تعديل التسوية من مستخدم آخر؛ أعد التحميل / Settlement changed; refresh and retry', 409);
@@ -360,7 +405,7 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
   if (method === 'POST' && first === 'preview') {
     const {resolved, employee} = resolveDefaults(db, body, leaveBalance);
     const input = parseInput(eosbPreviewSchema, resolved);
-    const calculation = calculateEosb(input);
+    const calculation = applyAmounts(calculateEosb(input), input);
     return {data:publicPreview(calculation, employee, input, input.unusedLeaveDays)};
   }
 
@@ -376,7 +421,7 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
       const {resolved, employee} = resolveDefaults(db, body, leaveBalance);
       const input = parseInput(eosbCreateSchema, resolved);
       if (!scopeAllowed(user, db, employee.id)) fail('الموظف خارج نطاق فروعك / Employee is outside your branch scope', 403);
-      const calculation = calculateEosb(input);
+      const calculation = applyAmounts(calculateEosb(input), input);
       const record = insertRecord(db, input, calculation, employee, user);
       audit?.({
         action:'eosb.created',
@@ -404,7 +449,7 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
     if (input.employeeId !== record.employeeId) fail('لا يمكن تغيير موظف التسوية / The settlement employee cannot be changed', 409);
     if (record.status !== 'draft') fail('يمكن تعديل المسودات فقط / Only draft settlements can be edited', 409);
     if (input.version !== record.version) fail('تم تعديل التسوية من مستخدم آخر؛ أعد التحميل / Settlement changed; refresh and retry', 409);
-    const calculation = calculateEosb(input);
+    const calculation = applyAmounts(calculateEosb(input), input);
     const updated = updateDraftRecord(db, record, input, calculation);
     audit?.({
       action:'eosb.updated',

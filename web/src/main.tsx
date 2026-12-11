@@ -265,6 +265,8 @@ const hasSupervisorBadge=(e:Row)=>['branch_supervisor','new_branch_supervisor'].
   {key:'iqamaStatus',ar:'حالة الإقامة',en:'Iqama status',type:'select',options:[{value:'valid',label:'سارية · Valid'},{value:'expired',label:'منتهية · Expired'},{value:'pending',label:'قيد الإصدار · Pending'}]},
   {key:'workerStatus',ar:'حالة العامل',en:'Worker status',type:'select',options:[{value:'active',label:'على رأس العمل · Active'},{value:'pending',label:'قيد مراجعة الفرع · Pending branch review'},{value:'vacation',label:'في إجازة · On leave'},{value:'suspended',label:'موقوف · Suspended'},{value:'ended',label:'منتهي · Ended'}]},{key:'workerBadge',ar:'شارة الموظف',en:'Employee badge',type:'select',options:[{value:'none',label:'بدون شارة · No badge'},{value:'new',label:'موظف جديد · New employee'},{value:'branch_supervisor',label:'مشرف فرع · Branch supervisor'},{value:'new_branch_supervisor',label:'جديد + مشرف فرع · New + branch supervisor'}]},
   {key:'iqamaExpiry',ar:'تاريخ انتهاء الإقامة',en:'Iqama expiry',type:'date'},
+  {key:'visaReturnDate',ar:'تاريخ العودة من آخر تأشيرة',en:'Date of return from the last visa',type:'date'},
+  {key:'healthCertificateExpiry',ar:'تاريخ انتهاء الشهادة الصحية',en:'Health certificate expiry date',type:'date'},
   {key:'transferCount',ar:'مرات النقل',en:'Transfer count',type:'number'},
   {key:'workPermitStatus',ar:'رخصة العمل',en:'Work permit',type:'select',options:[{value:'valid',label:'سارية · Valid'},{value:'expired',label:'منتهية · Expired'},{value:'pending',label:'قيد الإصدار · Pending'}]},
 ]},

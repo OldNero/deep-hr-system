@@ -28,10 +28,9 @@ function date(value) {
 
 /**
  * The form prints one amount per row. The salary split comes from the employee
- * register; the payable lines are the settlement's own numbers, so the printed
- * total equals annual leave + salary + service benefit − other deductions (the
- * same arithmetic the calculator applies). Custody and advance are not tracked
- * by this installation, so those rows print empty for the signing parties.
+ * register; the payable lines are the amounts entered in the settlement sheet,
+ * so the printed total is annual leave + salary + service benefit − other
+ * deductions − custody − advance (the same arithmetic the calculator applies).
  */
 export function settlementFormValues(record, { jobTitle = '', department = '', employee: fullEmployee = null } = {}) {
   // The settlement's own employee summary carries only the fields the
@@ -49,8 +48,9 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
     joining_date: date(record.hireDate),
     last_working_day: date(record.lastWorkingDay),
     // The register records iqama/work-permit/passport expiries, not the last
-    // visa return date, so this line is left for the signing parties.
-    visa_return_date: '',
+    // visa return date, so this line is left for the signing parties unless the
+    // employee record carries one.
+    visa_return_date: date(employee.visaReturnDate),
     health_certificate_expiry: date(employee.healthCertificateExpiry),
     position: jobTitle,
     department,
@@ -63,8 +63,8 @@ export function settlementFormValues(record, { jobTitle = '', department = '', e
     salary: money(record.unpaidSalaryAmount),
     other_deductions: deductions > 0 ? `−${money(deductions)}` : money(0),
     service_benefit: money(record.netEosb),
-    custody: '',
-    advance: '',
+    custody: money(record.custodyAmount),
+    advance: money(record.advanceAmount),
     total_payable: money(record.finalNetPayout),
   };
 }

@@ -1,5 +1,5 @@
 import {type Translator} from './i18n';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,38 @@ function todayRiyadh(): string {
 function sarToHalalas(value: string | number): number {
   const amount = Number(value);
   return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+}
+
+function halalasToSar(value: any): string {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? (amount / 100).toFixed(2) : '0.00';
+}
+
+function SheetRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <div className="min-w-32 text-end font-medium">{children}</div>
+    </div>
+  );
+}
+
+function AmountRow({ label, value, onChange, amountLabel }: { label: string; value: string; onChange: (value: string) => void; amountLabel: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-sm">
+      <span className="font-medium">{label}</span>
+      <div className="flex items-center gap-2">
+        <Input type="number" min="0" step="0.01" inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} className="h-8 w-36 text-end tabular-nums" />
+        <span className="w-10 text-xs text-muted-foreground">{amountLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function employeeSalaryTotal(employee: Row | null): number {
+  const total = Number(employee?.totalSalaryHalala) || 0;
+  if (total > 0) return total;
+  return (Number(employee?.basicSalaryHalala) || 0) + (Number(employee?.housingAllowanceHalala) || 0) + (Number(employee?.transportAllowanceHalala) || 0);
 }
 
 function daysValue(value: string | number): number {
@@ -104,7 +136,7 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('final-entitlement')}</span>
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('statutory-calculation')}</span>
             <CardTitle className="mt-1 text-3xl tabular-nums">{money(preview.finalNetPayout)}</CardTitle>
           </div>
           <Badge variant={Number(preview.eosbMultiplier) >= 1 ? 'default' : 'secondary'} className="tabular-nums">
@@ -114,6 +146,7 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
         <CardDescription>
           {t('based-on-the-last-monthly-wage-and-actual-service')}
         </CardDescription>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{t('printed-total-note')}</p>
       </CardHeader>
       <CardContent className="space-y-1">
         {rows.map(([label, value]) => (
@@ -175,7 +208,12 @@ export function EosbPage({
     lastMonthlyWage: '',
     unpaidSalaryDays: '0',
     unusedLeaveDays: '0',
-    deductionsAmount: '0',
+    amountAnnualLeave: '0.00',
+    amountSalary: '0.00',
+    amountOther: '0.00',
+    amountBenefit: '0.00',
+    amountCustody: '0.00',
+    amountAdvance: '0.00',
     deductionsNotes: '',
   });
   const [preview, setPreview] = useState<Row | null>(null);
@@ -185,6 +223,9 @@ export function EosbPage({
   const [listLoading, setListLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [editing, setEditing] = useState<Row | null>(null);
+  // Amounts the user typed by hand stay put when the legal calculator refreshes
+  // the defaults for the untouched rows.
+  const touched = useRef<Record<string, boolean>>({});
 
   const employeeOptions = useMemo(() => {
     const rows = [...employees];
@@ -216,6 +257,7 @@ export function EosbPage({
     const total = Number(employee.totalSalaryHalala) || 0;
     const fallback = (Number(employee.basicSalaryHalala) || 0) + (Number(employee.allowancesHalala) || 0);
     const wage = total || fallback;
+    touched.current = {};
     setForm(current => ({
       ...current,
       employeeId: employee.id,
@@ -223,7 +265,12 @@ export function EosbPage({
       lastMonthlyWage: wage ? (wage / 100).toFixed(2) : '',
       unpaidSalaryDays: '0',
       unusedLeaveDays: '0',
-      deductionsAmount: '0',
+      amountAnnualLeave: '0.00',
+      amountSalary: '0.00',
+      amountOther: '0.00',
+      amountBenefit: '0.00',
+      amountCustody: '0.00',
+      amountAdvance: '0.00',
       deductionsNotes: '',
     }));
     try {
@@ -245,9 +292,18 @@ export function EosbPage({
     lastMonthlyWage: sarToHalalas(form.lastMonthlyWage),
     unpaidSalaryDays: daysValue(form.unpaidSalaryDays),
     unusedLeaveDays: daysValue(form.unusedLeaveDays),
-    deductionsAmount: sarToHalalas(form.deductionsAmount),
-    deductionsNotes: form.deductionsNotes || '',
-  }), [form]);
+  }), [form.employeeId, form.hireDate, form.lastWorkingDay, form.exitReason, form.lastMonthlyWage, form.unpaidSalaryDays, form.unusedLeaveDays]);
+
+  function setAmount(name: string, value: string) {
+    touched.current[name] = true;
+    setForm(current => ({ ...current, [name]: value }));
+  }
+
+  const settlementTotal = useMemo(
+    () => sarToHalalas(form.amountAnnualLeave) + sarToHalalas(form.amountSalary) + sarToHalalas(form.amountBenefit)
+      - sarToHalalas(form.amountOther) - sarToHalalas(form.amountCustody) - sarToHalalas(form.amountAdvance),
+    [form.amountAnnualLeave, form.amountSalary, form.amountBenefit, form.amountOther, form.amountCustody, form.amountAdvance],
+  );
 
   useEffect(() => {
     if (!payload.employeeId || !payload.hireDate || !payload.lastWorkingDay || payload.lastMonthlyWage <= 0) {
@@ -259,10 +315,16 @@ export function EosbPage({
     const timer = window.setTimeout(async () => {
       try {
         const result = await api('/api/eosb/preview', { method: 'POST', body: JSON.stringify(payload) });
-        if (!cancelled) {
-          setPreview(result);
-          setPreviewError('');
-        }
+        if (cancelled) return;
+        setPreview(result);
+        setPreviewError('');
+        setForm(current => {
+          const next = { ...current };
+          if (!touched.current.amountAnnualLeave && result?.unusedLeaveAmount != null) next.amountAnnualLeave = halalasToSar(result.unusedLeaveAmount);
+          if (!touched.current.amountSalary && result?.unpaidSalaryAmount != null) next.amountSalary = halalasToSar(result.unpaidSalaryAmount);
+          if (!touched.current.amountBenefit && result?.netEosb != null) next.amountBenefit = halalasToSar(result.netEosb);
+          return next;
+        });
       } catch (error: any) {
         if (!cancelled) {
           setPreview(null);
@@ -278,10 +340,20 @@ export function EosbPage({
     if (!form.lastWorkingDay) return showToast(t('enter-the-last-working-day'));
     setBusy(true);
     try {
-      const body = editing ? { ...payload, version: editing.version } : payload;
+      const body = {
+        ...payload,
+        unusedLeaveAmount: sarToHalalas(form.amountAnnualLeave),
+        unpaidSalaryAmount: sarToHalalas(form.amountSalary),
+        serviceBenefitAmount: sarToHalalas(form.amountBenefit),
+        deductionsAmount: sarToHalalas(form.amountOther),
+        custodyAmount: sarToHalalas(form.amountCustody),
+        advanceAmount: sarToHalalas(form.amountAdvance),
+        deductionsNotes: form.deductionsNotes || '',
+      };
+      const requestBody = editing ? { ...body, version: editing.version } : body;
       const saved = await api(editing ? `/api/eosb/${editing.id}` : '/api/eosb', {
         method: editing ? 'PATCH' : 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify(requestBody),
       });
       setRecords(current => editing
         ? current.map(item => item.id === saved.id ? saved : item)
@@ -297,6 +369,7 @@ export function EosbPage({
 
   function startEdit(record: Row) {
     setEditing(record);
+    touched.current = { amountAnnualLeave: true, amountSalary: true, amountBenefit: true };
     setForm({
       employeeId: record.employeeId,
       hireDate: record.hireDate || '',
@@ -305,7 +378,12 @@ export function EosbPage({
       lastMonthlyWage: (Number(record.lastMonthlyWage || 0) / 100).toFixed(2),
       unpaidSalaryDays: String(record.unpaidSalaryDays ?? 0),
       unusedLeaveDays: String(record.unusedLeaveDays ?? 0),
-      deductionsAmount: (Number(record.deductionsAmount || 0) / 100).toFixed(2),
+      amountAnnualLeave: halalasToSar(record.unusedLeaveAmount),
+      amountSalary: halalasToSar(record.unpaidSalaryAmount),
+      amountOther: halalasToSar(record.deductionsAmount),
+      amountBenefit: halalasToSar(record.netEosb),
+      amountCustody: halalasToSar(record.custodyAmount),
+      amountAdvance: halalasToSar(record.advanceAmount),
       deductionsNotes: record.deductionsNotes || '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -338,10 +416,41 @@ export function EosbPage({
 
   function resetForm() {
     setEditing(null);
+    touched.current = {};
     const first = employees[0];
     if (first) chooseEmployee(first);
-    else setForm({ employeeId: '', hireDate: '', lastWorkingDay: todayRiyadh(), exitReason: 'resignation', lastMonthlyWage: '', unpaidSalaryDays: '0', unusedLeaveDays: '0', deductionsAmount: '0', deductionsNotes: '' });
+    else setForm({
+      employeeId: '',
+      hireDate: '',
+      lastWorkingDay: todayRiyadh(),
+      exitReason: 'resignation',
+      lastMonthlyWage: '',
+      unpaidSalaryDays: '0',
+      unusedLeaveDays: '0',
+      amountAnnualLeave: '0.00',
+      amountSalary: '0.00',
+      amountOther: '0.00',
+      amountBenefit: '0.00',
+      amountCustody: '0.00',
+      amountAdvance: '0.00',
+      deductionsNotes: '',
+    });
   }
+
+  const selectedEmployee = useMemo(
+    () => employeeOptions.find((item: Row) => item.id === form.employeeId) || editing?.employee || null,
+    [employeeOptions, form.employeeId, editing],
+  );
+  const jobTitle = useMemo(
+    () => (Array.isArray(data?.jobs) ? data.jobs : []).find((job: Row) => job.id === selectedEmployee?.jobTitleId) || null,
+    [data?.jobs, selectedEmployee?.jobTitleId],
+  );
+  const positionName = jobTitle ? (lang === 'ar' ? jobTitle.nameAr : jobTitle.nameEn || jobTitle.nameAr) : '';
+  const departmentName = useMemo(() => {
+    const row = (Array.isArray(data?.departments) ? data.departments : []).find((item: Row) => item.id === selectedEmployee?.departmentId);
+    if (!row) return '';
+    return lang === 'ar' ? row.nameAr : row.nameEn || row.nameAr;
+  }, [data?.departments, selectedEmployee?.departmentId, lang]);
 
   return (
     <>
@@ -369,51 +478,58 @@ export function EosbPage({
         <Card>
           <CardHeader>
             <CardTitle>{editing ? t('edit-settlement-draft') : t('settlement-details')}</CardTitle>
-            <CardDescription>{editing ? t('update-the-settlement-details-and-save-the-values-are') : t('choose-the-employee-then-review-the-details-before')}</CardDescription>
+            <CardDescription>{t('settlement-sheet-hint')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2 sm:col-span-2">
-                <Label>{t('employee')}</Label>
-                <Select
-                  value={form.employeeId || undefined}
-                  disabled={Boolean(editing)}
-                  onValueChange={(value) => {
-                    const employee = employeeOptions.find((item: Row) => item.id === value);
-                    if (employee) chooseEmployee(employee);
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={t('select-an-employee')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {employeeOptions.map((employee: Row) => (
-                      <SelectItem key={employee.id} value={employee.id}>
-                        {employee.nameAr || employee.nameEn}
-                        {employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {editing && (
-                  <small className="text-xs text-muted-foreground">{t('the-employee-of-a-saved-draft-cannot-be-changed')}</small>
-                )}
-              </div>
+            <div className="space-y-2">
+              <Label>{t('employee')}</Label>
+              <Select
+                value={form.employeeId || undefined}
+                disabled={Boolean(editing)}
+                onValueChange={(value) => {
+                  const employee = employeeOptions.find((item: Row) => item.id === value);
+                  if (employee) chooseEmployee(employee);
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t('select-an-employee')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {employeeOptions.map((employee: Row) => (
+                    <SelectItem key={employee.id} value={employee.id}>
+                      {employee.nameAr || employee.nameEn}
+                      {employee.iqamaNumber ? ` — ${employee.iqamaNumber}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {editing && (
+                <small className="text-xs text-muted-foreground">{t('the-employee-of-a-saved-draft-cannot-be-changed')}</small>
+              )}
+            </div>
 
-              <div className="space-y-2">
-                <Label>{t('hire-date')}</Label>
-                <Input value={form.hireDate} readOnly className="bg-muted/40" />
+            <div className="overflow-hidden rounded-xl border border-border">
+              <div className="border-b border-border bg-muted/60 px-3 py-2 text-center text-sm font-semibold">
+                {t('employee-final-settlement')}
               </div>
-
-              <div className="space-y-2">
-                <Label>{t('last-working-day')}</Label>
-                <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} />
-              </div>
-
-              <div className="space-y-2">
-                <Label>{t('exit-reason-2')}</Label>
+              <SheetRow label={t('employee')}>
+                {(lang === 'ar' ? selectedEmployee?.nameAr : selectedEmployee?.nameEn || selectedEmployee?.nameAr) || '—'}
+              </SheetRow>
+              <SheetRow label={t('id-number')}>
+                <span dir="ltr">{selectedEmployee?.iqamaNumber || '—'}</span>
+              </SheetRow>
+              <SheetRow label={t('nationality')}>{selectedEmployee?.nationality || '—'}</SheetRow>
+              <SheetRow label={t('joining-date')}>{fmtDate(selectedEmployee?.joinDate || form.hireDate) || '—'}</SheetRow>
+              <SheetRow label={t('last-working-day')}>
+                <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} className="h-8 w-40" />
+              </SheetRow>
+              <SheetRow label={t('date-of-return-from-last-visa')}>{fmtDate(selectedEmployee?.visaReturnDate) || '—'}</SheetRow>
+              <SheetRow label={t('health-certificate-expiry-date')}>{fmtDate(selectedEmployee?.healthCertificateExpiry) || '—'}</SheetRow>
+              <SheetRow label={t('position')}>{positionName || '—'}</SheetRow>
+              <SheetRow label={t('department')}>{departmentName || '—'}</SheetRow>
+              <SheetRow label={t('benefit-type')}>
                 <Select value={form.exitReason} onValueChange={(value) => setForm({ ...form, exitReason: value })}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="h-8 w-52">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -424,37 +540,45 @@ export function EosbPage({
                     ))}
                   </SelectContent>
                 </Select>
+              </SheetRow>
+
+              <div className="border-b border-border bg-muted/40 px-3 py-2 text-center text-xs font-semibold">{t('salary-details')}</div>
+              <div className="grid grid-cols-2 divide-x divide-border border-b border-border bg-muted/40 text-center text-xs font-medium sm:grid-cols-4 rtl:divide-x-reverse">
+                <div className="px-2 py-2">{t('basic-salary')}</div>
+                <div className="px-2 py-2">{t('housing-allowance')}</div>
+                <div className="px-2 py-2">{t('transport-allowance')}</div>
+                <div className="px-2 py-2">{t('total')}</div>
+              </div>
+              <div className="grid grid-cols-2 divide-x divide-border border-b border-border text-center text-sm tabular-nums sm:grid-cols-4 rtl:divide-x-reverse">
+                <div className="px-2 py-2">{money(selectedEmployee?.basicSalaryHalala)}</div>
+                <div className="px-2 py-2">{money(selectedEmployee?.housingAllowanceHalala)}</div>
+                <div className="px-2 py-2">{money(selectedEmployee?.transportAllowanceHalala)}</div>
+                <div className="px-2 py-2 font-medium">{money(employeeSalaryTotal(selectedEmployee))}</div>
               </div>
 
-              <div className="space-y-2">
-                <Label>{t('last-monthly-wage-sar')}</Label>
-                <Input type="number" min="0" step="0.01" value={form.lastMonthlyWage} onChange={event => setForm({ ...form, lastMonthlyWage: event.target.value })} />
+              <div className="border-b border-border bg-muted/60 px-3 py-2 text-center text-sm font-semibold">
+                {t('final-settlement-details')}
               </div>
+              <AmountRow label={t('sheet-annual-leave')} value={form.amountAnnualLeave} onChange={value => setAmount('amountAnnualLeave', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-salary')} value={form.amountSalary} onChange={value => setAmount('amountSalary', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-other-deductions')} value={form.amountOther} onChange={value => setAmount('amountOther', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-service-benefit')} value={form.amountBenefit} onChange={value => setAmount('amountBenefit', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-custody')} value={form.amountCustody} onChange={value => setAmount('amountCustody', value)} amountLabel={t('sar')} />
+              <AmountRow label={t('sheet-advance')} value={form.amountAdvance} onChange={value => setAmount('amountAdvance', value)} amountLabel={t('sar')} />
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 px-3 py-3">
+                <span className="text-sm font-semibold">{t('total-payable')}</span>
+                <span className="text-lg font-bold tabular-nums">{money(settlementTotal)}</span>
+              </div>
+            </div>
 
-              <div className="space-y-2">
-                <Label>{t('unpaid-salary-days')}</Label>
-                <Input type="number" min="0" step="0.01" value={form.unpaidSalaryDays} onChange={event => setForm({ ...form, unpaidSalaryDays: event.target.value })} />
-              </div>
-
-              <div className="space-y-2">
-                <Label>{t('unused-leave-days')}</Label>
-                <Input type="number" min="0" step="0.01" value={form.unusedLeaveDays} onChange={event => setForm({ ...form, unusedLeaveDays: event.target.value })} />
-              </div>
-
-              <div className="space-y-2">
-                <Label>{t('deductions-sar')}</Label>
-                <Input type="number" min="0" step="0.01" value={form.deductionsAmount} onChange={event => setForm({ ...form, deductionsAmount: event.target.value })} />
-              </div>
-
-              <div className="space-y-2 sm:col-span-2">
-                <Label>{t('deduction-notes-optional')}</Label>
-                <Textarea
-                  rows={2}
-                  value={form.deductionsNotes}
-                  onChange={event => setForm({ ...form, deductionsNotes: event.target.value })}
-                  placeholder={t('example-outstanding-advance-or-custody')}
-                />
-              </div>
+            <div className="space-y-2">
+              <Label>{t('deduction-notes-optional')}</Label>
+              <Textarea
+                rows={2}
+                value={form.deductionsNotes}
+                onChange={event => setForm({ ...form, deductionsNotes: event.target.value })}
+                placeholder={t('example-outstanding-advance-or-custody')}
+              />
             </div>
 
             <div className="flex gap-2 rounded-lg border border-border bg-muted/40 px-3 py-3 text-xs leading-5 text-muted-foreground">

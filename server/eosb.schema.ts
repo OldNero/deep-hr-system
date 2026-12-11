@@ -10,6 +10,7 @@ const isoDate = z
   }, 'Use a real calendar date');
 
 const days = z.number().finite().nonnegative().max(10_000).default(0);
+const amount = z.number().int().nonnegative().max(100_000_000_000);
 
 const base = z.object({
   hireDate: isoDate,
@@ -19,6 +20,12 @@ const base = z.object({
   lastMonthlyWage: z.number().int().positive().max(100_000_000_000),
   unpaidSalaryDays: days,
   unusedLeaveDays: days,
+  /** Printed settlement rows; when omitted the legal calculator fills them. */
+  unpaidSalaryAmount: amount.optional(),
+  unusedLeaveAmount: amount.optional(),
+  serviceBenefitAmount: amount.optional(),
+  custodyAmount: amount.default(0),
+  advanceAmount: amount.default(0),
   deductionsAmount: z.number().int().nonnegative().max(100_000_000_000).default(0),
   deductionsNotes: z.string().trim().max(2000).optional().default(''),
 });

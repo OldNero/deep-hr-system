@@ -29,6 +29,7 @@ function fixture() {
     iqamaNumber: '2451234567',
     nationality: 'السعودية',
     healthCertificateExpiry: '2026-05-04',
+    visaReturnDate: '2025-03-10',
     joinDate: '2020-01-01',
     jobTitleId: job.id,
     departmentId: department.id,
@@ -96,6 +97,51 @@ test('final settlement adds unpaid salary and leave, floors net at zero and sets
 
   const rounded = calculate('2021-01-01', { hireDate: '2020-01-01', lastMonthlyWage: 300001, exitReason: 'contract_expiration' });
   assert.equal(rounded.first5YearsEosb, 150001);
+});
+
+test('the settlement sheet amounts override the calculator and custody and advance are deducted', async () => {
+  const { db, employee, invoke } = fixture();
+  try {
+    const created = await invoke('/api/eosb', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'resignation',
+      unusedLeaveAmount: 123456,
+      unpaidSalaryAmount: 220000,
+      serviceBenefitAmount: 3000000,
+      custodyAmount: 50000,
+      advanceAmount: 70000,
+      deductionsAmount: 25000,
+      deductionsNotes: 'عهدة وسلفة',
+    });
+    const record = created.data;
+    assert.equal(record.unusedLeaveAmount, 123456);
+    assert.equal(record.unpaidSalaryAmount, 220000);
+    assert.equal(record.netEosb, 3000000);
+    assert.equal(record.custodyAmount, 50000);
+    assert.equal(record.advanceAmount, 70000);
+    assert.equal(record.totalGrossSettlement, 3343456);
+    assert.equal(record.finalNetPayout, 3198456);
+
+    // Editing a draft recalculates from the new rows.
+    const edited = await invoke(`/api/eosb/${record.id}`, {
+      employeeId: employee.id,
+      hireDate: record.hireDate,
+      lastWorkingDay: '2025-02-01',
+      exitReason: 'resignation',
+      lastMonthlyWage: record.lastMonthlyWage,
+      unusedLeaveAmount: 100000,
+      unpaidSalaryAmount: 0,
+      serviceBenefitAmount: 2000000,
+      custodyAmount: 0,
+      advanceAmount: 0,
+      deductionsAmount: 0,
+      version: record.version,
+    }, 'PATCH');
+    assert.equal(edited.data.finalNetPayout, 2100000);
+  } finally {
+    db.close();
+  }
 });
 
 test('preview auto-fills employee data without persisting a settlement', async () => {
@@ -300,6 +346,8 @@ test('docx and xlsx exports return real Arabic documents', async () => {
       lastWorkingDay: '2025-01-01',
       exitReason: 'resignation',
       unusedLeaveDays: 5,
+      custodyAmount: 12345,
+      advanceAmount: 67890,
     });
     const id = created.data.id;
 
@@ -322,6 +370,11 @@ test('docx and xlsx exports return real Arabic documents', async () => {
     assert.match(documentXml, /1,500\.00/);
     assert.match(documentXml, /600\.00/);
     assert.match(documentXml, /1,000\.00/);
+    // Custody and advance are now entered rows, and the visa return date comes
+    // from the employee register.
+    assert.match(documentXml, /10\/03\/2025/);
+    assert.match(documentXml, /123\.45/);
+    assert.match(documentXml, /678\.90/);
     assert.ok(!documentXml.includes('{{'));
 
     const xlsx = await invoke('/api/eosb/export/xlsx', {}, 'GET');
