@@ -76,7 +76,12 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y curl git caddy
 # LibreOffice prints the owner's .docx forms on Linux (Word exists only on
 # Windows) and the fonts keep the Arabic letterhead identical to the office PC.
-sudo apt install -y libreoffice-writer fonts-liberation fonts-dejavu-core fonts-noto-naskh-arabic
+sudo apt install -y libreoffice-writer fonts-liberation fonts-dejavu-core fonts-noto-core
+# Calibri is Microsoft's default and cannot be shipped; Carlito is its
+# metric-compatible replacement, so a document laid out with Calibri keeps its
+# widths and the printed sheet matches the owner's Word copy. The same script
+# maps Arabic text to Noto Sans Arabic instead of DejaVu Sans.
+sudo bash deploy/install-fonts.sh
 # Node 24 from NodeSource (Ubuntu's default is too old)
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs

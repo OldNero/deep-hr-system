@@ -47,6 +47,13 @@ jobs:
             --exclude 'forms/archive' \
             ./ ubuntu@84.8.115.58:/opt/deep-hr-build/
 
+      - name: Install document fonts
+        run: |
+          ssh ubuntu@84.8.115.58 'bash -s' <<'ENDSSH'
+          set -euo pipefail
+          sudo bash /opt/deep-hr-build/deploy/install-fonts.sh
+          ENDSSH
+
       - name: Test and build on Oracle
         run: |
           ssh ubuntu@84.8.115.58 'bash -s' <<'ENDSSH'
