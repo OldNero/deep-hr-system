@@ -62,6 +62,18 @@ for row_index, cells in ROWS.items():
         run._element.rPr.rFonts.set(qn("w:cs"), "Calibri")
         cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+# The owner's file indents the table 790 twips, which pushes its right edge past
+# the page margin (page 11,906 twips, 720-twip margins, table 10,344 twips). Drop
+# the indent and center the table on the text column so the printed sheet and the
+# PDF export sit centered on the page.
+from docx.enum.table import WD_TABLE_ALIGNMENT
+
+table.alignment = WD_TABLE_ALIGNMENT.CENTER
+tbl_ind = table._tbl.tblPr.find(qn("w:tblInd"))
+if tbl_ind is not None:
+    tbl_ind.set(qn("w:w"), "0")
+    tbl_ind.set(qn("w:type"), "dxa")
+
 # The owner's file ends with empty paragraphs that spill the form onto a second
 # page; the printed settlement must stay one page.
 body = document.element.body
