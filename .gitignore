@@ -34,3 +34,6 @@ test-output/
 /.ssh/
 /.cache/
 /.npm/
+
+# local screenshot session cookie (dev only)
+.tmp-ui-state.json
