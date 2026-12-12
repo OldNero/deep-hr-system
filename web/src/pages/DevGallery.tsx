@@ -42,7 +42,7 @@ export function DevGallery() {
             ['سجلات نشطة', '45,678', '+12.5%', 'ثبات قوي', 'تجاوز الأهداف', true],
             ['معدل النمو', '4.5%', '+4.5%', 'أداء مستقر', 'يطابق التوقعات', true],
           ].map(([label, value, delta, trend, foot, up]) => (
-            <Card key={String(label)} className="@container/card bg-gradient-to-t from-primary/5 to-card shadow-xs">
+            <Card key={String(label)} className="@container/card [background-image:linear-gradient(to_top,color-mix(in_oklch,var(--primary),transparent_95%),var(--card))] shadow-xs">
               <CardHeader>
                 <CardDescription>{label}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">{value}</CardTitle>
@@ -170,4 +170,5 @@ export function DevGallery() {
     </div>
   );
 }
+
 

@@ -9,30 +9,40 @@ await page.goto('http://127.0.0.1:5173/#dev/components', { waitUntil: 'networkid
 await page.waitForTimeout(600);
 
 const info = await page.evaluate(() => {
-  const box = (el) => {
+  const pick = (sel) => {
+    const el = document.querySelector(sel);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     return {
-      w: Math.round(r.width), h: Math.round(r.height),
-      font: `${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`,
-      bg: cs.backgroundColor, color: cs.color,
-      radius: cs.borderRadius, pad: cs.padding, border: `${cs.borderWidth} ${cs.borderColor}`,
-      shadow: cs.boxShadow.slice(0, 40),
+      h: Math.round(r.height), w: Math.round(r.width),
+      radius: cs.borderRadius, font: `${cs.fontSize}/${cs.lineHeight}`,
+      pad: cs.padding, bg: cs.backgroundColor, border: cs.borderTopWidth,
+      shadow: cs.boxShadow.split(',')[0],
+      color: cs.color,
     };
   };
-  const buttons = [...document.querySelectorAll('button')].slice(0, 6);
-  const cards = [...document.querySelectorAll('[data-slot="card"], .card')].slice(0, 2);
+  const byText = (text, tag = 'button') =>
+    [...document.querySelectorAll(tag)].find(el => (el.textContent || '').trim() === text);
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return { h: Math.round(r.height), radius: cs.borderRadius, bg: cs.backgroundColor, border: cs.borderTopWidth, font: cs.fontSize };
+  };
   return {
-    primary: box(buttons[0]),
-    secondary: box(buttons[1]),
-    destructive: box(buttons.find(b => (b.textContent || '').includes('حذف'))),
-    card: box(cards[0]),
-    cardTitle: box(document.querySelector('[data-slot="card-title"]')),
-    input: box(document.querySelector('input')),
-    bodyFont: getComputedStyle(document.body).fontFamily,
-    rootFont: getComputedStyle(document.documentElement).fontSize,
-    radiusVar: getComputedStyle(document.documentElement).getPropertyValue('--radius').trim(),
+    primary: box(byText('حفظ')) ?? box(document.querySelector('[data-slot="button"]')),
+    secondary: box(byText('ثانوي')),
+    destructive: box(byText('حذف')),
+    outline: box(byText('محدد')),
+    sm: box(byText('صغير')),
+    input: pick('[data-slot="input"]'),
+    textarea: pick('textarea'),
+    badgeDefault: pick('[data-slot="badge"]'),
+    tabsList: pick('[data-slot="tabs-list"]'),
+    tabsTrigger: pick('[data-slot="tabs-trigger"]'),
+    tableHead: pick('[data-slot="table-head"]'),
+    card: pick('[data-slot="card"]'),
   };
 });
 console.log(JSON.stringify(info, null, 1));
