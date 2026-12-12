@@ -2,6 +2,7 @@ import {type Translator} from '../i18n';
 import React from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -59,7 +60,7 @@ export function AttendancePage(props: Props) {
     attShowAll, setAttShowAll, setAttEditor, isAdmin, setDialog, setForm,
     refresh, post, payrollStartDay, payrollBounds, currentPayrollPeriod,
     payrollPeriodDayList, dayShift, dayDate, AR_DAYS, EN_DAYS, AR_MONTHS,
-    EN_MONTHS, branchName, ResourceTable, PageHeading,
+    EN_MONTHS, branchName, ResourceTable,
   } = props;
 
   const today = dateToday();
@@ -155,11 +156,11 @@ export function AttendancePage(props: Props) {
   ];
 
   const statCard = (label: string, value: React.ReactNode, foot?: string) => (
-    <Card>
-      <CardContent className="p-4">
+    <Card className="gap-0 py-0">
+      <CardContent className="flex flex-col gap-1.5 px-4 py-3.5">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-        {foot && <p className="mt-1 text-[11px] text-muted-foreground">{foot}</p>}
+        <p className="text-2xl font-semibold tabular-nums leading-none">{value}</p>
+        {foot && <p className="text-[11px] text-muted-foreground">{foot}</p>}
       </CardContent>
     </Card>
   );
@@ -247,27 +248,30 @@ export function AttendancePage(props: Props) {
 
   return (
     <>
-      <PageHeading
+      <PageHeader
         title={t('attendance-2')}
         description={t('daily-weekly-and-monthly-view-of-presence-absence-and')}
-        action={() => setAttEditor({})}
-        actionLabel={t('add-attendance-record')}
-        extra={isAdmin ? (
-          <Button variant="outline" onClick={() => { setDialog({ kind: 'recalculate' }); setForm({ fromDate: dateToday(), toDate: dateToday(), reason: '' }); }}>
-            <RefreshCw /> {t('recalculate')}
-          </Button>
-        ) : null}
+        actions={(
+          <>
+            {isAdmin && (
+              <Button variant="outline" onClick={() => { setDialog({ kind: 'recalculate' }); setForm({ fromDate: dateToday(), toDate: dateToday(), reason: '' }); }}>
+                <RefreshCw /> {t('recalculate')}
+              </Button>
+            )}
+            <Button onClick={() => setAttEditor({})}>
+              <Plus /> {t('add-attendance-record')}
+            </Button>
+          </>
+        )}
       />
 
       <Tabs value={attView} onValueChange={setAttView} className="mb-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start">
+        <TabsList variant="line" className="mb-0 h-auto! w-full flex-nowrap justify-start gap-x-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {views.map(([key, label]) => (
-            <TabsTrigger key={key} value={key}>
+            <TabsTrigger key={key} value={key} className="flex-none gap-1.5 px-3 after:bottom-0">
               {label}
               {key === 'records' && (
-                <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-                  {attendanceRows.length}
-                </span>
+                <Badge variant="secondary" className="px-1.5 tabular-nums">{attendanceRows.length}</Badge>
               )}
             </TabsTrigger>
           ))}
@@ -277,8 +281,8 @@ export function AttendancePage(props: Props) {
       {attView !== 'records' && (
         <div className="space-y-4">
           <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div className="flex items-center gap-1.5">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {attView === 'week' ? (
                   <>
                     <Button variant="outline" size="icon-sm" aria-label={t('previous-week')} onClick={() => setAttWeekStart(dayShift(attWeekStart, -7))}><ChevronRight /></Button>
@@ -322,13 +326,13 @@ export function AttendancePage(props: Props) {
                   />
                 )}
               </div>
-              <Badge variant="outline">
+              <Badge variant="secondary">
                 {t('branch')}: {branch === 'all' ? t('all') : branchName(branch)}
               </Badge>
             </CardContent>
           </Card>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
             {statCard(t('employees'), stats.employees, t('with-records-in-the-period'))}
             {statCard(t('present-days'), stats.present, t('including-missing-punches'))}
             {statCard(t('absent-days-2'), stats.absent, t('without-a-recorded-excuse'))}
@@ -350,7 +354,7 @@ export function AttendancePage(props: Props) {
 
           <AttSheet days={attView === 'week' ? weekDays : monthDays} />
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded bg-destructive/20" />{t('absent-3')}</span>
             <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded bg-amber-500/30" />{t('late-minutes')}</span>
             <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded bg-emerald-500/20" />{t('present-2')}</span>

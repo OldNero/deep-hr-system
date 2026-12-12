@@ -201,9 +201,17 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
       "archived",
     ].includes(value);
     const outline = ["in_review", "under_review", "training"].includes(value);
+    const attendanceKinds: Record<string, string> = {
+      present: t('present-2'),
+      late: t('late-2'),
+      absent: t('absent-3'),
+      unpaid: t('unpaid'),
+      excused: t('medical-excuse'),
+      missing_punch: t('missing-punch'),
+    };
     return (
       <UiBadge variant={positive ? "default" : negative ? "destructive" : outline ? "outline" : "secondary"}>
-        {labelStatus ? labelStatus(value) : value}
+        {attendanceKinds[value] || (labelStatus ? labelStatus(value) : value)}
       </UiBadge>
     );
   }
