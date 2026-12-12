@@ -444,7 +444,7 @@ export function ResourceTable({
   };
 
   return (
-    <section className={"overflow-hidden rounded-xl border border-border bg-card " + (compact ? "" : "")}>
+    <section className={"overflow-hidden rounded-xl border border-border bg-card text-[13px] " + (compact ? "" : "")}>
       {!compact && (
         <ResourceToolbar
           collection={collection}
