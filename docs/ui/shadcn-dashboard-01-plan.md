@@ -105,10 +105,12 @@ Per page, **done when:** the four captured states match the reference language, 
 | 1 Tokens + typography | done |
 | 2 Shell | done |
 | 3 Primitives | done |
-| 4 Dashboard | not started |
+| 4 Dashboard | done |
 | 5 Page propagation | not started |
 | 6 Legacy retirement | not started |
 | 7 Verification + release | not started |
+
+
 
 
 

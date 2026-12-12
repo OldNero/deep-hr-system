@@ -1,14 +1,21 @@
 import {type Translator} from '../i18n';
+import * as React from 'react';
 import {
-  ArrowUpRight, Bell, Building2, CalendarClock, CalendarDays, CheckCircle2,
-  ChevronLeft, Clock3, Coins, FileText, Info, ShieldCheck, Upload, Users, Wallet,
+  Bell, CalendarClock, Clock3, Coins, Download, FileText, Plus, Upload, Wallet,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/components/ui/card';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AreaChart } from '@/components/dashboard/chart-area';
+import { DashboardTable, type DashboardRow } from '@/components/dashboard/dashboard-table';
+import { SectionCards, type SectionCard } from '@/components/dashboard/section-cards';
 
 type Row = Record<string, any>;
 
@@ -41,6 +48,7 @@ export type DashboardPageProps = {
 };
 
 const rows = (value: any): Row[] => Array.isArray(value) ? value : [];
+const DAY = 86_400_000;
 
 export function DashboardPage(props: DashboardPageProps) {
   const {
@@ -58,7 +66,12 @@ export function DashboardPage(props: DashboardPageProps) {
   const firstName = String(user?.name || user?.adminName || t('administrator')).split(' ')[0];
   const countText = (value: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB').format(value);
 
-  const todayAttendance = scoped('attendance').filter(row => row.workDate === today);
+  const [range, setRange] = React.useState('30');
+  const [branch, setBranch] = React.useState('all');
+  const [tableTab, setTableTab] = React.useState('expiring');
+
+  const attendanceRows = scoped('attendance');
+  const todayAttendance = attendanceRows.filter(row => row.workDate === today);
   const onLeave = scoped('leave').filter(row => row.status === 'approved' && row.startDate <= today && row.endDate >= today);
   const notifications = scoped('notifications').filter(row => !['resolved', 'archived'].includes(row.status));
 
@@ -72,17 +85,16 @@ export function DashboardPage(props: DashboardPageProps) {
 
   const yesterday = (() => {
     const date = new Date(`${today}T12:00:00+03:00`);
-    date.setTime(date.getTime() - 86_400_000);
+    date.setTime(date.getTime() - DAY);
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
   })();
-  const yesterdayAttendance = scoped('attendance').filter(row => row.workDate === yesterday);
+  const yesterdayAttendance = attendanceRows.filter(row => row.workDate === yesterday);
   const presentYesterday = new Set(yesterdayAttendance.filter(row => hasCheckIn(row) && row.status !== 'invalid_sequence').map(row => row.employeeId));
   const onLeaveYesterday = new Set(scoped('leave').filter(row => row.status === 'approved' && row.startDate <= yesterday && row.endDate >= yesterday).map(row => row.employeeId));
   const absentYesterdayIds = new Set<string>([...scheduledIds(yesterday)].filter(id => !onLeaveYesterday.has(id) && !presentYesterday.has(id)));
   for (const row of yesterdayAttendance) if (['absent', 'unpaid', 'excused'].includes(String(row.status)) && !presentYesterday.has(row.employeeId)) absentYesterdayIds.add(row.employeeId);
   const absentYesterday = [...absentYesterdayIds].map(id => findEmployee(id)).filter(employee => employee?.id);
-  // Late is reported for the previous day only, once that day has ended (closing punch or shift end);
-  // today's still-running shift reports zero lateness until it settles.
+
   const lateYesterday = yesterdayAttendance.filter(row => row.status !== 'invalid_sequence'
     && hasCheckIn(row)
     && !['scheduled', 'awaiting_punch', 'in_progress'].includes(String(row.status))
@@ -92,12 +104,13 @@ export function DashboardPage(props: DashboardPageProps) {
 
   const daysLeft = (value: string) => {
     if (!value) return null;
-    const diff = Math.round((Date.parse(`${value}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+    const diff = Math.round((Date.parse(`${value}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY);
     return Number.isFinite(diff) ? diff : null;
   };
   const dayWord = (count: number) => lang === 'ar'
     ? (count === 1 ? 'يوم' : count === 2 ? 'يومان' : count <= 10 ? 'أيام' : 'يوماً')
     : (count === 1 ? 'day' : 'days');
+
   const expiring: Row[] = [];
   for (const employee of activeEmployees) {
     for (const [key, label] of [['iqamaExpiry', t('iqama')], ['contractEndDate', t('contract')]] as [string, string][]) {
@@ -109,32 +122,152 @@ export function DashboardPage(props: DashboardPageProps) {
 
   const pendingLeave = scoped('leave').filter(row => ['pending', 'draft'].includes(row.status));
   const openAdvances = scoped('advances').filter(row => Number(row.outstandingHalala) > 0);
-  const outstanding = openAdvances.reduce((sum, row) => sum + Number(row.outstandingHalala || 0), 0);
+  const outstanding = openAdvances.reduce((sum, row) => sum + Number(row.outstandingHalika || row.outstandingHalala || 0), 0);
   const payroll = rows(data.payroll)
     .filter(period => period.period === month)
     .sort((a, b) => String(b.calculatedAt || b.updatedAt || '').localeCompare(String(a.calculatedAt || a.updatedAt || '')))[0];
   const payrollLines = rows(payroll?.lines);
-  const payrollOpen = payrollLines.filter(line => line.calculationStatus !== 'complete').length;
-  const payrollStatus: Row = {
-    draft: t('draft'), calculated: t('calculated'), validated: t('validated-2'),
-    approved: t('approved-2'), locked: t('locked'), settled: t('settled-2'),
+  const expiringSoon = expiring.filter(item => Number(item.days) <= 30).length;
+
+  // ---- attendance series -------------------------------------------------
+  const branches = rows(data.branches).filter(item => item.status !== 'archived');
+  const byDate = React.useMemo(() => {
+    const map = new Map<string, Row[]>();
+    for (const row of attendanceRows) {
+      const key = String(row.workDate || '');
+      const bucket = map.get(key);
+      if (bucket) bucket.push(row); else map.set(key, [row]);
+    }
+    return map;
+  }, [attendanceRows]);
+
+  const series = React.useMemo(() => {
+    const days = Number(range);
+    const out: { label: string; fullLabel: string; present: number; expected: number }[] = [];
+    const formatter = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' });
+    const long = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    for (let index = days - 1; index >= 0; index -= 1) {
+      const date = new Date(`${today}T12:00:00+03:00`);
+      date.setTime(date.getTime() - index * DAY);
+      const key = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+      const scheduledSet = scheduledIds(key);
+      const counts = new Map<string, number>();
+      for (const row of byDate.get(key) || []) {
+        const employee = findEmployee(row.employeeId);
+        if (branch !== 'all' && String(employee?.branchId || '') !== branch) continue;
+        if (!hasCheckIn(row) || row.status === 'invalid_sequence') continue;
+        counts.set(row.employeeId, 1);
+      }
+      let expectedCount = 0;
+      for (const id of scheduledSet) {
+        if (branch !== 'all') {
+          const employee = findEmployee(id);
+          if (String(employee?.branchId || '') !== branch) continue;
+        }
+        if (onLeaveIds.has(id)) continue;
+        expectedCount += 1;
+      }
+      out.push({ label: formatter.format(date), fullLabel: long.format(date), present: counts.size, expected: expectedCount });
+    }
+    return out;
+  }, [range, branch, today, byDate, findEmployee, hasCheckIn, scheduledIds, onLeaveIds, lang]);
+
+  const rangeTotal = series.reduce((sum, point) => sum + point.present, 0);
+  const rangeExpected = series.reduce((sum, point) => sum + point.expected, 0);
+  const rangeRate = rangeExpected ? Math.round(rangeTotal / rangeExpected * 100) : 0;
+
+  // ---- cards -------------------------------------------------------------
+  const cards: SectionCard[] = [
+    {
+      label: t('active-employees'),
+      value: countText(activeEmployees.length),
+      trend: 'up',
+      badge: branches.length ? t(`+${countText(branches.length)} فروع`, `+${branches.length} branches`) : undefined,
+      headline: t('team-active'),
+      footnote: t('employees-active-across-branches'),
+      onClick: () => { setGap(''); setPage('employees'); },
+    },
+    {
+      label: t('present-today'),
+      value: expected.length ? `${countText(presentCount)} / ${countText(expected.length)}` : countText(presentCount),
+      trend: rate !== null && rate >= 90 ? 'up' : 'down',
+      badge: rate === null ? undefined : `${countText(rate)}%`,
+      headline: rate === null
+        ? t('no-shifts-today')
+        : rate >= 90 ? t('attendance-on-target') : t('attendance-needs-follow-up'),
+      footnote: t('against-scheduled-today'),
+      onClick: () => setPage('attendance'),
+    },
+    {
+      label: t('absent-yesterday'),
+      value: countText(absentYesterday.length),
+      trend: absentYesterday.length ? 'down' : 'up',
+      badge: lateYesterday.length ? t(`${countText(lateYesterdayMinutes)} د`, `${lateYesterdayMinutes}m late`) : undefined,
+      headline: absentYesterday.length
+        ? t('absence-needs-follow-up')
+        : t('no-absences-yesterday'),
+      footnote: absentYesterday.length
+        ? t('staff-no-checkin-previous-day')
+        : t('everyone-scheduled-checked-in'),
+      onClick: () => setPage('attendance'),
+    },
+    {
+      label: t('expiring-within-30-days'),
+      value: countText(expiringSoon),
+      trend: expiringSoon ? 'down' : 'up',
+      badge: t(`${countText(expiring.length)} خلال 90 يوماً`, `${expiring.length} within 90 days`),
+      headline: expiringSoon ? t('renewals-within-30-days') : t('nothing-expiring-soon'),
+      footnote: t('iqamas-contracts-to-renew'),
+      onClick: () => { setGap(''); setPage('employees'); },
+    },
+  ];
+
+  // ---- table rows --------------------------------------------------------
+  const statusBadge = (days: number) => {
+    if (days < 0) return { label: t(`منتهٍ منذ ${countText(Math.abs(days))} ${dayWord(Math.abs(days))}`, `expired ${Math.abs(days)} ${dayWord(Math.abs(days))} ago`), variant: 'destructive' as const };
+    if (days === 0) return { label: t('ends-expiring-today'), variant: 'destructive' as const };
+    if (days <= 30) return { label: t(`باقٍ ${countText(days)} ${dayWord(days)}`, `${days} ${dayWord(days)} left`), variant: 'secondary' as const };
+    return { label: t(`باقٍ ${countText(days)} ${dayWord(days)}`, `${days} ${dayWord(days)} left`), variant: 'outline' as const };
   };
 
-  const week = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(`${today}T12:00:00+03:00`);
-    date.setDate(date.getDate() - 6 + index);
-    const key = date.toISOString().slice(0, 10);
-    const dayScheduled = scheduledIds(key);
-    return {
-      key,
-      label: new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB', { weekday: 'short' }).format(date),
-      count: new Set(scoped('attendance').filter(row => row.workDate === key && hasCheckIn(row) && row.status !== 'invalid_sequence' && dayScheduled.has(row.employeeId)).map(row => row.employeeId)).size,
-      scheduled: dayScheduled.size,
-    };
-  });
-  const weekMax = Math.max(1, ...week.map(day => Math.max(day.count, day.scheduled)));
-  const gaps: Row[] = gapDefinitions.map(gap => ({ ...gap, label: t(gap.ar, gap.en), count: activeEmployees.filter(employee => matchesGap(employee, gap.key)).length })).filter(gap => gap.count > 0);
-  const expiringSoon = expiring.filter(item => Number(item.days) <= 30).length;
+  const tableRows: DashboardRow[] = (tableTab === 'expiring'
+    ? expiring.map(item => ({
+        id: `${item.employee.id}-${item.kind}`,
+        title: name(item.employee),
+        meta: branchName(item.employee.branchId) || t('no-branch-2'),
+        avatar: <Avatar className="size-8"><AvatarFallback>{initials(name(item.employee))}</AvatarFallback></Avatar>,
+        kind: item.kind,
+        date: fmtDate(item.date),
+        status: statusBadge(Number(item.days)),
+        onOpen: () => { setProfile(item.employee); setProfileTab('overview'); },
+        onAction: () => { setProfile(item.employee); setProfileTab('documents'); },
+      }))
+    : tableTab === 'missing'
+      ? missingStaff.slice(0, 50).map(employee => ({
+          id: String(employee.id),
+          title: name(employee),
+          meta: `${branchName(employee.branchId) || t('no-branch-2')} · ${employee.iqamaNumber || '—'}`,
+          avatar: <Avatar className="size-8"><AvatarFallback>{initials(name(employee))}</AvatarFallback></Avatar>,
+          kind: t('no-check-in-today'),
+          date: fmtDate(today),
+          status: { label: t('awaiting-punch'), variant: 'outline' as const },
+          onOpen: () => { setProfile(employee); setProfileTab('overview'); },
+          onAction: () => openForm('attendance'),
+        }))
+      : pendingLeave.map(row => {
+          const employee = findEmployee(row.employeeId);
+          return {
+            id: String(row.id),
+            title: employee?.id ? name(employee) : String(row.employeeId),
+            meta: branchName(employee?.branchId) || t('no-branch-2'),
+            avatar: <Avatar className="size-8"><AvatarFallback>{initials(employee?.id ? name(employee) : '?')}</AvatarFallback></Avatar>,
+            kind: t('leave-request'),
+            date: fmtDate(row.startDate),
+            status: { label: t('awaiting-decision'), variant: 'secondary' as const },
+            onOpen: () => { if (employee?.id) { setProfile(employee); setProfileTab('leave'); } },
+            onAction: () => setPage('leave'),
+          };
+        }));
 
   const quick = [
     { label: t('record-attendance'), icon: Clock3, onClick: () => setAttEditor({}) },
@@ -145,26 +278,13 @@ export function DashboardPage(props: DashboardPageProps) {
     { label: t('import-a-file'), icon: Upload, onClick: () => setPage('imports') },
   ];
 
-  const stat = (label: string, value: React.ReactNode, foot: React.ReactNode, onClick: () => void) => (
-    <Card
-      size="sm"
-      role="button"
-      tabIndex={0}
-      className="cursor-pointer transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-      onClick={onClick}
-      onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(); } }}
-    >
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        <span className="text-xs leading-relaxed text-muted-foreground">{foot}</span>
-      </CardContent>
-    </Card>
-  );
+  const gaps: Row[] = gapDefinitions
+    .map(gap => ({ ...gap, label: t(gap.ar, gap.en), count: activeEmployees.filter(employee => matchesGap(employee, gap.key)).length }))
+    .filter(gap => gap.count > 0);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex flex-col gap-4 @container/main px-0">
+      <div className="flex flex-wrap items-start justify-between gap-4 px-0.5">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{dayLabel}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
@@ -175,197 +295,119 @@ export function DashboardPage(props: DashboardPageProps) {
             {t('what-needs-your-decision-today-what-expires-soon-and')}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => openForm('attendance')}><Clock3 />{t('record-attendance')}</Button>
           <Button variant="outline" onClick={() => setPage('templates')}><FileText />{t('issue-a-form')}</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" aria-label={t('quick-actions')}><Plus /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>{t('quick-actions')}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {quick.map(item => (
+                <DropdownMenuItem key={item.label} onSelect={item.onClick}>
+                  <item.icon />
+                  {item.label}
+                </DropdownMenuItem>
+              ))}
+              {gaps.length > 0 && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t('data-to-complete')}</DropdownMenuLabel>
+                {gaps.map(gap => (
+                  <DropdownMenuItem key={gap.label} onSelect={() => applyGapFilter(gap.key)}>
+                    <gap.icon />
+                    {gap.label}
+                    <span className="ms-auto text-xs tabular-nums text-muted-foreground">{countText(gap.count)}</span>
+                  </DropdownMenuItem>
+                ))}
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
       {data.company?.demo && (
         <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-          <Info className="size-4 shrink-0" />
+          <Download className="size-4 shrink-0" />
           {t('demonstration-workspace-all-names-and-records-are')}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-        {stat(t('active-employees'), countText(activeEmployees.length),
-          rows(data.branches).filter(branch => branch.status !== 'archived').length
-            ? t(`على ${countText(rows(data.branches).filter(branch => branch.status !== 'archived').length)} فروع`, `Across ${rows(data.branches).filter(branch => branch.status !== 'archived').length} branches`)
-            : t('add-branches-to-organise-the-team'),
-          () => { setGap(''); setPage('employees'); })}
-        {stat(t('present-today'), <>{countText(presentCount)}{expected.length ? <span className="text-base font-normal text-muted-foreground"> / {countText(expected.length)}</span> : null}</>,
-          rate === null ? t('no-shifts-scheduled-today') : t(`${countText(rate)}% من المتوقع حضورهم`, `${rate}% of staff expected`),
-          () => setPage('attendance'))}
-        {stat(t('absent-yesterday'), countText(absentYesterday.length),
-          absentYesterday.length ? t('no-check-in-on', [fmtDate(yesterday)]) : t('no-absences-yesterday'),
-          () => setPage('attendance'))}
-        {stat(t('on-leave-today-2'), countText(onLeaveToday),
-          pendingLeave.length ? t(`${countText(pendingLeave.length)} طلب بانتظار قرارك`, `${pendingLeave.length} awaiting your decision`) : t('no-pending-requests'),
-          () => setPage('leave'))}
-        {stat(t('late-yesterday'), countText(new Set(lateYesterday.map(row => row.employeeId)).size),
-          lateYesterday.length
-            ? t(`${countText(lateYesterdayMinutes)} دقيقة تأخير في ${fmtDate(yesterday)}`, `${lateYesterdayMinutes} minutes late on ${fmtDate(yesterday)}`)
-            : t('no-late-arrivals-yesterday'),
-          () => setPage('attendance'))}
-        {stat(t('expiring-within-30-days'), countText(expiringSoon),
-          t('iqamas-and-contracts-to-renew'),
-          () => { setGap(''); setPage('employees'); })}
-      </div>
+      <SectionCards cards={cards} />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => setPage('leave')}>
-          <CardContent className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300"><CalendarClock className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(pendingLeave.length)}</p><p className="truncate text-xs text-muted-foreground">{t('leave-requests-awaiting-you')}</p></div>
-            <ChevronLeft className="size-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-        <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => { setPage('finance'); setTab('payroll'); }}>
-          <CardContent className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300"><Wallet className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{payroll ? payrollStatus[payroll.status] || payroll.status : t('not-started')}</p><p className="truncate text-xs text-muted-foreground">{payroll ? t(`رواتب ${month} · ${countText(payrollLines.length)} موظف`, `${month} payroll · ${payrollLines.length} staff`) : t('no-payroll-for', [month])}{payrollOpen > 0 ? t(` · ${countText(payrollOpen)} للمراجعة`, ` · ${payrollOpen} to review`) : ''}</p></div>
-            <ChevronLeft className="size-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-        <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => { setPage('finance'); setTab('advances'); }}>
-          <CardContent className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300"><Coins className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold tabular-nums">{money(outstanding)}</p><p className="truncate text-xs text-muted-foreground">{openAdvances.length ? t(`متبقٍ على ${countText(openAdvances.length)} سلفة قائمة`, `Outstanding on ${openAdvances.length} open advances`) : t('no-open-advances')}</p></div>
-            <ChevronLeft className="size-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-        <Card size="sm" role="button" tabIndex={0} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => setPage('notifications')}>
-          <CardContent className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><Bell className="size-5" /></span>
-            <div className="min-w-0 flex-1"><p className="text-xl font-semibold tabular-nums">{countText(notifications.length)}</p><p className="truncate text-xs text-muted-foreground">{notifications.length ? t('open-alerts-documents-and-deadlines-to-watch') : t('no-open-alerts')}</p></div>
-            <ChevronLeft className="size-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader className="border-b border-border">
-            <CardTitle>{t('todays-attendance')}</CardTitle>
-            <CardDescription>{scheduled.length ? t(`${countText(missingStaff.length)} موظف مجدول لم يُسجّل حضورهم بعد`, `${missingStaff.length} scheduled staff have no check-in yet`) : t('no-shifts-are-assigned-for-today')}</CardDescription>
-            <CardAction><Button variant="ghost" size="sm" onClick={() => setPage('attendance')}>{t('open-attendance')}<ChevronLeft /></Button></CardAction>
-          </CardHeader>
-          <CardContent>
-            {missingStaff.length ? (
-              <div className="divide-y">
-                {missingStaff.slice(0, 6).map(employee => (
-                  <div className="flex items-center justify-between gap-3 py-2.5" key={employee.id}>
-                    <button className="flex min-w-0 items-center gap-3 text-start" onClick={() => { setProfile(employee); setProfileTab('overview'); }}>
-                      <Avatar className="size-9"><AvatarFallback>{initials(name(employee))}</AvatarFallback></Avatar>
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{name(employee)}</span><span className="block truncate text-xs text-muted-foreground">{branchName(employee.branchId) || t('no-branch-2')} · <bdi dir="ltr">{employee.iqamaNumber || '—'}</bdi></span></span>
-                    </button>
-                    <Button variant="outline" size="sm" onClick={() => openForm('attendance')}>{t('record-2')}</Button>
-                  </div>
+      <Card className="py-0">
+        <CardHeader className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">{t('attendance-trend')}</CardTitle>
+            <CardDescription>
+              {t(`حضور ${countText(rangeTotal)} من ${countText(rangeExpected)} وردية · ${rangeRate}%`, `${rangeTotal} of ${rangeExpected} shifts present · ${rangeRate}%`)}
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={branch} onValueChange={setBranch}>
+              <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('all-branches')}</SelectItem>
+                {branches.slice(0, 40).map(item => (
+                  <SelectItem key={item.id} value={String(item.id)}>{name(item)}</SelectItem>
                 ))}
-                {missingStaff.length > 6 && <Button variant="ghost" size="sm" className="mt-2 w-full" onClick={() => setPage('attendance')}>{t(`و${countText(missingStaff.length - 6)} موظفين آخرين`, `${missingStaff.length - 6} more staff`)}<ChevronLeft /></Button>}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="max-w-sm text-sm text-muted-foreground">{scheduled.length ? t('everyone-scheduled-today-has-a-recorded-check-in') : t('assign-a-shift-to-each-employee-so-attendance-can-be')}</p>
-                {!scheduled.length && <Button size="sm" onClick={() => setPage('shifts')}>{t('assign-shifts')}</Button>}
-              </div>
-            )}
-            <div className="mt-4 grid grid-cols-7 gap-2 border-t border-border pt-4">
-              {week.map(day => (
-                <div className="flex flex-col items-center gap-2" key={day.key}>
-                  <span className="text-[11px] text-muted-foreground">{day.label}</span>
-                  <div className="flex h-20 w-full items-end rounded-md bg-muted">
-                    <div className="w-full rounded-md bg-primary transition-[height]" style={{ height: `${Math.max(4, Math.round(day.count / weekMax * 100))}%` }} />
-                  </div>
-                  <span className="text-xs font-medium tabular-nums">{countText(day.count)}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+              </SelectContent>
+            </Select>
+            <Tabs value={range} onValueChange={setRange}>
+              <TabsList>
+                <TabsTrigger value="7">{t('days-7')}</TabsTrigger>
+                <TabsTrigger value="30">{t('days-30')}</TabsTrigger>
+                <TabsTrigger value="90">{t('days-90')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        </CardHeader>
+        <CardContent className="px-2 pb-2 pt-4 sm:px-6">
+          <AreaChart
+            points={series}
+            series={[
+              { key: 'expected', color: 'oklch(0.72 0 0)', fill: true },
+              { key: 'present', color: 'oklch(0.205 0 0)', fill: true },
+            ]}
+            labels={{ a: t('expected'), b: t('present') }}
+            format={value => countText(value)}
+            height={280}
+          />
+        </CardContent>
+      </Card>
 
-        <Card>
-          <CardHeader className="border-b border-border">
-            <CardTitle>{t('expiring-soon')}</CardTitle>
-            <CardDescription>{t('iqamas-and-contracts-within-90-days')}</CardDescription>
-            <CardAction><Button variant="ghost" size="sm" onClick={() => { setGap(''); setPage('employees'); }}>{t('employees')}<ChevronLeft /></Button></CardAction>
-          </CardHeader>
-          <CardContent>
-            {expiring.length ? (
-              <div className="divide-y">
-                {expiring.slice(0, 5).map(item => (
-                  <div className="flex items-center justify-between gap-3 py-2.5" key={`${item.employee.id}-${item.kind}`}>
-                    <button className="flex min-w-0 items-center gap-3 text-start" onClick={() => { setProfile(item.employee); setProfileTab('overview'); }}>
-                      <Avatar className="size-9"><AvatarFallback>{initials(name(item.employee))}</AvatarFallback></Avatar>
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{name(item.employee)}</span><span className="block truncate text-xs text-muted-foreground">{item.kind} · <bdi dir="ltr">{fmtDate(item.date)}</bdi></span></span>
-                    </button>
-                    <Badge variant={Number(item.days) < 0 ? 'destructive' : Number(item.days) <= 30 ? 'secondary' : 'outline'} className="shrink-0 whitespace-nowrap">
-                      {Number(item.days) < 0 ? t(`منتهٍ منذ ${countText(Math.abs(Number(item.days)))} ${dayWord(Math.abs(Number(item.days)))}`, `expired ${Math.abs(Number(item.days))} ${dayWord(Math.abs(Number(item.days)))} ago`) : Number(item.days) === 0 ? t('ends-today') : t(`باقٍ ${countText(Number(item.days))} ${dayWord(Number(item.days))}`, `${item.days} ${dayWord(Number(item.days))} left`)}
-                    </Badge>
-                  </div>
-                ))}
-                {expiring.length > 5 && <Button variant="ghost" size="sm" className="mt-2 w-full" onClick={() => { setGap(''); setPage('employees'); }}>{t(`و${countText(expiring.length - 5)} مستندات أخرى`, `${expiring.length - 5} more documents`)}<ChevronLeft /></Button>}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <ShieldCheck className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="text-sm text-muted-foreground">{t('no-iqamas-or-contracts-expire-within-90-days')}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <DashboardTable
+        tabs={[
+          { value: 'expiring', label: t('expiring-soon'), count: expiring.length },
+          { value: 'missing', label: t('no-check-in'), count: missingStaff.length },
+          { value: 'leave', label: t('leave-requests'), count: pendingLeave.length },
+        ]}
+        active={tableTab}
+        onActive={setTableTab}
+        rows={tableRows}
+        labels={{
+          search: t('filter-rows'),
+          columns: { employee: t('employee'), kind: t('type'), date: t('date'), status: t('status') },
+          selected: (selected, total) => t(`تم تحديد ${countText(selected)} من ${countText(total)} صفاً`, `${selected} of ${total} row(s) selected`),
+          rowsPerPage: t('rows-per-page'),
+          page: (current, total) => t(`صفحة ${countText(current)} من ${countText(total)}`, `Page ${current} of ${total}`),
+          previous: t('previous'), next: t('next'), open: t('open-file'), act: t('action'),
+          empty: t('no-matching-rows'),
+        }}
+      />
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader className="border-b border-border">
-            <CardTitle>{t('quick-actions')}</CardTitle>
-            <CardDescription>{t('everyday-tasks-a-little-easier')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {quick.map(item => (
-                <button key={item.label} className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-xs font-medium transition-colors hover:bg-muted/50" onClick={item.onClick}>
-                  <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><item.icon className="size-4" /></span>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="border-b border-border">
-            <CardTitle>{t('data-to-complete')}</CardTitle>
-            <CardDescription>{t('fields-payroll-and-follow-up-depend-on')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {gaps.length ? (
-              <div className="divide-y">
-                {gaps.map(gap => (
-                  <button key={gap.label} className="flex w-full items-center justify-between gap-3 py-3 text-start text-sm transition-colors hover:text-primary" onClick={() => applyGapFilter(gap.key)}>
-                    <span className="flex items-center gap-2"><gap.icon className="size-4 text-muted-foreground" />{gap.label}</span>
-                    <span className="text-sm font-semibold tabular-nums">{countText(gap.count)}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
-                <p className="text-sm text-muted-foreground">{t('all-files-are-complete-nothing-missing')}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Info className="size-3.5" />
+      <div className="flex flex-wrap items-center gap-2 px-0.5 text-xs text-muted-foreground">
+        <Bell className="size-3.5" />
         {t('figures-update-live-from-your-records-the-full-alert')}
         <button className="text-primary underline-offset-4 hover:underline" onClick={() => setPage('notifications')}>{t('reminders')} ({countText(notifications.length)})</button>
+        <span className="ms-auto flex items-center gap-3">
+          <span>{t('on-leave-today')}: <b className="font-medium text-foreground">{countText(onLeaveToday)}</b></span>
+          <span>{t('open-advances')}: <b className="font-medium text-foreground">{money(outstanding)}</b></span>
+          <span>{t('payroll-file')}: <b className="font-medium text-foreground">{payroll ? t('calculated') : t('not-started')}</b></span>
+        </span>
       </div>
     </div>
   );
 }
+
