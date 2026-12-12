@@ -96,7 +96,7 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
       ? <div className={'word-preview-pages' + (state === 'working' ? ' is-working' : '')}>
         {images.map((source, index) => <img key={index} src={source} alt="" />)}
       </div>
-      : <div className="word-preview-empty">
+      : <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
         <FileText size={20} />
         <span>{state === 'error'
           ? t('the-sheet-was-not-drawn-fix-the-problem-above-then-try')

@@ -14,11 +14,11 @@ export function BankBadge({ iban, lang }: { iban: string | null | undefined; lan
   if (!bank) return null;
   const name = lang === 'ar' ? bank.ar : bank.en;
   return (
-    <span className="bank-badge" title={name} aria-label={name}>
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={name} aria-label={name}>
       {bank.logo
         ? <img src={'/banks/' + bank.logo} alt="" aria-hidden="true" loading="lazy" />
-        : <span className="bank-badge-icon" aria-hidden="true"><Landmark size={12} /></span>}
-      <span className="bank-badge-name">{name}</span>
+        : <span className="grid size-4 place-items-center rounded-full bg-muted" aria-hidden="true"><Landmark size={12} /></span>}
+      <span className="truncate">{name}</span>
     </span>
   );
 }

@@ -51,7 +51,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
       <span className="inline-flex items-center gap-1.5">
         <UiBadge
           variant={value >= 75 ? "default" : value >= 50 ? "secondary" : "outline"}
-          className="tabular"
+          className="tabular-nums"
         >
           {value}
         </UiBadge>
@@ -80,7 +80,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   if (fieldDef && key !== "employee") {
     if (fieldDef.type === "money")
       return (
-        <span className="tabular">
+        <span className="tabular-nums">
           {r[key] == null || r[key] === "" ? "—" : money(r[key])}
         </span>
       );
@@ -101,12 +101,12 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
         ? { start: String(r.periodStart), end: String(r.periodEnd) }
         : payrollBounds(String(r.period || ""));
     return (
-      <span className="tabular">
+      <span className="tabular-nums">
         <bdi dir="ltr">{r.period || "—"}</bdi>
         {payrollStartDay > 1 && (
           <>
             <br />
-            <small className="muted" dir="ltr">
+            <small className="text-muted-foreground" dir="ltr">
               {range.start} → {range.end}
             </small>
           </>
@@ -152,12 +152,12 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   }
   if (key === "leaveBalance")
     return r.leaveBalance?.accrualStartDate ? (
-      <span className="tabular">
+      <span className="tabular-nums">
         {Number(r.leaveBalance.availableDays || 0).toFixed(2)}{" "}
         {t('days-3')}
       </span>
     ) : (
-      <span className="muted">{t('date-unavailable')}</span>
+      <span className="text-muted-foreground">{t('date-unavailable')}</span>
     );
   if (key === "shiftId") {
     const sh = safeRows(data.shifts).find((s: any) => s.id === r.shiftId);
@@ -238,7 +238,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
   }
   if (key.endsWith("Halala"))
     return (
-      <span className="tabular" dir="auto">
+      <span className="tabular-nums" dir="auto">
         {money(r[key])}
       </span>
     );

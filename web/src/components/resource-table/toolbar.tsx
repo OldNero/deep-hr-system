@@ -66,7 +66,7 @@ export function ResourceToolbar({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      <div className="toolbar-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <UiSelect value={sort || "recent"} onValueChange={(value) => setSort(value)}>
           <SelectTrigger size="sm" aria-label={t('sort-records')} className="w-36">
             <SelectValue />
