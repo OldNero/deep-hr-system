@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/page-header';
 
 type Row = Record<string, any>;
 
@@ -336,6 +337,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
 
   return (
     <div className="space-y-5">
+      <PageHeader title={t('zkteco-attendance')} description={t('live-device-status-and-fingerprint-logs')} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1">
           {tabs.map(([value, ar, en]) => (

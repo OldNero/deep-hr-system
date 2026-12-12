@@ -19,7 +19,7 @@ export function WarningBadge({ issue, lang }: { issue: FieldIssue | null; lang: 
   if (!issue) return null;
   const text = message(issue, lang);
   return (
-    <span className={'value-warning ' + issue.level} role="img" aria-label={text} title={text}>
+    <span className={'inline-flex size-4 items-center justify-center ' + (issue.level === 'error' ? 'text-destructive' : 'text-amber-600')} role="img" aria-label={text} title={text}>
       <TriangleAlert size={13} aria-hidden="true" />
     </span>
   );
@@ -29,7 +29,7 @@ export function WarningBadge({ issue, lang }: { issue: FieldIssue | null; lang: 
 export function FieldWarning({ issue, lang }: { issue: FieldIssue | null; lang: Lang }) {
   if (!issue) return null;
   return (
-    <small className={'field-warning ' + issue.level} role="status">
+    <small className={'flex items-start gap-1.5 text-xs ' + (issue.level === 'error' ? 'text-destructive' : 'text-amber-600')} role="status">
       <TriangleAlert size={12} aria-hidden="true" />
       <span>{message(issue, lang)}</span>
     </small>

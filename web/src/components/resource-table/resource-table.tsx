@@ -474,18 +474,18 @@ export function ResourceTable({
         />
       )}
       {!compact && collection === "employees" && gap && (
-        <div className="drilldown-bar">
+        <div className="flex items-center gap-2 border-y border-border bg-muted/40 px-4 py-2.5 text-[13px] text-muted-foreground">
           <Filter size={14} />
           {t('missing-data-filter')}: {gapName(gap)} ·{" "}
           {t('records-2', [countText(rows.length)])}
-          <button className="text-button" onClick={() => setGap("")}>
+          <button className="ms-auto inline-flex items-center gap-1 text-xs font-semibold text-destructive hover:underline" onClick={() => setGap("")}>
             <X size={12} />
             {t('clear-filter')}
           </button>
         </div>
       )}
       {!compact && drilldown?.collection === collection && (
-        <div className="drilldown-bar">
+        <div className="flex items-center gap-2 border-y border-border bg-muted/40 px-4 py-2.5 text-[13px] text-muted-foreground">
           <CalendarDays size={14} />
           {t('period-report')}: {drilldown?.month}{" "}
           {drilldown?.type === "annual"
@@ -493,19 +493,19 @@ export function ResourceTable({
             : drilldown?.type === "sick"
             ? t('sick-leave')
             : ""}
-          <button className="text-button" onClick={() => setDrilldown(null)}>
+          <button className="ms-auto inline-flex items-center gap-1 text-xs font-semibold text-destructive hover:underline" onClick={() => setDrilldown(null)}>
             <X size={12} />
             {t('clear-filter')}
           </button>
         </div>
       )}
       {!compact && collection === "employees" && (
-        <div className="table-refine sponsor-seg">
+        <div className="flex flex-wrap items-center gap-1.5 px-4 pb-3 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
           <ShieldCheck size={15} />
           {sponsorshipOptions.map((option: any) => (
             <button
               key={option.key}
-              className={sponsorship === option.key ? "active" : ""}
+              className={"flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold transition-colors " + (sponsorship === option.key ? "border-foreground/30 bg-foreground/5 text-foreground" : "border-border bg-card text-muted-foreground hover:bg-muted")}
               aria-pressed={sponsorship === option.key}
               onClick={() => {
                 setSponsorship(option.key);
@@ -529,7 +529,7 @@ export function ResourceTable({
         </div>
       )}
       {!compact && collection === "employees" && customOptions.length > 0 && (
-        <div className="table-refine">
+        <div className="flex items-center gap-2.5 px-4 pb-3">
           <Filter size={14} />
           <Select
             aria-label={t('filter-by-custom-field')}
@@ -569,7 +569,7 @@ export function ResourceTable({
           )}
           {customFilter && (
             <button
-              className="icon-button"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={() => {
                 setCustomFilter("");
                 setCustomFilterValue("");
@@ -582,11 +582,11 @@ export function ResourceTable({
         </div>
       )}
       {selected.length > 0 && (
-        <div className="selection-bar">
+        <div className="flex items-center gap-3 border-t border-border bg-muted/40 px-4 py-2.5 text-[13px] text-muted-foreground">
           <span>
             {countText(selected.length)} {t('records-selected')}
           </span>
-          <button className="text-button" onClick={() => setSelected([])}>
+          <button className="inline-flex items-center gap-1 text-xs font-semibold text-destructive hover:underline" onClick={() => setSelected([])}>
             {t('clear-selection')}
           </button>
           {can("exports") && (

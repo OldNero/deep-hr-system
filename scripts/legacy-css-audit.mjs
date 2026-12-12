@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const css = fs.readFileSync('web/src/styles.css', 'utf8');
+const target = process.argv[2] || 'web/src/paper.css';
+const css = fs.readFileSync(target, 'utf8');
 const sources = [];
 const walk = (dir) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
