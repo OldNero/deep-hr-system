@@ -300,20 +300,13 @@ export function DashboardPage(props: DashboardPageProps) {
           <Button variant="outline" onClick={() => setPage('templates')}><FileText />{t('issue-a-form')}</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label={t('quick-actions')}><Plus /></Button>
+              <Button variant="outline" size="icon" aria-label={t('data-to-complete')}><Plus /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>{t('quick-actions')}</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel>{t('data-to-complete')}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {quick.map(item => (
-                <DropdownMenuItem key={item.label} onSelect={item.onClick}>
-                  <item.icon />
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
+              {gaps.length === 0 && <DropdownMenuItem disabled>{t('no-matching-rows')}</DropdownMenuItem>}
               {gaps.length > 0 && <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>{t('data-to-complete')}</DropdownMenuLabel>
                 {gaps.map(gap => (
                   <DropdownMenuItem key={gap.label} onSelect={() => applyGapFilter(gap.key)}>
                     <gap.icon />
@@ -333,6 +326,30 @@ export function DashboardPage(props: DashboardPageProps) {
           {t('demonstration-workspace-all-names-and-records-are')}
         </div>
       )}
+
+      <Card>
+        <CardHeader className="px-4">
+          <CardTitle className="text-base">{t('quick-actions')}</CardTitle>
+          <CardDescription>{t('new-leave-request')} · {t('record-attendance')} · {t('issue-a-company-form')}</CardDescription>
+        </CardHeader>
+        <CardContent className="px-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            {quick.map(item => (
+              <Button
+                key={item.label}
+                variant="outline"
+                className="h-auto justify-start gap-3 px-3 py-3 text-start font-normal"
+                onClick={item.onClick}
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+                  <item.icon className="size-4" />
+                </span>
+                <span className="text-sm leading-tight">{item.label}</span>
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       <SectionCards cards={cards} />
 
