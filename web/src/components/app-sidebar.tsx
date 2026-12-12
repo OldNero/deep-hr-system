@@ -33,6 +33,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import type { Translator } from '../i18n';
@@ -60,6 +61,14 @@ export type AppSidebarProps = {
   onSignOut: () => void;
 };
 
+function useNavigate(setPage: (page: string) => void) {
+  const { setOpenMobile } = useSidebar();
+  return (page: string) => {
+    setPage(page);
+    setOpenMobile(false);
+  };
+}
+
 export function AppSidebar({
   navGroups,
   page,
@@ -84,6 +93,7 @@ export function AppSidebar({
       ? company?.nameAr || company?.companyNameAr || t('your-company-2')
       : company?.nameEn || company?.companyNameEn || t('your-company');
   const displayName = user?.name || user?.adminName || t('administrator');
+  const navigate = useNavigate(setPage);
   const activeBranch = branchOptions.find((option) => option.value === branch);
 
   return (
@@ -135,7 +145,7 @@ export function AppSidebar({
                     return (
                       <SidebarMenuItem key={key}>
                         <SidebarMenuButton asChild isActive={page === key} tooltip={label}>
-                          <button type="button" onClick={() => setPage(key)}>
+                          <button type="button" onClick={() => navigate(key)}>
                             <Icon />
                             <span>{label}</span>
                           </button>
@@ -157,7 +167,7 @@ export function AppSidebar({
             <>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={page === 'audit'} tooltip={t('audit-history')}>
-                  <button type="button" onClick={() => setPage('audit')}>
+                  <button type="button" onClick={() => navigate('audit')}>
                     <History />
                     <span>{t('audit-history')}</span>
                   </button>
@@ -165,7 +175,7 @@ export function AppSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={page === 'settings'} tooltip={t('settings')}>
-                  <button type="button" onClick={() => setPage('settings')}>
+                  <button type="button" onClick={() => navigate('settings')}>
                     <Settings />
                     <span>{t('settings')}</span>
                   </button>

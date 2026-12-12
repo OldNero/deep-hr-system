@@ -1,7 +1,7 @@
 import {type Translator} from '../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
-import { PageHeading } from '@/components/page-heading';
+import { ChevronLeft, ChevronRight, Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { PageHeader, PageToolbar } from '@/components/page-header';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -108,112 +108,105 @@ export function EmployeesPage({
 
   return (
     <div>
-      <PageHeading
+      <PageHeader
         title={t('employees')}
         description={t('employee-records-identity-and-contract-details')}
-        action={can('employees') ? () => setPage('templates') : undefined}
-        actionLabel={t('add-employee')}
-        isAdmin={can('employees')}
-        t={t}
+        actions={<>
+          {can('reports') && can('print') && (
+            <Button variant="outline" asChild>
+              <a
+                target="_blank"
+                href={`/api/reports/employees.html?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}
+              >
+                <Printer /> {t('print')}
+              </a>
+            </Button>
+          )}
+          {can('reports') && can('exports') && (
+            <Button variant="outline" asChild>
+              <a href={`/api/reports/employees.csv?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}>
+                <Download /> {t('export')}
+              </a>
+            </Button>
+          )}
+          {can('employees') && (
+            <Button onClick={() => openForm('employees')}>
+              <Plus /> {t('add-employee')}
+            </Button>
+          )}
+        </>}
       />
 
-      <Card className="overflow-hidden">
-        <CardHeader className="gap-3 border-b border-border">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-60 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="ps-9"
-                value={search}
-                onChange={(event) => { setSearch(event.target.value); setCurrentPage(1); }}
-                placeholder={t('search-name-id-iqama-number-mobile')}
-                aria-label={t('search-employees')}
-              />
-            </div>
+      <PageToolbar>
+        <div className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="ps-9"
+            value={search}
+            onChange={(event) => { setSearch(event.target.value); setCurrentPage(1); }}
+            placeholder={t('search-name-id-iqama-number-mobile')}
+            aria-label={t('search-employees')}
+          />
+        </div>
 
-            <Select value={view} onValueChange={(value: any) => { setView(value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-36" aria-label={t('employee-status')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('all')}</SelectItem>
-                <SelectItem value="active">{t('active-2')}</SelectItem>
-                <SelectItem value="pending">{t('pending-3')}</SelectItem>
-              </SelectContent>
-            </Select>
+        <Select value={view} onValueChange={(value: any) => { setView(value); setCurrentPage(1); }}>
+          <SelectTrigger className="w-36" aria-label={t('employee-status')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('all')}</SelectItem>
+            <SelectItem value="active">{t('active-2')}</SelectItem>
+            <SelectItem value="pending">{t('pending-3')}</SelectItem>
+          </SelectContent>
+        </Select>
 
-            <Select value={sponsorship} onValueChange={(value: any) => { setSponsorship(value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-40" aria-label={t('sponsorship')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('all-sponsorship')}</SelectItem>
-                <SelectItem value="under">{t('company-sponsorship')}</SelectItem>
-                <SelectItem value="not">{t('not-company-sponsored')}</SelectItem>
-              </SelectContent>
-            </Select>
+        <Select value={sponsorship} onValueChange={(value: any) => { setSponsorship(value); setCurrentPage(1); }}>
+          <SelectTrigger className="w-40" aria-label={t('sponsorship')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('all-sponsorship')}</SelectItem>
+            <SelectItem value="under">{t('company-sponsorship')}</SelectItem>
+            <SelectItem value="not">{t('not-company-sponsored')}</SelectItem>
+          </SelectContent>
+        </Select>
 
-            <Select value={gap || 'none'} onValueChange={(value) => { setGap(value === 'none' ? '' : value); setCurrentPage(1); }}>
-              <SelectTrigger className="w-44" aria-label={t('missing-data-filter')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">{t('no-missing-data-filter')}</SelectItem>
-                {gapDefinitions.map((definition) => (
-                  <SelectItem key={definition.key} value={definition.key}>
-                    {lang === 'ar' ? definition.ar : definition.en}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <Select value={gap || 'none'} onValueChange={(value) => { setGap(value === 'none' ? '' : value); setCurrentPage(1); }}>
+          <SelectTrigger className="w-44" aria-label={t('missing-data-filter')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">{t('no-missing-data-filter')}</SelectItem>
+            {gapDefinitions.map((definition) => (
+              <SelectItem key={definition.key} value={definition.key}>
+                {lang === 'ar' ? definition.ar : definition.en}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
-            <SavedViewsControl
-              views={views}
-              collection="employees"
-              activeView={activeView}
-              onSave={() => onSaveView({ search, status: view, sponsorship, branch, gap })}
-              onApply={onApplyView}
-              onDelete={onDeleteView}
-              t={t}
-            />
+        <SavedViewsControl
+          views={views}
+          collection="employees"
+          activeView={activeView}
+          onSave={() => onSaveView({ search, status: view, sponsorship, branch, gap })}
+          onApply={onApplyView}
+          onDelete={onDeleteView}
+          t={t}
+        />
 
-            <div className="ms-auto flex items-center gap-1.5">
-              {can('reports') && can('print') && (
-                <Button variant="outline" size="sm" asChild>
-                  <a
-                    target="_blank"
-                    href={`/api/reports/employees.html?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}
-                  >
-                    <Printer /> {t('print')}
-                  </a>
-                </Button>
-              )}
-              {can('reports') && can('exports') && (
-                <Button variant="outline" size="sm" asChild>
-                  <a href={`/api/reports/employees.csv?branch=${encodeURIComponent(branch)}&lang=${lang}&search=${encodeURIComponent(search)}&sponsorship=${sponsorship === 'under' ? 'under' : sponsorship === 'not' ? 'not' : ''}`}>
-                    <Download /> {t('export')}
-                  </a>
-                </Button>
-              )}
-              {can('employees') && (
-                <Button size="sm" onClick={() => openForm('employees')}>
-                  <Plus /> {t('add-employee')}
-                </Button>
-              )}
-            </div>
+        {activeGap && (
+          <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+            <Filter className="size-4 text-muted-foreground" />
+            <span>{t('missing-data-filter')}: {lang === 'ar' ? activeGap.ar : activeGap.en}</span>
+            <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setGap('')}>
+              {t('clear-filter')}
+            </Button>
           </div>
+        )}
+      </PageToolbar>
 
-          {activeGap && (
-            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-              <Filter className="size-4 text-muted-foreground" />
-              <span>{t('missing-data-filter')}: {lang === 'ar' ? activeGap.ar : activeGap.en}</span>
-              <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setGap('')}>
-                {t('clear-filter')}
-              </Button>
-            </div>
-          )}
-        </CardHeader>
-
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           {!visible.length ? (
             <div className="flex flex-col items-center justify-center gap-3 px-6 py-20 text-center">
@@ -309,16 +302,18 @@ export function EmployeesPage({
           )}
         </CardContent>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
           <span>{t('employees-3', [rows.length])}</span>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setCurrentPage((value) => Math.max(1, value - 1))}>
-              {t('previous')}
-            </Button>
-            <span className="tabular-nums">{page} / {pageCount}</span>
-            <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setCurrentPage((value) => Math.min(pageCount, value + 1))}>
-              {t('next')}
-            </Button>
+            <span className="tabular-nums" dir="ltr">{page} / {pageCount}</span>
+            <div className="flex items-center gap-1.5">
+              <Button variant="outline" size="icon-sm" aria-label={t('previous')} disabled={page <= 1} onClick={() => setCurrentPage((value) => Math.max(1, value - 1))}>
+                <ChevronRight className="rtl:rotate-180" />
+              </Button>
+              <Button variant="outline" size="icon-sm" aria-label={t('next')} disabled={page >= pageCount} onClick={() => setCurrentPage((value) => Math.min(pageCount, value + 1))}>
+                <ChevronLeft className="rtl:rotate-180" />
+              </Button>
+            </div>
           </div>
         </div>
       </Card>
