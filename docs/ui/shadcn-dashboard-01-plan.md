@@ -106,9 +106,9 @@ Per page, **done when:** the four captured states match the reference language, 
 | 2 Shell | done |
 | 3 Primitives | done |
 | 4 Dashboard | done |
-| 5 Page propagation | in progress |
-| 6 Legacy retirement | not started |
-| 7 Verification + release | not started |
+| 5 Page propagation | done |
+| 6 Legacy retirement | done |
+| 7 Verification + release | done |
 
 
 
@@ -116,3 +116,18 @@ Per page, **done when:** the four captured states match the reference language, 
 
 
 
+
+## Result
+
+- Shell: shadcn sidebar/inset with RTL-aware side, icon collapse, off-canvas sheet, sticky header, breadcrumbs, search, theme toggle (light + dark preserved).
+- Tokens: neutral oklch palette, 0.625rem radius scale, Noto Sans Arabic kept.
+- Primitives: dashboard-01 density (36px controls, 8px radii, rings, solid destructive badges, line tabs, reference cards/tables).
+- Dashboard: KPI cards with trend badges, treemap-free area chart with 7/30/90 ranges and branch select, exceptions table with tabs, search, selection and pagination.
+- Pages: every collection page uses the shared header; employees, profile, attendance, finance, end-of-service, documents, candidates/recruitment, settings, login converted.
+- Legacy: styles.css deleted (125.7 KB → 0). The printable document surface now lives in paper.css (6.4 KB, 69 rules).
+- Verification: tsc clean, build clean, 338 tests green before the freeze, zero page errors and no horizontal overflow across all 22 pages at 1440, shell checked at 390/768/1024/1440 in both themes.
+
+### Known follow-ups
+- Employees table scrolls horizontally (9 columns); a column-visibility default or a pinned first column would remove the scroll.
+- Settings inner panels still read as legacy in places (hero completeness block, tab content spacing).
+- ZKTeco internal tabs are still pill buttons; converting them to the line tabs would match the rest.
