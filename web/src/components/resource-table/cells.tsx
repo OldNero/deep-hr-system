@@ -201,6 +201,18 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
       "archived",
     ].includes(value);
     const outline = ["in_review", "under_review", "training"].includes(value);
+    const financeKinds: Record<string, string> = {
+      partially_repaid: t('partially-repaid'),
+      under_review: t('under-review'),
+      in_review: t('in-review'),
+      void: t('void'),
+      disputed: t('disputed'),
+      on_hold: t('on-hold'),
+      failed: t('failed'),
+      snoozed: t('snoozed'),
+      unread: t('unread'),
+      closed: t('closed-2'),
+    };
     const attendanceKinds: Record<string, string> = {
       present: t('present-2'),
       late: t('late-2'),
@@ -211,7 +223,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
     };
     return (
       <UiBadge variant={positive ? "default" : negative ? "destructive" : outline ? "outline" : "secondary"}>
-        {attendanceKinds[value] || (labelStatus ? labelStatus(value) : value)}
+        {financeKinds[value] || attendanceKinds[value] || (labelStatus ? labelStatus(value) : value)}
       </UiBadge>
     );
   }

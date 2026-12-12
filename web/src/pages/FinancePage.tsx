@@ -1,7 +1,9 @@
 import {type Translator} from '../i18n';
 import React from 'react';
-import { Info, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { PageHeading } from '@/components/page-heading';
+import { Info, LockKeyhole, Plus, ShieldCheck } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -56,14 +58,14 @@ export function FinancePage({
 
   return (
     <div>
-      <PageHeading
+      <PageHeader
         title={t('financial-records')}
         description={t('track-claims-approvals-and-financial-postings-separately')}
-        action={() => openForm(collection)}
-        actionLabel={t('إضافة ' + singular[0], 'Add ' + singular[1])}
-        heading={heading}
-        isAdmin={isAdmin}
-        t={t}
+        actions={(
+          <Button onClick={() => openForm(collection)}>
+            <Plus /> {t('إضافة ' + singular[0], 'Add ' + singular[1])}
+          </Button>
+        )}
       />
 
       <Tabs
@@ -74,13 +76,11 @@ export function FinancePage({
           setSearch('');
         }}
       >
-        <TabsList className="mb-4 w-full justify-start overflow-x-auto">
+        <TabsList variant="line" className="mb-4 h-auto! w-full flex-nowrap justify-start gap-x-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TABS.map(([key, ar, en]) => (
-            <TabsTrigger key={key} value={key} className="gap-2">
+            <TabsTrigger key={key} value={key} className="flex-none gap-2 px-3 after:bottom-0">
               {t(ar, en)}
-              <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums text-muted-foreground">
-                {scoped(key).length}
-              </span>
+              <Badge variant="secondary" className="px-1.5 tabular-nums">{scoped(key).length}</Badge>
             </TabsTrigger>
           ))}
         </TabsList>
@@ -101,10 +101,10 @@ export function FinancePage({
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value]) => (
-          <Card key={String(label)}>
-            <CardContent className="p-4">
+          <Card key={String(label)} className="gap-0 py-0">
+            <CardContent className="flex flex-col gap-1.5 px-4 py-3.5">
               <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+              <p className="text-2xl font-semibold leading-none tabular-nums">{value}</p>
             </CardContent>
           </Card>
         ))}

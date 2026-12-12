@@ -4,6 +4,7 @@ import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle,
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -532,28 +533,29 @@ export function EosbPage({
 
   return (
     <>
-      <PageHeading
+      <PageHeader
         title={t('end-of-service-settlement')}
         description={t('calculate-the-end-of-service-benefit-and-final-pay')}
-        action={resetForm}
-        actionLabel={t('new-settlement')}
-        extra={
-          <div className="flex flex-wrap items-center gap-2">
+        actions={(
+          <>
             <Button type="button" variant="outline" onClick={() => loadRecords()} disabled={listLoading}>
               <RefreshCw className={listLoading ? 'animate-spin' : ''} />
-              {t('refresh')}
+              <span className="sr-only sm:not-sr-only">{t('refresh')}</span>
             </Button>
             <Button asChild variant="outline">
               <a href={`/api/eosb/export/xlsx${statusFilter ? `?status=${statusFilter}` : ''}`}>
                 <FileSpreadsheet /> {t('export-excel')}
               </a>
             </Button>
-          </div>
-        }
+            <Button type="button" onClick={resetForm}>
+              <Plus /> {t('new-settlement')}
+            </Button>
+          </>
+        )}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
-        <Card>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>{editing ? t('edit-settlement-draft') : t('settlement-details')}</CardTitle>
             <CardDescription>{t('settlement-sheet-hint')}</CardDescription>
@@ -591,7 +593,7 @@ export function EosbPage({
               <SheetRow label={t('nationality')}>{selectedEmployee?.nationality || '—'}</SheetRow>
               <SheetRow label={t('joining-date')}>{fmtDate(selectedEmployee?.joinDate || form.hireDate) || '—'}</SheetRow>
               <SheetRow label={t('last-working-day')}>
-                <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} className="h-8 w-40" />
+                <Input type="date" value={form.lastWorkingDay} onChange={event => setForm({ ...form, lastWorkingDay: event.target.value })} className="h-8 w-full max-w-40" />
               </SheetRow>
               <SheetRow label={t('date-of-return-from-last-visa')}>{fmtDate(selectedEmployee?.visaReturnDate) || '—'}</SheetRow>
               <SheetRow label={t('health-certificate-expiry-date')}>{fmtDate(selectedEmployee?.healthCertificateExpiry) || '—'}</SheetRow>
@@ -599,7 +601,7 @@ export function EosbPage({
               <SheetRow label={t('department')}>{departmentName || '—'}</SheetRow>
               <SheetRow label={t('benefit-type')}>
                 <Select value={form.exitReason} onValueChange={(value) => setForm({ ...form, exitReason: value })}>
-                  <SelectTrigger className="h-8 w-52">
+                  <SelectTrigger className="h-8 w-full max-w-52">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -748,37 +750,33 @@ export function EosbPage({
                         <Badge variant={statusVariant(record.status)}>{statusLabel(record.status, t)}</Badge>
                       </TableCell>
                       <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1">
                           {record.status === 'draft' && (
-                            <Button type="button" size="sm" variant="outline" onClick={() => startEdit(record)} disabled={busy}>
-                              <Pencil /> {t('edit')}
+                            <Button type="button" size="icon-sm" variant="ghost" aria-label={t('edit')} title={t('edit')} onClick={() => startEdit(record)} disabled={busy}>
+                              <Pencil />
                             </Button>
                           )}
                           {record.status === 'draft' && (
-                            <Button type="button" size="sm" variant="outline" onClick={() => changeStatus(record, 'approved')} disabled={busy}>
-                              <CheckCircle2 /> {t('approve')}
+                            <Button type="button" size="icon-sm" variant="ghost" aria-label={t('approve')} title={t('approve')} onClick={() => changeStatus(record, 'approved')} disabled={busy}>
+                              <CheckCircle2 />
                             </Button>
                           )}
                           {record.status === 'approved' && (
-                            <Button type="button" size="sm" onClick={() => changeStatus(record, 'paid')} disabled={busy}>
-                              <CheckCircle2 /> {t('mark-paid')}
+                            <Button type="button" size="icon-sm" variant="ghost" aria-label={t('mark-paid')} title={t('mark-paid')} onClick={() => changeStatus(record, 'paid')} disabled={busy}>
+                              <CheckCircle2 />
                             </Button>
                           )}
+                          <Button asChild size="icon-sm" variant="ghost" aria-label="DOCX" title={t('download-word')}>
+                            <a href={`/api/eosb/${record.id}/export/docx`}><FileText /></a>
+                          </Button>
+                          <Button asChild size="icon-sm" variant="ghost" aria-label="PDF" title={t('download-pdf')}>
+                            <a href={`/api/eosb/${record.id}/export/pdf`}><Download /></a>
+                          </Button>
                           {record.status === 'draft' && (
-                            <Button type="button" size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => deleteDraft(record)} disabled={busy}>
-                              <Trash2 /> {t('delete')}
+                            <Button type="button" size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label={t('delete')} title={t('delete')} onClick={() => deleteDraft(record)} disabled={busy}>
+                              <Trash2 />
                             </Button>
                           )}
-                          <Button asChild size="sm" variant="outline">
-                            <a href={`/api/eosb/${record.id}/export/docx`} title={t('download-word')}>
-                              <FileText /> DOCX
-                            </a>
-                          </Button>
-                          <Button asChild size="sm" variant="outline">
-                            <a href={`/api/eosb/${record.id}/export/pdf`} title={t('download-pdf')}>
-                              <Download /> PDF
-                            </a>
-                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
