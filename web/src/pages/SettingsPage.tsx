@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { PageHeader } from '@/components/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CompanyProfile } from '@/components/company-profile';
 import { MailSettings } from '@/components/mail-settings';
@@ -67,7 +68,7 @@ export function SettingsPage(props: Props) {
   if (!isAdmin) {
     return (
       <>
-        <PageHeading description={t('company-identity-policies-and-access-in-one-place')} />
+        <PageHeader title={t('settings')} description={t('company-identity-policies-and-access-in-one-place')} />
         <Card>
           <CardContent className="p-6">
             <Empty
@@ -83,12 +84,12 @@ export function SettingsPage(props: Props) {
 
   return (
     <>
-      <PageHeading description={t('company-identity-policies-and-access-in-one-place')} />
+      <PageHeader title={t('settings')} description={t('company-identity-policies-and-access-in-one-place')} />
 
       <Tabs value={settingsTab} onValueChange={setSettingsTab}>
-        <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
+        <TabsList variant="line" className="mb-4 h-auto! w-full flex-wrap justify-start gap-x-1 gap-y-2 group-data-horizontal/tabs:h-auto">
           {TABS.map(([key, ar, en]) => (
-            <TabsTrigger key={key} value={key} className="text-xs sm:text-sm">{t(ar, en)}</TabsTrigger>
+            <TabsTrigger key={key} value={key} className="flex-none px-3 text-sm after:bottom-0">{t(ar, en)}</TabsTrigger>
           ))}
         </TabsList>
 

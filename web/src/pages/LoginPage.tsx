@@ -76,34 +76,33 @@ export function LoginPage({
 
   return (
     <div className="relative grid min-h-screen bg-background text-foreground lg:grid-cols-[1.08fr_1fr]">
-      <section className="relative hidden overflow-hidden bg-[#0b1526] p-10 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,oklch(0.55_0.22_265/.28),transparent_35%),radial-gradient(circle_at_80%_80%,oklch(0.7_0.16_190/.18),transparent_30%)]" />
-        <div className="relative flex items-center gap-4">
-          <span className="grid size-14 place-items-center rounded-2xl bg-white/95 shadow-lg">
+      <section className="relative hidden overflow-hidden border-e border-border bg-muted/50 p-10 lg:flex lg:flex-col lg:justify-between dark:bg-muted/20">
+        <div className="flex items-center gap-4">
+          <span className="grid size-14 place-items-center rounded-2xl border bg-background shadow-xs">
             <img src="/logo.png" alt="Deep HR System" className="size-10 object-contain" />
           </span>
           <div>
-            <span className="text-xs font-semibold tracking-[0.24em] text-white/60">
+            <span className="text-xs font-semibold tracking-[0.24em] text-muted-foreground">
               DEEP HR SYSTEM
             </span>
-            <p className="mt-1 text-sm text-white/80">
+            <p className="mt-1 text-sm text-foreground/80">
               {t('human-resources-workspace')}
             </p>
           </div>
         </div>
 
-        <div className="relative max-w-xl space-y-5 pb-12">
+        <div className="max-w-xl space-y-5 pb-12">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">
             {t('one-team')}
             <br />
             {t('every-detail-together')}
           </h1>
-          <p className="max-w-md text-base leading-7 text-white/70">
+          <p className="max-w-md text-base leading-7 text-muted-foreground">
             {t('a-private-workspace-for-your-people-from-the-first-day')}
           </p>
         </div>
 
-        <div className="relative flex items-center gap-2 text-sm text-white/65">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <ShieldCheck className="size-4" />
           {t('private-to-your-company-stored-on-your-server')}
         </div>
