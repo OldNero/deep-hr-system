@@ -154,13 +154,11 @@ export function EmployeeProfilePage(props: ProfileProps) {
   ];
 
   const stat = (label: string, value: React.ReactNode, foot?: React.ReactNode) => (
-    <Card>
-      <CardContent className="p-4">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <div className="mt-1 text-lg font-semibold">{value}</div>
-        {foot && <p className="mt-1 text-xs text-muted-foreground">{foot}</p>}
-      </CardContent>
-    </Card>
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="mt-1 truncate text-base font-semibold tabular-nums">{value}</div>
+      {foot && <p className="mt-1 truncate text-xs text-muted-foreground">{foot}</p>}
+    </div>
   );
 
   const recordTabs = ['contracts', 'documents', 'attendance', 'leave', 'advances', 'deductions', 'shortages'];
@@ -168,12 +166,12 @@ export function EmployeeProfilePage(props: ProfileProps) {
   return (
     <Sheet open onOpenChange={(open) => { if (!open) setProfile(null); }}>
       <SheetContent side="right" showCloseButton={false} className="w-full overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[880px]">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background px-5 py-3.5">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-background/90 px-5 py-3 backdrop-blur">
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t('employee-profile')}
             </p>
-            <p className="text-sm text-muted-foreground">{t('every-detail-kept-together')}</p>
+            <p className="truncate text-sm text-muted-foreground">{t('every-detail-kept-together')}</p>
           </div>
           <div className="flex items-center gap-1.5">
             <Button variant="outline" size="sm" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('switch-profile-language')}>
@@ -185,14 +183,14 @@ export function EmployeeProfilePage(props: ProfileProps) {
           </div>
         </div>
 
-        <div className="border-b border-border bg-card px-5 py-5">
-          <div className="flex items-start gap-4">
+        <div className="border-b bg-muted/30 px-5 py-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
             <Avatar className="size-14">
               <AvatarFallback className="text-lg">{initials(name(emp))}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-semibold">{name(emp)}</h2>
+                <h2 className="break-words text-xl font-semibold tracking-tight">{name(emp)}</h2>
                 {hasNewBadge(emp) && <UiBadge variant="secondary">{t('new')}</UiBadge>}
                 {hasSupervisorBadge(emp) && <UiBadge variant="outline">{t('supervisor')}</UiBadge>}
               </div>
@@ -219,21 +217,23 @@ export function EmployeeProfilePage(props: ProfileProps) {
         </div>
 
         <Tabs value={profileTab} onValueChange={setProfileTab} className="px-5 py-4">
-          <TabsList className="mb-5 h-auto w-full flex-wrap justify-start gap-1">
+          <TabsList variant="line" className="mb-4 h-auto! w-full flex-nowrap justify-start gap-x-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {tabs.map(([key, ar, en]) => (
-              <TabsTrigger key={key} value={key} className="px-2.5 text-xs">
+              <TabsTrigger key={key} value={key} className="shrink-0 px-3 text-xs after:bottom-0">
                 {t(ar, en)}
               </TabsTrigger>
             ))}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2">
-              {stat(t('joining-date'), fmtDate(emp.joinDate), tenure ? t('tenure') + ': ' + tenure : t('add-the-joining-date'))}
-              {stat(t('age'), empAge == null ? '—' : `${empAge} ${t('yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('add-the-date-of-birth'))}
-              {stat(t('branch'), branchName(emp.branchId), emp.jobTitle || t('no-job-title-2'))}
-              {stat(t('status'), labelStatus(emp.status || 'active'), emp.workerStatus ? labelStatus(emp.workerStatus) : nationalityLabel(emp.nationality, lang))}
-            </div>
+            <Card>
+              <CardContent className="grid grid-cols-1 gap-5 px-4 sm:grid-cols-2">
+                {stat(t('joining-date'), fmtDate(emp.joinDate), tenure ? t('tenure') + ': ' + tenure : t('add-the-joining-date'))}
+                {stat(t('age'), empAge == null ? '—' : `${empAge} ${t('yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('add-the-date-of-birth'))}
+                {stat(t('branch'), branchName(emp.branchId), emp.jobTitle || t('no-job-title-2'))}
+                {stat(t('status'), labelStatus(emp.status || 'active'), emp.workerStatus ? labelStatus(emp.workerStatus) : nationalityLabel(emp.nationality, lang))}
+              </CardContent>
+            </Card>
 
             <Card>
               <CardHeader className="pb-3">
