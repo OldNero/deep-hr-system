@@ -2,6 +2,7 @@ import {type Translator} from '../i18n';
 import React from 'react';
 import { Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Props = {
@@ -43,18 +44,14 @@ export function DocumentsPage(props: Props) {
       />
 
       <Tabs value={collection} onValueChange={setTab} className="mb-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start">
-          <TabsTrigger value="documents">
+        <TabsList variant="line" className="h-auto! w-full flex-wrap justify-start gap-x-1 gap-y-2 group-data-horizontal/tabs:h-auto">
+          <TabsTrigger value="documents" className="flex-none gap-2 px-3 after:bottom-0">
             {t('documents')}
-            <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-              {scoped('documents').length}
-            </span>
+            <Badge variant="secondary" className="px-1.5 tabular-nums">{scoped('documents').length}</Badge>
           </TabsTrigger>
-          <TabsTrigger value="contracts">
+          <TabsTrigger value="contracts" className="flex-none gap-2 px-3 after:bottom-0">
             {t('employment-contracts')}
-            <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-              {scoped('contracts').length}
-            </span>
+            <Badge variant="secondary" className="px-1.5 tabular-nums">{scoped('contracts').length}</Badge>
           </TabsTrigger>
         </TabsList>
       </Tabs>
