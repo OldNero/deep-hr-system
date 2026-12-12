@@ -6,6 +6,7 @@ import {OccupationCatalog} from './occupation-catalog';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Direction } from 'radix-ui';
 import { createRoot } from 'react-dom/client';
+import { DevGallery } from './pages/DevGallery';
 import { PanelLeftClose,PanelLeftOpen,Moon,Sun,LayoutDashboard, Users, CalendarDays, Clock3, Wallet, Files, FileText, FileSignature, Upload, BarChart3, ChartPie, Settings, Bell, Search, ChevronLeft, ChevronRight, ChevronDown, ArrowUpRight, Plus, X, Check, MoreHorizontal, Download, LogOut, Globe2, ShieldCheck, Building2, CheckCircle2, AlertCircle, ArrowRight, ArrowLeft, Filter, SlidersHorizontal, Eye, Pencil, Trash2, RefreshCw, CircleHelp, UserRound, CalendarClock, Printer, Mail, Menu, LockKeyhole, LoaderCircle, History, FileCheck2, Receipt, Coins, ExternalLink, Copy, Info, Save, Paperclip, KeyRound, Briefcase, ClipboardList, UserSearch, CalendarCheck, Fingerprint } from 'lucide-react';
 import './index.css';
 import BackupPanel from './backup-panel';
@@ -775,4 +776,5 @@ if(dialog.kind==='upload')return <form onSubmit={e=>{e.preventDefault();run(asyn
  </Direction.Provider>;
 }
 
-createRoot(document.getElementById('root')!).render(<App/>);
+const galleryMode = import.meta.env.DEV && window.location.hash.startsWith('#dev');
+createRoot(document.getElementById('root')!).render(galleryMode ? <DevGallery/> : <App/>);

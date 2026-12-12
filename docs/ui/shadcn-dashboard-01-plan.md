@@ -101,11 +101,12 @@ Per page, **done when:** the four captured states match the reference language, 
 
 | Phase | State |
 | --- | --- |
-| 0 Reference + harness | not started |
-| 1 Tokens + typography | not started |
+| 0 Reference + harness | done (`a273165`) |
+| 1 Tokens + typography | done |
 | 2 Shell | not started |
 | 3 Primitives | not started |
 | 4 Dashboard | not started |
 | 5 Page propagation | not started |
 | 6 Legacy retirement | not started |
 | 7 Verification + release | not started |
+
