@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AttendanceChannels } from '@/attendance-channels';
+import { attendanceCounts, attendanceKind, isManualAttendance, type AttendanceRecordLike } from '@/attendance-view';
 
 type Row = Record<string, any>;
 
@@ -97,32 +98,25 @@ export function AttendancePage(props: Props) {
     .sort((a: Row, b: Row) => String(name(a.emp)).localeCompare(String(name(b.emp)), 'ar'));
 
   const cellOf = (record?: Row) => {
-    if (!record) return { cls: 'text-muted-foreground', text: '·', title: t('no-record') };
-    const status = String(record.status || '');
-    const late = Number(record.policyLateMinutes ?? record.lateMinutes ?? 0) || 0;
-    if (status === 'absent' || status === 'unpaid') return { cls: 'bg-destructive/10 text-destructive', text: t('a'), title: t('absent-3') };
-    if (status === 'missing_punch') return { cls: 'bg-sky-500/10 text-sky-700 dark:text-sky-400', text: t('m'), title: t('missing-punch') };
-    if (status === 'excused') return { cls: 'bg-violet-500/10 text-violet-700 dark:text-violet-400', text: t('e'), title: t('medical-excuse') };
-    if (late > 0) return { cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400', text: String(late), title: t('min-late', [late]) };
+    const kind = attendanceKind(record as AttendanceRecordLike | undefined);
+    if (kind === 'blank') {
+      return { cls: 'text-muted-foreground', text: '·', title: record && String(record.status) === 'present' ? t('present-2') : t('no-record') };
+    }
+    if (kind === 'absent') {
+      const medical = Boolean(record) && isManualAttendance(record as AttendanceRecordLike) && String(record?.status) === 'excused';
+      return { cls: 'bg-destructive/10 text-destructive', text: t('a'), title: medical ? t('medical-excuse') : t('absent-3') };
+    }
+    if (kind === 'missing') return { cls: 'bg-sky-500/10 text-sky-700 dark:text-sky-400', text: t('m'), title: t('missing-punch') };
+    if (kind === 'excused') return { cls: 'bg-violet-500/10 text-violet-700 dark:text-violet-400', text: t('e'), title: t('medical-excuse') };
+    const late = Number(record?.policyLateMinutes ?? record?.lateMinutes ?? 0) || 0;
+    if (kind === 'late') return { cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400', text: String(late), title: t('min-late', [late]) };
     return { cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', text: '✓', title: t('present-2') };
   };
 
   const dayLabel = (date: string) => t(AR_DAYS[dayDate(date).getUTCDay()], EN_DAYS[dayDate(date).getUTCDay()]);
 
-  const periodRows = (days: string[]) => sheetRows(days).map((row: Row) => {
-    let present = 0; let absent = 0; let lateDays = 0; let lateMin = 0; let missing = 0; let excused = 0;
-    for (const record of row.days) {
-      if (!record) continue;
-      const status = String(record.status || '');
-      const late = Number(record.policyLateMinutes ?? record.lateMinutes ?? 0) || 0;
-      if (status === 'absent' || status === 'unpaid') absent += 1;
-      else if (status === 'missing_punch') { missing += 1; present += 1; }
-      else if (status === 'excused') { excused += 1; }
-      else { present += 1; }
-      if (late > 0) { lateDays += 1; lateMin += late; }
-    }
-    return { ...row, present, absent, lateDays, lateMin, missing, excused, recorded: row.days.filter(Boolean).length };
-  });
+  const periodRows = (days: string[]) => sheetRows(days)
+    .map((row: Row) => ({ ...row, ...attendanceCounts(row.days) }));
 
   const editAttendance = (employeeId: string, workDate: string, record?: Row) => {
     if (!isAdmin) return;
@@ -172,7 +166,7 @@ export function AttendancePage(props: Props) {
 
   const AttSheet = ({ days }: { days: string[] }) => {
     const rows = periodRows(days);
-    const dayTotals = days.map((_, index) => rows.reduce((sum: number, row: Row) => sum + (row.days[index] ? 1 : 0), 0));
+    const dayTotals = days.map((_, index) => rows.reduce((sum: number, row: Row) => sum + attendanceCounts([row.days[index]]).recorded, 0));
     if (!rows.length) {
       return (
         <Card>
