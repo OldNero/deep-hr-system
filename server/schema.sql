@@ -161,3 +161,8 @@ CREATE TABLE IF NOT EXISTS daily_overrides(
   UNIQUE(ac_no,work_date)
 );
 CREATE INDEX IF NOT EXISTS daily_overrides_date ON daily_overrides(work_date);
+
+CREATE TABLE IF NOT EXISTS violation_events(id TEXT PRIMARY KEY, employee_id TEXT NOT NULL REFERENCES employees(id), data TEXT NOT NULL CHECK(json_valid(data)), version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS violation_events_occurred ON violation_events(json_extract(data,'$.occurredAt'));
+CREATE INDEX IF NOT EXISTS violation_events_employee ON violation_events(employee_id,json_extract(data,'$.occurredAt'));
+CREATE UNIQUE INDEX IF NOT EXISTS violation_events_dedupe ON violation_events(json_extract(data,'$.dedupeKey')) WHERE json_extract(data,'$.dedupeKey') IS NOT NULL;

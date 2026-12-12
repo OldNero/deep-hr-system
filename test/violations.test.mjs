@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDatabase } from '../server/db.mjs';
+import { initBusiness, createRecord, listRecords } from '../server/business.mjs';
+import {
+  absenceRowForRun,
+  absenceRuns,
+  attendanceRowFor,
+  catalogFor,
+  detectAttendanceViolations,
+  monthlyFineDays,
+  occurrenceFor,
+  previewViolation,
+  recordViolation,
+  transitionViolation,
+  violationSummary,
+} from '../server/violations.mjs';
+import { dailyWageHalala } from '../server/penalty-schedule.mjs';
+
+function fixture() {
+  const db = openDatabase(':memory:');
+  initBusiness(db);
+  const employee = createRecord(db, 'employees', {
+    number: 'VIO-0001',
+    nameAr: 'موظف مخالفات',
+    nameEn: 'Violation Employee',
+    joinDate: '2024-01-01',
+    totalSalaryHalala: 600000,
+    basicSalaryHalala: 300000,
+    housingAllowanceHalala: 150000,
+    transportAllowanceHalala: 0,
+  });
+  return { db, employee: { id: employee.id, ...employee } };
+}
+
+function record(db, employee, input) {
+  return recordViolation(db, { employeeId: employee.id, employee, ...input }, { createRecord });
+}
+
+// The ledger refuses violations older than 30 days, so fixtures are dated
+// relative to today instead of using fixed calendar days.
+const dayAgo = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const monthOf = value => value.slice(0, 7);
+
+test('daily wage is a thirtieth of the basic salary', () => {
+  assert.equal(dailyWageHalala({ basicSalaryHalala: 300000 }), 10000);
+});
+
+test('occurrence escalates while each repeat stays inside 180 days', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(28) });
+  assert.equal(occurrenceFor(db, employee.id, 'attendance', 1, dayAgo(21)), 2);
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(21) });
+  assert.equal(occurrenceFor(db, employee.id, 'attendance', 1, dayAgo(14)), 3);
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(14) });
+  assert.equal(occurrenceFor(db, employee.id, 'attendance', 1, dayAgo(7)), 4);
+  // A fifth violation stays at the fourth step: the schedule has no fifth row.
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(7) });
+  assert.equal(occurrenceFor(db, employee.id, 'attendance', 1, dayAgo(1)), 4);
+});
+
+test('a clean 180 days restarts the escalation', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(400), allowExpired: true });
+  assert.equal(occurrenceFor(db, employee.id, 'attendance', 3, dayAgo(200)), 1);
+});
+
+test('preview reports the amount of the occurrence and the caps', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(12) });
+  const preview = previewViolation(db, { employee, sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) });
+  assert.equal(preview.occurrence, 2);
+  assert.equal(preview.penalty, '15%');
+  assert.equal(preview.penaltyHalala, 1500);
+  assert.equal(preview.requiresInvestigation, false);
+});
+
+test('one violation may not exceed five days of wage', () => {
+  const { db, employee } = fixture();
+  // Section two, row 8 escalates two days → three days → five days.
+  record(db, employee, { sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(12) });
+  const preview = previewViolation(db, { employee, sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(2) });
+  assert.equal(preview.penalty, 'ثلاثة أيام');
+  assert.equal(preview.fineDays, 3);
+  assert.ok(preview.fineDays <= 5);
+});
+
+test('monthly fines stop at five days', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(10) }); // 2 days
+  record(db, employee, { sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(3) }); // 3 days
+  assert.equal(monthlyFineDays(db, employee.id, dayAgo(3)), 5);
+  const preview = previewViolation(db, { employee, sectionKey: 'organisation', rowNo: 17, occurredAt: dayAgo(2) });
+  assert.equal(preview.monthlyRemainingDays, 0);
+  assert.equal(preview.overMonthlyCap, true);
+  assert.throws(() => record(db, employee, { sectionKey: 'organisation', rowNo: 17, occurredAt: dayAgo(2) }), /monthly fine cap|الحد الشهري/);
+});
+
+test('a violation older than 30 days cannot be recorded', () => {
+  const { db, employee } = fixture();
+  const old = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10);
+  assert.throws(() => record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: old }), /30-day|مدة المساءلة/);
+});
+
+test('recording is idempotent by dedupe key', () => {
+  const { db, employee } = fixture();
+  const first = record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(3), dedupeKey: 'same' });
+  const second = record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(3), dedupeKey: 'same' });
+  assert.equal(first.created, true);
+  assert.equal(second.created, false);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM violation_events').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM violation_events').get().n, 1);
+});
+
+test('a notification is raised for every recorded violation', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(2) });
+  const notifications = listRecords(db, 'notifications').filter(item => item.kind === 'violation');
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].status, 'unread');
+  assert.match(notifications[0].titleAr, /مخالفة/);
+});
+
+test('attendance rows map onto the schedule', () => {
+  assert.equal(attendanceRowFor({ lateMinutes: 10 }).rowNo, 1);
+  assert.equal(attendanceRowFor({ lateMinutes: 10, impacted: true }).rowNo, 2);
+  assert.equal(attendanceRowFor({ lateMinutes: 20 }).rowNo, 3);
+  assert.equal(attendanceRowFor({ lateMinutes: 20, impacted: true }).rowNo, 4);
+  assert.equal(attendanceRowFor({ lateMinutes: 45 }).rowNo, 5);
+  assert.equal(attendanceRowFor({ lateMinutes: 90 }).rowNo, 7);
+  assert.equal(attendanceRowFor({ earlyMinutes: 10 }).rowNo, 8);
+  assert.equal(attendanceRowFor({ earlyMinutes: 30 }).rowNo, 9);
+  assert.equal(attendanceRowFor({ absent: true }).rowNo, 11);
+  assert.equal(attendanceRowFor({}), null);
+});
+
+test('consecutive absences become one run, not one row per day', () => {
+  assert.deepEqual(absenceRuns(['2026-03-02', '2026-03-01', '2026-03-03', '2026-03-09']), [['2026-03-01', '2026-03-02', '2026-03-03'], ['2026-03-09']]);
+  assert.equal(absenceRowForRun(1).rowNo, 11);
+  assert.equal(absenceRowForRun(3).rowNo, 12);
+  assert.equal(absenceRowForRun(8).rowNo, 13);
+  assert.equal(absenceRowForRun(12).rowNo, 14);
+  assert.equal(absenceRowForRun(16).rowNo, 15);
+});
+
+test('detection records lateness and absence runs from attendance', () => {
+  const { db, employee } = fixture();
+  const punchDay = (workDate, data) => {
+    const at = new Date().toISOString();
+    db.prepare('INSERT INTO attendance(id, data, version, employee_id, created_at, updated_at) VALUES (?,?,1,?,?,?)')
+      .run(`att-${workDate}`, JSON.stringify({ workDate, ...data }), employee.id, at, at);
+  };
+  punchDay(dayAgo(4), { status: 'late', lateMinutes: 20 });
+  punchDay(dayAgo(3), { status: 'absent' });
+  punchDay(dayAgo(2), { status: 'absent' });
+  const dry = detectAttendanceViolations(db, { from: dayAgo(10), to: dayAgo(0), employees: [employee], createRecord, dryRun: true });
+  assert.equal(dry.detected.length, 2);
+  assert.deepEqual(dry.detected.map(item => item.rowNo).sort((a, b) => a - b), [3, 12]);
+  const live = detectAttendanceViolations(db, { from: dayAgo(10), to: dayAgo(0), employees: [employee], createRecord });
+  assert.equal(live.created.length, 2);
+  // Running detection again on the same range never double-records.
+  const again = detectAttendanceViolations(db, { from: dayAgo(10), to: dayAgo(0), employees: [employee], createRecord });
+  assert.equal(again.created.length, 0);
+});
+
+test('the catalog marks the next occurrence and its amount per row', () => {
+  const { db, employee } = fixture();
+  record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(4) });
+  const catalog = catalogFor(employee, dayAgo(1), key => {
+    const [sectionKey, rowNo] = key.split(':');
+    return occurrenceFor(db, employee.id, sectionKey, Number(rowNo), dayAgo(1));
+  });
+  const attendance = catalog.find(section => section.key === 'attendance');
+  assert.equal(attendance.rows[0].occurrence, 2);
+  assert.equal(attendance.rows[0].penalty, '5%');
+  assert.equal(catalog.find(section => section.key === 'organisation').rows[0].occurrence, 1);
+});
+
+test('the lifecycle keeps an audit trail and a monthly summary', () => {
+  const { db, employee } = fixture();
+  const result = record(db, employee, { sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(3) });
+  const investigated = transitionViolation(db, result.event.id, 'investigate', { note: 'سماع أقوال العامل' });
+  assert.equal(investigated.status, 'investigating');
+  const decided = transitionViolation(db, result.event.id, 'decide', { deductionId: 'ded-1' });
+  assert.equal(decided.status, 'decided');
+  assert.equal(decided.deductionId, 'ded-1');
+  const summary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(3)) });
+  assert.equal(summary.count, 1);
+  assert.equal(summary.amountHalala, 1000);
+  assert.equal(summary.remainingDays, 5);
+});
