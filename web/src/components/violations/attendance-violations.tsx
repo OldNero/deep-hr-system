@@ -65,26 +65,26 @@ export function AttendanceViolations({
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2 text-base">
                 <BellRing className="size-4 text-muted-foreground" />
-                {t('مخالفات الفترة', 'Period violations')}
+                {t('period-violations')}
               </CardTitle>
               <CardDescription>
-                {t('يُفحص التأخر والانصراف المبكر والغياب وفق جدول المخالفات، ويُحسب التكرار من سجل الموظف', 'Late arrival, early departure and absence are mapped to the schedule; repeats come from the employee history')}
+                {t('late-arrival-early-departure-and-absence-are-mapped-to-the-schedule-repe')}
               </CardDescription>
             </div>
             {isAdmin && (
               <Button size="sm" onClick={scan} disabled={busy}>
-                <ScanSearch /> {busy ? t('جارٍ الفحص', 'Scanning') : t('فحص ورصد المخالفات', 'Scan and record')}
+                <ScanSearch /> {busy ? t('scanning') : t('scan-and-record')}
               </Button>
             )}
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Badge variant="outline">{t('مسجلة في الفترة', 'Recorded in period')}: {events.length}</Badge>
-            <Badge variant="outline">{t('موظفون', 'Employees')}: {byEmployee.size}</Badge>
+            <Badge variant="outline">{t('recorded-in-period')}: {events.length}</Badge>
+            <Badge variant="outline">{t('employees')}: {byEmployee.size}</Badge>
             {critical.length > 0 && (
               <Badge variant="destructive">
-                {t('تحتاج تحقيقاً أو تنتهي بفصل', 'Investigation or termination')}: {critical.length}
+                {t('investigation-or-termination')}: {critical.length}
               </Badge>
             )}
           </div>
@@ -111,7 +111,7 @@ export function AttendanceViolations({
             </ul>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {t('لا توجد مخالفات مسجلة في هذه الفترة بعد؛ استخدم زر الفحص لرصدها', 'Nothing recorded in this period yet — use the scan button to detect it')}
+              {t('nothing-recorded-in-this-period-yet-use-the-scan-button-to-detect-it')}
             </p>
           )}
         </CardContent>
@@ -120,14 +120,14 @@ export function AttendanceViolations({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{t('نتيجة الفحص', 'Scan result')}</DialogTitle>
+            <DialogTitle>{t('scan-result')}</DialogTitle>
             <DialogDescription>
-              {t('المخالفات الجديدة تُسجل وتُرسل إشعاراً، والمكررة تُتجاهل', 'New violations are recorded and notified; duplicates are skipped')}
+              {t('new-violations-are-recorded-and-notified-duplicates-are-skipped')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-sm">
-            <p>{t('مخالفات مرصودة', 'Detected')}: <b>{result?.detected?.length ?? 0}</b></p>
-            <p>{t('مخالفات جديدة سُجلت', 'Newly recorded')}: <b>{result?.created?.length ?? 0}</b></p>
+            <p>{t('detected')}: <b>{result?.detected?.length ?? 0}</b></p>
+            <p>{t('newly-recorded')}: <b>{result?.created?.length ?? 0}</b></p>
             {(result?.created?.length ?? 0) > 0 && (
               <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-border p-2 text-xs">
                 {result!.created.map((event: Row) => (
@@ -139,11 +139,11 @@ export function AttendanceViolations({
               </ul>
             )}
             {(result?.detected?.length ?? 0) > 0 && (result?.created?.length ?? 0) === 0 && (
-              <p className="text-xs text-muted-foreground">{t('كل المخالفات المرصودة مسجلة مسبقاً', 'Everything detected was already recorded')}</p>
+              <p className="text-xs text-muted-foreground">{t('everything-detected-was-already-recorded')}</p>
             )}
           </div>
           <DialogFooter>
-            <Button onClick={() => setOpen(false)}>{t('تم', 'Done')}</Button>
+            <Button onClick={() => setOpen(false)}>{t('done')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

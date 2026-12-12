@@ -53,7 +53,7 @@ export function ViolationsTracker({
     setCatalog(Array.isArray(rows) ? rows : []);
   }, [api, employeeId]);
 
-  useEffect(() => { load().catch(() => setMessage(t('تعذر تحميل سجل المخالفات', 'Could not load the violation history'))); }, [load, t]);
+  useEffect(() => { load().catch(() => setMessage(t('could-not-load-the-violation-history'))); }, [load, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,8 +73,8 @@ export function ViolationsTracker({
         body: JSON.stringify({ employeeId, sectionKey, rowNo: Number(rowNo), occurredAt, notes }),
       });
       setMessage(result?.created
-        ? t('تم تسجيل المخالفة وإشعارك بها', 'Violation recorded and notified')
-        : t('هذه المخالفة مسجلة مسبقاً', 'This violation is already recorded'));
+        ? t('violation-recorded-and-notified')
+        : t('this-violation-is-already-recorded'));
       setOpen(false);
       setNotes('');
       await load();
@@ -101,10 +101,10 @@ export function ViolationsTracker({
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-4">
         {[
-          [t('المخالفات هذا الشهر', 'This month'), forDisplay(summary?.count)],
-          [t('أيام الغرامة', 'Fine days'), `${forDisplay(summary?.fineDays)} / ${forDisplay(summary?.fineCapDays ?? 5)}`],
-          [t('المتبقي في الشهر', 'Left this month'), forDisplay(summary?.remainingDays)],
-          [t('تحتاج تحقيقاً', 'Need investigation'), forDisplay(summary?.requiringInvestigation)],
+          [t('this-month'), forDisplay(summary?.count)],
+          [t('fine-days'), `${forDisplay(summary?.fineDays)} / ${forDisplay(summary?.fineCapDays ?? 5)}`],
+          [t('left-this-month'), forDisplay(summary?.remainingDays)],
+          [t('need-investigation'), forDisplay(summary?.requiringInvestigation)],
         ].map(([label, value]) => (
           <Card key={String(label)}>
             <CardContent className="px-4">
@@ -117,11 +117,11 @@ export function ViolationsTracker({
 
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {t('يتصاعد الجزاء مع تكرار المخالفة نفسها، ويُصفَّر بعد 180 يوماً من الإبلاغ', 'The penalty escalates on a repeat of the same row and resets 180 days after notification')}
+          {t('the-penalty-escalates-on-a-repeat-of-the-same-row-and-resets-180-days-af')}
         </p>
         {isAdmin && (
           <Button size="sm" onClick={() => { setOpen(true); setPreview(null); }}>
-            <Plus /> {t('رصد مخالفة', 'Record a violation')}
+            <Plus /> {t('record-a-violation')}
           </Button>
         )}
       </div>
@@ -130,7 +130,7 @@ export function ViolationsTracker({
         <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <span className="flex-1">{message}</span>
-          <button type="button" onClick={() => setMessage(null)} aria-label={t('إغلاق', 'Dismiss')}><X className="size-3.5" /></button>
+          <button type="button" onClick={() => setMessage(null)} aria-label={t('dismiss')}><X className="size-3.5" /></button>
         </div>
       )}
 
@@ -139,12 +139,12 @@ export function ViolationsTracker({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t('التاريخ', 'Date')}</TableHead>
-                <TableHead>{t('المخالفة', 'Violation')}</TableHead>
-                <TableHead>{t('التكرار', 'Occurrence')}</TableHead>
-                <TableHead>{t('الجزاء', 'Penalty')}</TableHead>
-                <TableHead>{t('المبلغ', 'Amount')}</TableHead>
-                <TableHead>{t('الحالة', 'Status')}</TableHead>
+                <TableHead>{t('date-3')}</TableHead>
+                <TableHead>{t('violation')}</TableHead>
+                <TableHead>{t('occurrence')}</TableHead>
+                <TableHead>{t('penalty')}</TableHead>
+                <TableHead>{t('amount')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -165,14 +165,14 @@ export function ViolationsTracker({
                       <div className="flex justify-end gap-1">
                         {event.requiresInvestigation && event.status === 'recorded' && (
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(event.id, 'investigate')}>
-                            <Search /> {t('تحقيق', 'Investigate')}
+                            <Search /> {t('investigate')}
                           </Button>
                         )}
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => act(event.id, 'decide')}>
-                          <BadgeCheck /> {t('اعتماد', 'Decide')}
+                          <BadgeCheck /> {t('decide')}
                         </Button>
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(event.id, 'cancel')}>
-                          <X /> {t('إلغاء', 'Cancel')}
+                          <X /> {t('cancel')}
                         </Button>
                       </div>
                     )}
@@ -186,8 +186,8 @@ export function ViolationsTracker({
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
             <Scale className="size-6 text-muted-foreground" />
-            <p className="font-medium">{t('لا توجد مخالفات مسجلة', 'No violations recorded')}</p>
-            <p className="text-sm text-muted-foreground">{t('تُرصد مخالفات الحضور تلقائياً من صفحة الحضور، وتُسجل المخالفات الأخرى يدوياً', 'Attendance violations are detected from the attendance page; the rest are recorded here')}</p>
+            <p className="font-medium">{t('no-violations-recorded')}</p>
+            <p className="text-sm text-muted-foreground">{t('attendance-violations-are-detected-from-the-attendance-page-the-rest-are')}</p>
           </CardContent>
         </Card>
       )}
@@ -195,12 +195,12 @@ export function ViolationsTracker({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{t('رصد مخالفة', 'Record a violation')}</DialogTitle>
-            <DialogDescription>{t('يُحسب التكرار والجزاء تلقائياً من سجل الموظف والجدول المعتمد', 'The occurrence and penalty are derived from the employee history and the official schedule')}</DialogDescription>
+            <DialogTitle>{t('record-a-violation')}</DialogTitle>
+            <DialogDescription>{t('the-occurrence-and-penalty-are-derived-from-the-employee-history-and-the')}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
-              <FieldLabel>{t('القسم', 'Section')}</FieldLabel>
+              <FieldLabel>{t('section')}</FieldLabel>
               <Select value={sectionKey} onValueChange={value => { setSectionKey(value); setRowNo('1'); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -209,7 +209,7 @@ export function ViolationsTracker({
               </Select>
             </Field>
             <Field>
-              <FieldLabel>{t('البند', 'Row')}</FieldLabel>
+              <FieldLabel>{t('row-2')}</FieldLabel>
               <Select value={rowNo} onValueChange={setRowNo}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent className="max-w-[36rem]">
@@ -222,43 +222,43 @@ export function ViolationsTracker({
               </Select>
             </Field>
             <Field>
-              <FieldLabel>{t('تاريخ المخالفة', 'Violation date')}</FieldLabel>
+              <FieldLabel>{t('violation-date')}</FieldLabel>
               <Input type="date" value={occurredAt} onChange={event => setOccurredAt(event.target.value)} />
             </Field>
             <Field>
-              <FieldLabel>{t('ملاحظات', 'Notes')}</FieldLabel>
-              <Input value={notes} onChange={event => setNotes(event.target.value)} placeholder={t('اختياري', 'Optional')} />
+              <FieldLabel>{t('notes')}</FieldLabel>
+              <Input value={notes} onChange={event => setNotes(event.target.value)} placeholder={t('optional')} />
             </Field>
           </div>
           {preview && (
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span>{t('التكرار', 'Occurrence')}: <b>{preview.occurrenceLabelAr}</b></span>
-                <span>{t('الجزاء', 'Penalty')}: <b>{preview.penalty}</b></span>
-                <span>{t('المبلغ', 'Amount')}: <b dir="ltr">{money(preview.amountHalala)}</b></span>
-                <span>{t('أيام الغرامة', 'Fine days')}: <b>{preview.fineDays}</b> / 5</span>
+                <span>{t('occurrence')}: <b>{preview.occurrenceLabelAr}</b></span>
+                <span>{t('penalty')}: <b>{preview.penalty}</b></span>
+                <span>{t('amount')}: <b dir="ltr">{money(preview.amountHalala)}</b></span>
+                <span>{t('fine-days')}: <b>{preview.fineDays}</b> / 5</span>
               </div>
               {preview.requiresInvestigation && (
                 <p className="mt-2 flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                  <Gavel className="size-3.5" /> {t('الجزاء يتجاوز أجر يوم، ويستلزم تحقيقاً قبل التوقيع', 'The penalty exceeds one day of wage and requires an investigation before it is imposed')}
+                  <Gavel className="size-3.5" /> {t('the-penalty-exceeds-one-day-of-wage-and-requires-an-investigation-before')}
                 </p>
               )}
               {preview.overMonthlyCap && (
                 <p className="mt-2 flex items-center gap-1.5 text-destructive">
-                  <AlertTriangle className="size-3.5" /> {t('الحد الشهري للغرامات خمسة أيام، وقد استُنفد', 'The five-day monthly fine cap is already used up')}
+                  <AlertTriangle className="size-3.5" /> {t('the-five-day-monthly-fine-cap-is-already-used-up')}
                 </p>
               )}
               {preview.expired && (
                 <p className="mt-2 flex items-center gap-1.5 text-destructive">
-                  <AlertTriangle className="size-3.5" /> {t('مضت مدة المساءلة (30 يوماً) على هذه المخالفة', 'The 30-day accountability window has passed')}
+                  <AlertTriangle className="size-3.5" /> {t('the-30-day-accountability-window-has-passed')}
                 </p>
               )}
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>{t('إلغاء', 'Cancel')}</Button>
+            <Button variant="outline" onClick={() => setOpen(false)}>{t('cancel')}</Button>
             <Button disabled={busy || !preview || preview.expired || preview.overMonthlyCap} onClick={record}>
-              {t('تسجيل وإشعار', 'Record and notify')}
+              {t('record-and-notify')}
             </Button>
           </DialogFooter>
         </DialogContent>
