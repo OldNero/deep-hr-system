@@ -8,6 +8,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PayslipsPanel } from '@/components/payslips-panel';
 import { OpeningBalancePanel } from '@/components/opening-balance-panel';
+import { ViolationsTracker } from '@/components/violations/violations-panel';
 
 type Row = Record<string, any>;
 type ProfileProps = Record<string, any>;
@@ -45,6 +46,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
     ['contracts', 'العقود', 'Contracts'],
     ['documents', 'الوثائق', 'Documents'],
     ['attendance', 'الحضور', 'Attendance'],
+    ['violations', 'المخالفات', 'Violations'],
     ['leave', 'الإجازات', 'Leave'],
     ['advances', 'السلف', 'Advances'],
     ['deductions', 'الحسميات', 'Deductions'],
@@ -333,6 +335,17 @@ export function EmployeeProfilePage(props: ProfileProps) {
                 </CardContent>
               </Card>
             )}
+          </TabsContent>
+
+          <TabsContent value="violations">
+            <ViolationsTracker
+              employeeId={emp.id}
+              api={api}
+              t={t}
+              money={money}
+              fmtDate={fmtDate}
+              isAdmin={isAdmin}
+            />
           </TabsContent>
 
           <TabsContent value="payslips">

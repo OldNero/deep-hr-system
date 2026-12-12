@@ -1,5 +1,6 @@
 import {type Translator} from '../i18n';
 import React from 'react';
+import { AttendanceViolations } from '@/components/violations/attendance-violations';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
@@ -339,6 +340,16 @@ export function AttendancePage(props: Props) {
             {statCard(t('late-minutes-2'), stats.lateMin, t('across-days', [stats.lateDays]))}
             {statCard(t('attendance-rate'), stats.rate == null ? '—' : `${stats.rate}%`, t('of-recorded-days'))}
           </div>
+
+          <AttendanceViolations
+            from={payrollBounds(attMonth).start}
+            to={payrollBounds(attMonth).end}
+            t={t as any}
+            employeeName={(id: string) => { const employee = findEmployee(id); return employee ? name(employee) : id; }}
+            isAdmin={isAdmin}
+            post={post}
+            refresh={refresh}
+          />
 
           {isAdmin && (
             <div className="flex flex-col gap-1.5">
