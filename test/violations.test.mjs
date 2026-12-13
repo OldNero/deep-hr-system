@@ -230,3 +230,18 @@ test('cancelling a violation reverses its deduction unless payroll already ran',
   const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
   assert.equal(deduction.status, 'reversed');
 });
+
+test('deciding the case approves the deduction that waited for the investigation', () => {
+  const { db, employee } = fixture();
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  assert.equal(result.event.deductionStatus, 'draft');
+  transitionViolation(db, result.event.id, 'investigate', { note: 'سماع أقوال العامل' }, { updateRecord });
+  const decided = transitionViolation(db, result.event.id, 'decide', {}, { updateRecord });
+  assert.equal(decided.status, 'decided');
+  assert.equal(decided.deductionStatus, 'approved');
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'approved');
+  const summary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(2)) });
+  assert.equal(summary.deductedHalala, result.event.amountHalala);
+  assert.equal(summary.pendingDeductionHalala, 0);
+});

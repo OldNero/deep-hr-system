@@ -341,7 +341,7 @@ export function recordViolation(db, input, { createRecord, updateRecord, audit, 
 }
 
 /** Changes the lifecycle state, keeping the audit trail on every step. */
-export function transitionViolation(db, id, action, input, { audit, updateRecord } = {}) {
+export function transitionViolation(db, id, action, input, { audit, updateRecord, user } = {}) {
   const event = findEvent(db, id);
   if (!event) throw new ViolationError('المخالفة غير موجودة / Violation not found', 404, 'NOT_FOUND');
   if (action === 'cancel') {
@@ -363,7 +363,27 @@ export function transitionViolation(db, id, action, input, { audit, updateRecord
     return next;
   }
   if (action === 'decide') {
-    const next = updateEvent(db, id, { status: 'decided', decidedAt: nowStamp(), decidedBy: input.decidedBy || null, deductionId: input.deductionId || null });
+    // The investigation is what unlocks a fine that was too large to impose on
+    // its own, so deciding the violation also approves its waiting deduction.
+    let deductionApproved = false;
+    if (event.deductionId && updateRecord) {
+      const row = db.prepare('SELECT data FROM deductions WHERE id = ?').get(event.deductionId);
+      if (row && JSON.parse(row.data).status === 'draft') {
+        updateRecord(db, 'deductions', event.deductionId, {
+          status: 'approved',
+          approvedBy: user?.id || input.decidedBy || null,
+          approvedAt: nowStamp(),
+        }, { audit, internal: true });
+        deductionApproved = true;
+      }
+    }
+    const next = updateEvent(db, id, {
+      status: 'decided',
+      decidedAt: nowStamp(),
+      decidedBy: input.decidedBy || user?.id || null,
+      deductionId: event.deductionId || input.deductionId || null,
+      deductionStatus: deductionApproved ? 'approved' : event.deductionStatus,
+    });
     audit?.({ action: 'violation.decided', entity: 'violations', recordId: id, details: { deductionId: next.deductionId } });
     return next;
   }
@@ -585,7 +605,8 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
     return { data: result, status: result.created ? 201 : 200 };
   }
   if (method === 'POST' && id && ['investigate', 'decide', 'cancel'].includes(action)) {
-    return { data: transitionViolation(db, id, action, body, { audit, updateRecord }) };
+    return { data: transitionViolation(db, id, action, body, { audit, updateRecord, user }) };
   }
   throw new ViolationError('إجراء غير معروف / Unknown action', 404, 'ACTION');
 }
+
