@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../server/db.mjs';
-import { initBusiness, createRecord, listRecords } from '../server/business.mjs';
+import { initBusiness, createRecord, listRecords, updateRecord } from '../server/business.mjs';
 import {
   absenceRowForRun,
   absenceRuns,
@@ -188,4 +188,45 @@ test('the lifecycle keeps an audit trail and a monthly summary', () => {
   assert.equal(summary.count, 1);
   assert.equal(summary.amountHalala, 1000);
   assert.equal(summary.remainingDays, 5);
+});
+
+// The payroll fills its "violations and penalties" line from the approved
+// deductions of the period, so a recorded fine has to land there by itself.
+test('a monetary violation posts an approved deduction in its own month', () => {
+  const { db, employee } = fixture();
+  const day = dayAgo(2);
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: day }, { createRecord, updateRecord });
+  assert.ok(result.event.deductionId);
+  assert.equal(result.event.deductionStatus, 'approved');
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.category, 'disciplinary');
+  assert.equal(deduction.amountHalala, 1000);
+  assert.equal(deduction.period, monthOf(day));
+  assert.equal(deduction.status, 'approved');
+  assert.equal(deduction.sourceViolationId, result.event.id);
+  // Exactly the rows the payroll run reads for the period.
+  const payable = listRecords(db, 'deductions').filter(row => row.employeeId === employee.id && row.period === monthOf(day) && ['approved', 'posted'].includes(row.status));
+  assert.equal(payable.length, 1);
+});
+
+test('a fine above one day of wage waits in draft for the investigation', () => {
+  const { db, employee } = fixture();
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'organisation', rowNo: 8, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  assert.equal(result.event.requiresInvestigation, true);
+  assert.equal(result.event.deductionStatus, 'draft');
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'draft');
+  const summary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(2)) });
+  assert.equal(summary.pendingDeductionHalala, result.event.amountHalala);
+  assert.equal(summary.deductedHalala, 0);
+});
+
+test('cancelling a violation reverses its deduction unless payroll already ran', () => {
+  const { db, employee } = fixture();
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  const cancelled = transitionViolation(db, result.event.id, 'cancel', { reason: 'تسوية ودية' }, { updateRecord });
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.deductionReleased, true);
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'reversed');
 });

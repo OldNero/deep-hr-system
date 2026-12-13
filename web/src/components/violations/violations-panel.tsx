@@ -99,12 +99,13 @@ export function ViolationsTracker({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-5">
         {[
           [t('this-month'), forDisplay(summary?.count)],
           [t('fine-days'), `${forDisplay(summary?.fineDays)} / ${forDisplay(summary?.fineCapDays ?? 5)}`],
           [t('left-this-month'), forDisplay(summary?.remainingDays)],
           [t('need-investigation'), forDisplay(summary?.requiringInvestigation)],
+          [t('fines-deducted'), summary?.deductedHalala ? money(summary.deductedHalala) : '—'],
         ].map(([label, value]) => (
           <Card key={String(label)}>
             <CardContent className="px-4">
@@ -158,7 +159,14 @@ export function ViolationsTracker({
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{event.occurrenceLabelAr}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{event.penalty}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs tabular-nums" dir="ltr">{event.amountHalala ? money(event.amountHalala) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">
+                    <span className="tabular-nums" dir="ltr">{event.amountHalala ? money(event.amountHalala) : '—'}</span>
+                    {event.deductionId && (
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        {event.deductionStatus === 'draft' ? t('awaiting-investigation-before-deduction') : event.deductionStatus === 'reversed' ? t('deduction-reversed') : t('posts-to-payroll')}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell><Badge variant={STATUS[event.status]?.tone || 'outline'}>{STATUS[event.status]?.ar || event.status}</Badge></TableCell>
                   <TableCell>
                     {isAdmin && event.status !== 'decided' && event.status !== 'cancelled' && (

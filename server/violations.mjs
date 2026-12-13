@@ -240,7 +240,59 @@ function notify(db, createRecord, event, employee) {
  * Records a violation once. The record is idempotent by `dedupeKey`, so running
  * detection twice over the same attendance day cannot double-penalise.
  */
-export function recordViolation(db, input, { createRecord, audit } = {}) {
+/**
+ * Posts the monetary part of a violation as a deduction, which is exactly what
+ * the payroll run reads to fill its "violations and penalties" line. Fines above
+ * one day's wage stay in draft: the law asks for an investigation before they are
+ * imposed, so they must be approved by a human afterwards.
+ */
+export function postViolationDeduction(db, event, { createRecord, updateRecord, audit, user } = {}) {
+  if (!createRecord || !updateRecord) return null;
+  if (event.deductionId) return null;
+  if (!(Number(event.amountHalala) > 0)) return null;
+  const draft = {
+    employeeId: event.employeeId,
+    category: 'disciplinary',
+    amountHalala: Number(event.amountHalala),
+    period: dateOnly(event.occurredAt).slice(0, 7),
+    penaltyHalala: Number(event.penaltyHalala) || 0,
+    absenceComponentHalala: Number(event.absenceHalala) || 0,
+    absenceDays: Number(event.absenceDays) || 0,
+    violationCode: event.rowKey,
+    violationRepeat: String(event.occurrence || ''),
+    legalBasis: `${event.titleAr} — ${event.textAr}`.slice(0, 900),
+    sourceViolationId: event.id,
+    notes: event.notes || '',
+  };
+  const created = createRecord(db, 'deductions', draft, { audit });
+  const approved = event.requiresInvestigation ? created : updateRecord(db, 'deductions', created.id, {
+    status: 'approved',
+    approvedBy: user?.id || null,
+    approvedAt: nowStamp(),
+  }, { audit, internal: true });
+  return updateEvent(db, event.id, {
+    deductionId: approved.id,
+    deductionStatus: approved.status || 'draft',
+    deductionPeriod: draft.period,
+    deductionAwaitingInvestigation: Boolean(event.requiresInvestigation),
+  });
+}
+
+/** The payroll locks posted deductions, so only unposted ones can be released. */
+function releaseViolationDeduction(db, event, { updateRecord, audit } = {}) {
+  if (!event?.deductionId || !updateRecord) return null;
+  const row = db.prepare('SELECT id, data FROM deductions WHERE id = ?').get(event.deductionId);
+  if (!row) return null;
+  const status = JSON.parse(row.data).status;
+  if (['posted', 'reversed'].includes(status)) return null;
+  return updateRecord(db, 'deductions', event.deductionId, {
+    status: 'reversed',
+    reversedAt: nowStamp(),
+    reversedReason: 'ألغيت المخالفة المرتبطة / Linked violation cancelled',
+  }, { audit, internal: true });
+}
+
+export function recordViolation(db, input, { createRecord, updateRecord, audit, user } = {}) {
   const employee = db.prepare('SELECT id FROM employees WHERE id = ?').get(input.employeeId);
   if (!employee) throw new ViolationError('الموظف غير موجود / Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
   const employeeRecord = input.employee || {};
@@ -283,17 +335,25 @@ export function recordViolation(db, input, { createRecord, audit } = {}) {
     dedupeKey,
   });
   if (createRecord) notify(db, createRecord, event, employeeRecord);
-  audit?.({ action: 'violation.recorded', entity: 'violations', recordId: event.id, details: { employeeId: event.employeeId, rowKey: event.rowKey, occurrence: event.occurrence, amountHalala: event.amountHalala } });
-  return { event, created: true, preview };
+  const posted = postViolationDeduction(db, event, { createRecord, updateRecord, audit, user }) || event;
+  audit?.({ action: 'violation.recorded', entity: 'violations', recordId: posted.id, details: { employeeId: posted.employeeId, rowKey: posted.rowKey, occurrence: posted.occurrence, amountHalala: posted.amountHalala, deductionId: posted.deductionId || null } });
+  return { event: posted, created: true, preview };
 }
 
 /** Changes the lifecycle state, keeping the audit trail on every step. */
-export function transitionViolation(db, id, action, input, { audit } = {}) {
+export function transitionViolation(db, id, action, input, { audit, updateRecord } = {}) {
   const event = findEvent(db, id);
   if (!event) throw new ViolationError('المخالفة غير موجودة / Violation not found', 404, 'NOT_FOUND');
   if (action === 'cancel') {
     if (event.status === 'cancelled') return event;
-    const next = updateEvent(db, id, { status: 'cancelled', cancelledAt: nowStamp(), cancelReason: String(input.reason || '').slice(0, 500) });
+    const released = releaseViolationDeduction(db, event, { updateRecord, audit });
+    const next = updateEvent(db, id, {
+      status: 'cancelled',
+      cancelledAt: nowStamp(),
+      cancelReason: String(input.reason || '').slice(0, 500),
+      deductionStatus: released ? 'reversed' : event.deductionStatus,
+      deductionReleased: Boolean(released),
+    });
     audit?.({ action: 'violation.cancelled', entity: 'violations', recordId: id, details: { reason: next.cancelReason } });
     return next;
   }
@@ -321,6 +381,12 @@ export function violationSummary(db, { employeeId, month }) {
     fineCapDays: MAX_MONTHLY_FINE_DAYS,
     remainingDays: Math.max(0, MAX_MONTHLY_FINE_DAYS - fineDays),
     amountHalala: events.reduce((total, event) => total + (Number(event.amountHalala) || 0), 0),
+    deductedHalala: events
+      .filter(event => event.deductionId && ['approved', 'posted'].includes(event.deductionStatus))
+      .reduce((total, event) => total + (Number(event.amountHalala) || 0), 0),
+    pendingDeductionHalala: events
+      .filter(event => event.deductionId && event.deductionStatus === 'draft')
+      .reduce((total, event) => total + (Number(event.amountHalala) || 0), 0),
     requiringInvestigation: events.filter(event => event.requiresInvestigation).length,
     open: events.filter(event => event.status === 'recorded' || event.status === 'investigating').length,
     byEmployee: groupByEmployee(events),
@@ -447,7 +513,7 @@ export function detectAttendanceViolations(db, { from, to, employeeId, employees
 }
 
 /** Route handler for `/api/violations*`, injected with the shared helpers. */
-export function handleViolations({ db, user, method, parts, body, query, audit, now, createRecord, listRecords }) {
+export function handleViolations({ db, user, method, parts, body, query, audit, now, createRecord, updateRecord, listRecords }) {
   const [, id, action] = parts;
   const canManage = ['administrator', 'hr', 'hr_manager'].includes(String(user?.role || ''));
   if (method !== 'GET' && !canManage) throw new ViolationError('الإدارة فقط / Administrator only', 403, 'FORBIDDEN');
@@ -515,12 +581,11 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
       notes: body.notes,
       source: 'manual',
       allowOverCap: false,
-    }, { createRecord, audit });
+    }, { createRecord, updateRecord, audit, user });
     return { data: result, status: result.created ? 201 : 200 };
   }
   if (method === 'POST' && id && ['investigate', 'decide', 'cancel'].includes(action)) {
-    return { data: transitionViolation(db, id, action, body, { audit }) };
+    return { data: transitionViolation(db, id, action, body, { audit, updateRecord }) };
   }
   throw new ViolationError('إجراء غير معروف / Unknown action', 404, 'ACTION');
 }
-

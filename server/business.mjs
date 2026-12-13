@@ -888,7 +888,7 @@ if(method==='GET'&&collection==='bootstrap')return {data:bootstrap(db,user,{audi
 if(collection==='jobs'&&id==='run'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);const attendance=recalculateAttendance(db,{fromDate:addDays(dateOnly(now),-1),toDate:dateOnly(now),now,audit});return {data:{...runReminders(db,{audit,now}),retention:runRetention(db,{audit,now}),attendance}};}
 if(collection==='jobs'&&id==='health'&&method==='GET')return {data:jobHealth(db)};
 if(collection==='demo'&&id==='seed'&&method==='POST'){if(!isAdmin(user))fail('Administrator only',403);return {data:seedDemo(db,audit)};}
-if(collection==='violations')return handleViolations({db,user,method,parts,body,query,audit,now,createRecord,listRecords});
+if(collection==='violations')return handleViolations({db,user,method,parts,body,query,audit,now,createRecord,updateRecord,listRecords});
 if(collection==='payslips')return handlePayslips({db,user,method,path,body,query,audit});
 if(collection==='payroll'&&action==='payslips')return handlePayrollPayslips({db,user,method,path,body,audit});
 if(collection==='eosb')return handleEosb({db,user,method,path,body,query,audit,now,leaveBalance,updateEmployee:(database,employeeId,input,options)=>updateRecord(database,'employees',employeeId,input,options)});
