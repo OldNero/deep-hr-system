@@ -36,6 +36,10 @@ The production deploy path is the GitHub Actions workflow described in [deploy/R
 
 Stop scheduled changes; take and verify an encrypted backup; preserve source, lockfile and the current build; run tests and schema migration against a restored copy; build and start the upgrade; check health and owner workflows. Do not run two application versions against the same DB during migrations. On failure, stop the new process, restore the verified backup into a new target, point configuration to that target and run the preserved source/build. Reconcile any writes made after the backup before reopening business operations. Preserve old keys, payroll snapshots and issued documents throughout.
 
+## Live deployment
+
+Production is served at **https://84.8.115.58.nip.io/** on the Oracle host `84.8.115.58` (nip.io maps the hostname back to that IP, which gives the certificate a name to match). Deploys run from the `Oracle build and deploy` GitHub Actions workflow on every push to `main`; the job builds and tests in `/opt/deep-hr-build`, backs up `/opt/deep-hr-system` into `backups/pre-deploy-<timestamp>.tar.gz`, rsyncs the build, restarts `deep-hr` and requires `http://127.0.0.1:4310/api/health` to answer before it reports success. Verify a release by comparing the `assets/index-*.js` hash served at the root with `web/dist/index.html` in the deployed commit.
+
 ## Access handover
 
 The actual company database is left unenrolled. Its owner creates the first administrator at the private local setup screen. No owner identity, company registration number, bank data, signatory or password has been invented. Create named viewers using deliberate branch/module/field grants; export and printing require explicit grants. Enroll TOTP, store recovery procedures with the owner, test deactivation of another account, and verify that the last active administrator cannot be disabled.
