@@ -444,6 +444,31 @@ export function createApplication(options={}){
         const customField=url.searchParams.get('customField'),customValue=url.searchParams.get('customValue');if(customField&&customValue)filtered=filtered.filter(row=>String(row.customValues?.[customField]??'').toLowerCase().includes(customValue.toLowerCase()));const sponsorship=url.searchParams.get('sponsorship');if(sponsorship&&collection==='employees')filtered=filtered.filter(r=>{const transfer=String(r.servicesTransfer??'').replace(/[\u2700-\u27BF\uFE0F\u2600-\u26FF]/g,'').replace(/\s+/g,' ').trim(),saudi=/سعود/.test(String(r.nationality??'')),under=!saudi&&(transfer==='تحت الكفالة'||transfer==='مكتمل');return sponsorship==='under'?under:!under;});const selectedIds=url.searchParams.get('ids');if(selectedIds){const ids=new Set(selectedIds.split(','));filtered=filtered.filter(r=>ids.has(r.id));}const search=url.searchParams.get('search')?.toLowerCase();if(search)filtered=filtered.filter(r=>JSON.stringify(r).toLowerCase().includes(search));const period=url.searchParams.get('period')||url.searchParams.get('month'),dateRange=validateReportRange(url.searchParams.get('fromDate'),url.searchParams.get('toDate'));if(dateRange){if(collection!=='attendance'||period)fail('Choose an attendance date range or a calendar month, not both / اختر فترة حضور أو شهراً واحداً');filtered=filtered.filter(r=>inAttendancePeriod(r,dateRange));}if(period){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))fail('Invalid report month');filtered=filtered.filter(r=>collection==='employees'?(!r.joinDate||r.joinDate<=period+'-31')&&(!r.endDate||r.endDate>=period+'-01'):collection==='leave'?r.startDate<=period+'-31'&&r.endDate>=period+'-01':String(r.period||r.workDate||r.businessDate||r.requestDate||r.expiryDate||r.at||r.createdAt||'').startsWith(period));}
         const company=getSetting(db,'company'),report=prepareReport({records:filtered,collection,company,language:url.searchParams.get('lang')||user.language,branch,period:dateRange?dateRange.fromDate+' — '+dateRange.toDate:period,employees:project(db,user,listRecords(db,'employees'),'employees'),branches:project(db,user,listRecords(db,'branches'),'branches'),departments:listRecords(db,'departments'),jobs:listRecords(db,'jobs'),customFields:project(db,user,listRecords(db,'customFields'),'customFields')});audit({action:'report.exported',entity:collection,details:{rows:filtered.length,format}});if(format==='csv')return respond(report.csv,200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${collection}-${new Date().toISOString().slice(0,10)}.csv"`},true);const {renderIssued,createPdf}=await import('./printing.mjs'),html=renderIssued(reportDocument(report,company),company);return respond(format==='pdf'?await createPdf(html):html,200,{'Content-Type':format==='pdf'?'application/pdf':'text/html; charset=utf-8'},true);
       }
+      if(pathname==='/api/attendance/export.xlsx'&&method==='GET'){
+        // Attendance export for a chosen period and set of employees. The same
+        // filters the screen uses, but written as one workbook instead of a table.
+        if(!user.permissions.exports)fail('Export permission is required / يتطلب صلاحية التصدير',403);
+        if(!canModule(user,'attendance'))fail('Module access denied / لا يوجد وصول لوحدة الحضور',403);
+        const fromDate=url.searchParams.get('fromDate'),toDate=url.searchParams.get('toDate');
+        const range=validateReportRange(fromDate,toDate);
+        if(!range)fail('Choose the export period / اختر فترة التصدير');
+        const ids=(url.searchParams.get('ids')||'').split(',').map(value=>value.trim()).filter(Boolean);
+        const language=url.searchParams.get('lang')==='en'?'en':'ar';
+        const branches=listRecords(db,'branches');
+        const {collectAttendanceExport,attendanceExportWorkbook,attendanceExportFilename}=await import('./attendance-export.mjs');
+        const rows=collectAttendanceExport(db,{
+          ...range,
+          employeeIds:ids,
+          employees:project(db,user,listRecords(db,'employees'),'employees'),
+          lang:language,
+          branchName:id=>{const found=branches.find(branch=>branch.id===id);return found?(language==='en'?found.nameEn||found.nameAr:found.nameAr||found.nameEn)||'':'';},
+        });
+        if(!rows.length)fail('No attendance records in that period / لا توجد سجلات حضور في هذه الفترة',404);
+        const buffer=await attendanceExportWorkbook(rows,{...range,lang:language,company:getSetting(db,'company')});
+        const filename=attendanceExportFilename(range.fromDate,range.toDate);
+        audit({action:'attendance.exported',entity:'attendance',details:{fromDate:range.fromDate,toDate:range.toDate,employees:ids.length||'all',rows:rows.length}});
+        return respond(buffer,200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,'Cache-Control':'private, no-store'},true);
+      }
       if(/^\/api\/templates\/[^/]+\/word-pdf$/.test(pathname)&&method==='POST'){
         if(!user.permissions.print||!user.permissions.exports)fail('Document output permission is required / يتطلب صلاحية إخراج المستند',403);
         const id=pathname.split('/')[3],template=listRecords(db,'templates').find(record=>record.id===id);

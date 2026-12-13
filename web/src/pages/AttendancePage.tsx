@@ -2,6 +2,8 @@ import {type Translator} from '../i18n';
 import React from 'react';
 import { AttendanceViolations } from '@/components/violations/attendance-violations';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { AttendanceExportDialog } from '@/components/attendance-export-dialog';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -65,6 +67,7 @@ export function AttendancePage(props: Props) {
   } = props;
 
   const today = dateToday();
+  const [exportOpen, setExportOpen] = React.useState(false);
   const attendanceRows = safeRows(data.attendance).filter(
     (row: Row) => row.status !== 'archived' && (branch === 'all' || findEmployee(row.employeeId)?.branchId === branch),
   );
@@ -255,6 +258,11 @@ export function AttendancePage(props: Props) {
         actions={(
           <>
             {isAdmin && (
+              <Button variant="outline" onClick={() => setExportOpen(true)}>
+                <Download /> {t('export-excel')}
+              </Button>
+            )}
+            {isAdmin && (
               <Button variant="outline" onClick={() => { setDialog({ kind: 'recalculate' }); setForm({ fromDate: dateToday(), toDate: dateToday(), reason: '' }); }}>
                 <RefreshCw /> {t('recalculate')}
               </Button>
@@ -265,6 +273,21 @@ export function AttendancePage(props: Props) {
           </>
         )}
       />
+      {exportOpen && (
+        <AttendanceExportDialog
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          employees={scopedEmployees.map((row: Row) => ({
+            id: String(row.id),
+            nameAr: row.nameAr,
+            nameEn: row.nameEn,
+            iqamaNumber: row.iqamaNumber,
+          }))}
+          lang={lang}
+          t={t}
+          today={dateToday()}
+        />
+      )}
 
       <Tabs value={attView} onValueChange={setAttView} className="mb-4">
         <TabsList variant="line" className="mb-0 h-auto! w-full flex-nowrap justify-start gap-x-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
