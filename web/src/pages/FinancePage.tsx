@@ -1,6 +1,6 @@
 import {type Translator} from '../i18n';
 import React from 'react';
-import { Info, LockKeyhole, Plus, ShieldCheck } from 'lucide-react';
+import { Info, Plus, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,6 @@ const TABS: [string, string, string][] = [
   ['advances', 'السلف', 'Advances'],
   ['deductions', 'الحسميات', 'Deductions'],
   ['shortages', 'عجز الصندوق', 'Cash shortages'],
-  ['payroll', 'مسير الرواتب', 'Payroll'],
 ];
 
 export function FinancePage({
@@ -92,13 +91,6 @@ export function FinancePage({
           <span>{t('a-cash-shortage-record-creates-neither-employee-debt')}</span>
         </div>
       )}
-      {collection === 'payroll' && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-950/30 dark:text-amber-200">
-          <LockKeyhole className="mt-0.5 size-4 shrink-0" />
-          <span>{t('payroll-is-a-preparation-and-reconciliation-worksheet')}</span>
-        </div>
-      )}
-
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value]) => (
           <Card key={String(label)} className="gap-0 py-0">

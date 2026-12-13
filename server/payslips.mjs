@@ -186,7 +186,7 @@ function payslipPayload({ payroll, line, employee, db, user }) {
     earnings: earningsRows(line, employee).map(([key, labelAr, labelEn, amountHalala]) => ({ key, labelAr, labelEn, amountHalala })),
     deductions: deductionRows(line).map(([key, labelAr, labelEn, amountHalala]) => ({ key, labelAr, labelEn, amountHalala })),
     attendance: line.basis?.attendance || null,
-    explanation: line.explanation || '',
+    explanation: '',
     issuedAt: stamp(),
     issuedBy: user?.id || null,
     payrollStatus: payroll.status,
@@ -395,7 +395,6 @@ export function payslipHtml(payslip) {
   <table><thead><tr><th>الاستقطاعات / Deductions</th><th>المبلغ</th></tr></thead><tbody>${deductions.length ? deductions.map((item) => row(item.labelAr, item.labelEn, item.amountHalala)).join('') : '<tr><td colspan="2">لا توجد استقطاعات</td></tr>'}<tr><th>إجمالي الاستقطاعات</th><th class="amount">${esc(money(payslip.amounts.deductionsHalala))}</th></tr></tbody></table></div>
   <div class="total"><span>صافي الراتب المستحق / Net pay</span><b>${esc(moneyAr(payslip.amounts.netHalala))}</b></div>
   <div class="attendance"><div><span>أيام العمل</span><b>${esc(attendance.scheduledDays ?? '—')}</b></div><div><span>الغياب</span><b>${esc(attendance.absentDays ?? '—')}</b></div><div><span>إجازة غير مدفوعة</span><b>${esc(attendance.unpaidLeaveDays ?? '—')}</b></div><div><span>التأخير (دقائق)</span><b>${esc(attendance.lateMinutes ?? '—')}</b></div><div><span>عمل إضافي (دقائق)</span><b>${esc(attendance.overtimeMinutes ?? '—')}</b></div></div>
-  ${payslip.explanation ? `<div class="note">${esc(payslip.explanation)}</div>` : ''}
   <div class="foot"><span>${esc(company.nameAr || company.nameEn || '')} · ${esc(payslip.period)} · v${esc(payslip.version)}</span><span>${esc(payslip.id)}</span></div>
   </body></html>`;
 }
