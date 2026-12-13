@@ -43,6 +43,15 @@ export class ViolationError extends Error {
   }
 }
 
+/** A payroll month whose payslips are frozen can no longer absorb a new fine. */
+export function payrollPeriodLocked(db, period) {
+  if (!/^\d{4}-\d{2}$/.test(String(period || ''))) return false;
+  const row = db
+    .prepare("SELECT COUNT(*) AS count FROM payroll WHERE json_extract(data,'$.period') = ? AND json_extract(data,'$.status') IN ('locked','settled','paid')")
+    .get(period);
+  return Number(row?.count || 0) > 0;
+}
+
 export function violationKey(sectionKey, rowNo) {
   return `${sectionKey}:${Number(rowNo)}`;
 }
@@ -250,6 +259,10 @@ export function postViolationDeduction(db, event, { createRecord, updateRecord, 
   if (!createRecord || !updateRecord) return null;
   if (event.deductionId) return null;
   if (!(Number(event.amountHalala) > 0)) return null;
+  // The fine belongs to the month of the violation. If that payroll is already
+  // locked its payslips are frozen, so the deduction may only be parked: the
+  // month has to be reopened (or the fine moved) before it can be deducted.
+  const lockedPeriod = payrollPeriodLocked(db, dateOnly(event.occurredAt).slice(0, 7));
   const draft = {
     employeeId: event.employeeId,
     category: 'disciplinary',
@@ -265,16 +278,18 @@ export function postViolationDeduction(db, event, { createRecord, updateRecord, 
     notes: event.notes || '',
   };
   const created = createRecord(db, 'deductions', draft, { audit });
-  const approved = event.requiresInvestigation ? created : updateRecord(db, 'deductions', created.id, {
+  const mayApprove = !event.requiresInvestigation && !lockedPeriod;
+  const approved = mayApprove ? updateRecord(db, 'deductions', created.id, {
     status: 'approved',
     approvedBy: user?.id || null,
     approvedAt: nowStamp(),
-  }, { audit, internal: true });
+  }, { audit, internal: true }) : created;
   return updateEvent(db, event.id, {
     deductionId: approved.id,
     deductionStatus: approved.status || 'draft',
     deductionPeriod: draft.period,
     deductionAwaitingInvestigation: Boolean(event.requiresInvestigation),
+    deductionLockedPeriod: lockedPeriod,
   });
 }
 
@@ -369,12 +384,17 @@ export function transitionViolation(db, id, action, input, { audit, updateRecord
     if (event.deductionId && updateRecord) {
       const row = db.prepare('SELECT data FROM deductions WHERE id = ?').get(event.deductionId);
       if (row && JSON.parse(row.data).status === 'draft') {
-        updateRecord(db, 'deductions', event.deductionId, {
-          status: 'approved',
-          approvedBy: user?.id || input.decidedBy || null,
-          approvedAt: nowStamp(),
-        }, { audit, internal: true });
-        deductionApproved = true;
+        const locked = Boolean(event.deductionLockedPeriod) || payrollPeriodLocked(db, JSON.parse(row.data).period);
+        if (locked) {
+          audit?.({ action: 'violation.deduction_locked', entity: 'violations', recordId: id, details: { deductionId: event.deductionId, period: JSON.parse(row.data).period } });
+        } else {
+          updateRecord(db, 'deductions', event.deductionId, {
+            status: 'approved',
+            approvedBy: user?.id || input.decidedBy || null,
+            approvedAt: nowStamp(),
+          }, { audit, internal: true });
+          deductionApproved = true;
+        }
       }
     }
     const next = updateEvent(db, id, {
@@ -609,4 +629,3 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
   }
   throw new ViolationError('إجراء غير معروف / Unknown action', 404, 'ACTION');
 }
-

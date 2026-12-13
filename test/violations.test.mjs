@@ -245,3 +245,18 @@ test('deciding the case approves the deduction that waited for the investigation
   assert.equal(summary.deductedHalala, result.event.amountHalala);
   assert.equal(summary.pendingDeductionHalala, 0);
 });
+
+test('a fine for a locked payroll month is parked, never silently deducted', () => {
+  const { db, employee } = fixture();
+  const day = dayAgo(2);
+  const payroll = createRecord(db, 'payroll', { period: monthOf(day) });
+  updateRecord(db, 'payroll', payroll.id, { status: 'locked' }, { audit: () => {}, internal: true });
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: day }, { createRecord, updateRecord });
+  assert.equal(result.event.deductionLockedPeriod, true);
+  assert.equal(result.event.deductionStatus, 'draft');
+  // Deciding the case cannot force it into a month whose payslips are frozen.
+  const decided = transitionViolation(db, result.event.id, 'decide', {}, { updateRecord });
+  assert.equal(decided.deductionStatus, 'draft');
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'draft');
+});
