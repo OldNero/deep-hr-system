@@ -8,9 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 type Row = Record<string, any>;
 
 /**
- * The attendance page's violation radar: scans the visible payroll period for
- * late arrivals, early departures and unexcused absence, records what the
- * schedule covers, and raises a notification for each new event.
+ * The violations page radar: scans the visible payroll period for late
+ * arrivals, early departures and unexcused absence, and records what the
+ * schedule covers.
  */
 export function AttendanceViolations({
   from, to, t, employeeName, isAdmin, post, refresh,

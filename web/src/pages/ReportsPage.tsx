@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { MonthPicker } from '@/components/month-picker';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -83,7 +83,7 @@ export function ReportsPage(props: Props) {
             <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[180px_220px_1fr] lg:items-end">
               <label className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">{t('period')}</span>
-                <Input type="month" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} />
+                <MonthPicker lang={lang} value={dateFilter} onChange={setDateFilter} className="w-full max-w-40" ariaLabel={t('period')} />
               </label>
               <label className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">{t('branch')}</span>

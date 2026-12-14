@@ -1,6 +1,5 @@
 import {type Translator} from '../i18n';
 import React from 'react';
-import { AttendanceViolations } from '@/components/violations/attendance-violations';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { Download } from 'lucide-react';
 import { AttendanceExportDialog } from '@/components/attendance-export-dialog';
@@ -9,7 +8,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
+import { MonthPicker } from '@/components/month-picker';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AttendanceChannels } from '@/attendance-channels';
 import { attendanceCounts, attendanceKind, isManualAttendance, type AttendanceRecordLike } from '@/attendance-view';
@@ -341,12 +340,12 @@ export function AttendancePage(props: Props) {
                   </>
                 )}
                 {attView !== 'week' && (
-                  <Input
-                    type="month"
+                  <MonthPicker
+                    lang={lang}
                     className="w-36"
-                    aria-label={payrollStartDay > 1 ? t('payroll-period-month') : t('month')}
+                    ariaLabel={payrollStartDay > 1 ? t('payroll-period-month') : t('month')}
                     value={attMonth}
-                    onChange={(event) => { if (event.target.value) setAttMonth(event.target.value); }}
+                    onChange={(value) => { if (value) setAttMonth(value); }}
                   />
                 )}
               </div>
@@ -363,16 +362,6 @@ export function AttendancePage(props: Props) {
             {statCard(t('late-minutes-2'), stats.lateMin, t('across-days', [stats.lateDays]))}
             {statCard(t('attendance-rate'), stats.rate == null ? '—' : `${stats.rate}%`, t('of-recorded-days'))}
           </div>
-
-          <AttendanceViolations
-            from={payrollBounds(attMonth).start}
-            to={payrollBounds(attMonth).end}
-            t={t as any}
-            employeeName={(id: string) => { const employee = findEmployee(id); return employee ? name(employee) : id; }}
-            isAdmin={isAdmin}
-            post={post}
-            refresh={refresh}
-          />
 
           {isAdmin && (
             <div className="flex flex-col gap-1.5">

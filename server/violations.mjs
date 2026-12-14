@@ -214,37 +214,6 @@ function updateEvent(db, id, patch) {
   return data;
 }
 
-function notify(db, createRecord, event, employee) {
-  const name = employee.nameAr || employee.nameEn || employee.name || '';
-  const titleAr = `مخالفة: ${event.titleAr} — ${event.occurrenceLabelAr}`;
-  const titleEn = `Violation: ${event.textEn || event.textAr} (${event.occurrenceLabelEn})`;
-  const amount = event.amountHalala ? `${(event.amountHalala / 100).toFixed(2)}` : '0.00';
-  createRecord(db, 'notifications', {
-    kind: 'violation',
-    employeeId: event.employeeId,
-    employeeNameAr: employee.nameAr || employee.nameEn,
-    employeeNameEn: employee.nameEn || employee.nameAr,
-    sourceId: event.id,
-    sourceKey: `violation:${event.id}`,
-    dedupeKey: `violation:${event.dedupeKey}:inapp`,
-    recipientId: null,
-    status: 'unread',
-    urgency: event.terminated ? 'critical' : 'warning',
-    channel: 'inapp',
-    classification: 'general',
-    titleAr,
-    titleEn,
-    bodyAr: `${name} — ${event.textAr} — ${event.occurrenceLabelAr} — ${event.penaltyAr} (${amount} ر.س.)`,
-    bodyEn: `${name} — ${event.textEn || event.textAr} — ${event.occurrenceLabelEn} — ${event.penalty} (${amount} SAR)`,
-    occurredAt: event.occurredAt,
-    rowKey: event.rowKey,
-    occurrence: event.occurrence,
-    penalty: event.penalty,
-    amountHalala: event.amountHalala,
-    requiresInvestigation: event.requiresInvestigation,
-  }, { internal: true });
-}
-
 /**
  * Records a violation once. The record is idempotent by `dedupeKey`, so running
  * detection twice over the same attendance day cannot double-penalise.
@@ -330,7 +299,6 @@ export function recordViolation(db, input, { createRecord, updateRecord, audit, 
     textAr: preview.textAr,
     textEn: preview.textEn,
     occurredAt: input.occurredAt,
-    notifiedAt: nowStamp(),
     occurrence: preview.occurrence,
     occurrenceLabelAr: preview.occurrenceLabelAr,
     occurrenceLabelEn: preview.occurrenceLabelEn,
@@ -349,7 +317,6 @@ export function recordViolation(db, input, { createRecord, updateRecord, audit, 
     notes: String(input.notes || '').slice(0, 2000),
     dedupeKey,
   });
-  if (createRecord) notify(db, createRecord, event, employeeRecord);
   const posted = postViolationDeduction(db, event, { createRecord, updateRecord, audit, user }) || event;
   audit?.({ action: 'violation.recorded', entity: 'violations', recordId: posted.id, details: { employeeId: posted.employeeId, rowKey: posted.rowKey, occurrence: posted.occurrence, amountHalala: posted.amountHalala, deductionId: posted.deductionId || null } });
   return { event: posted, created: true, preview };

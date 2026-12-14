@@ -84,6 +84,15 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
     [data.employees],
   );
   const departments = useMemo(() => (Array.isArray(data.departments) ? data.departments : []), [data.departments]);
+  const deviceUsers = useMemo<Row[]>(() => {
+    const users = Array.isArray(directory?.device?.users) ? directory.device.users : [];
+    if (users.length) return users;
+    return employees.map((employee: Row) => ({
+      acNo: employee.zktecoId,
+      nameAr: employee.nameAr || employee.nameEn || '',
+      name: employee.nameEn || employee.nameAr || '',
+    }));
+  }, [directory, employees]);
 
   const client = (path: string, options?: RequestInit) => (api ? api(path, options) : Promise.reject(new Error('API unavailable')));
   const guarded = async (action: () => Promise<void>, success?: string) => {
@@ -180,8 +189,14 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
     }, t('employee-link-updated'));
 
   useEffect(() => {
-    if (tab === 'punches' && isAdmin) loadPunches();
-    if (tab === 'overrides' && isAdmin) loadOverrides();
+    if (tab === 'punches' && isAdmin) {
+      loadPunches();
+      if (!directory) loadDirectory();
+    }
+    if (tab === 'overrides' && isAdmin) {
+      loadOverrides();
+      if (!directory) loadDirectory();
+    }
     if (tab === 'employees' && isAdmin) loadDirectory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, isAdmin]);
@@ -677,8 +692,20 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
             <CardContent className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('employee-no')}</span>
-                  <Input value={punchForm.acNo} onChange={(event) => setPunchForm({ ...punchForm, acNo: event.target.value })} dir="ltr" />
+                  <span className="font-medium">{t('employee')}</span>
+                  <select
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                    value={punchForm.acNo}
+                    onChange={(event) => setPunchForm({ ...punchForm, acNo: event.target.value })}
+                    disabled={busy}
+                  >
+                    <option value="">{t('select')}</option>
+                    {deviceUsers.map((user: Row) => (
+                      <option key={user.acNo} value={user.acNo}>
+                        {user.acNo} — {user.nameAr || user.name || t('no-name')}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="grid gap-1 text-sm">
                   <span className="font-medium">{t('date')}</span>
@@ -704,7 +731,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                   <Input value={punchForm.note} onChange={(event) => setPunchForm({ ...punchForm, note: event.target.value })} />
                 </label>
               </div>
-              <Button type="button" onClick={addPunch} disabled={busy || punchForm.note.trim().length < 3}>
+              <Button type="button" onClick={addPunch} disabled={busy || !punchForm.acNo || punchForm.note.trim().length < 3}>
                 {t('add-punch')}
               </Button>
             </CardContent>
@@ -767,8 +794,20 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
             <CardContent className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{t('employee-no')}</span>
-                  <Input value={overrideForm.acNo} onChange={(event) => setOverrideForm({ ...overrideForm, acNo: event.target.value })} dir="ltr" />
+                  <span className="font-medium">{t('employee')}</span>
+                  <select
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                    value={overrideForm.acNo}
+                    onChange={(event) => setOverrideForm({ ...overrideForm, acNo: event.target.value })}
+                    disabled={busy}
+                  >
+                    <option value="">{t('select')}</option>
+                    {deviceUsers.map((user: Row) => (
+                      <option key={user.acNo} value={user.acNo}>
+                        {user.acNo} — {user.nameAr || user.name || t('no-name')}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="grid gap-1 text-sm">
                   <span className="font-medium">{t('date')}</span>
@@ -791,7 +830,7 @@ export function ZktecoPage({ lang, t, api, data, isAdmin }: Props) {
                   <Input value={overrideForm.note} onChange={(event) => setOverrideForm({ ...overrideForm, note: event.target.value })} />
                 </label>
               </div>
-              <Button type="button" onClick={addOverride} disabled={busy || overrideForm.note.trim().length < 3}>
+              <Button type="button" onClick={addOverride} disabled={busy || !overrideForm.acNo || overrideForm.note.trim().length < 3}>
                 {t('save-override')}
               </Button>
             </CardContent>

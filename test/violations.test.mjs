@@ -112,13 +112,19 @@ test('recording is idempotent by dedupe key', () => {
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM violation_events').get().n, 1);
 });
 
-test('a notification is raised for every recorded violation', () => {
+test('recording a violation does not raise a notification', () => {
   const { db, employee } = fixture();
   record(db, employee, { sectionKey: 'attendance', rowNo: 1, occurredAt: dayAgo(2) });
-  const notifications = listRecords(db, 'notifications').filter(item => item.kind === 'violation');
-  assert.equal(notifications.length, 1);
-  assert.equal(notifications[0].status, 'unread');
-  assert.match(notifications[0].titleAr, /مخالفة/);
+  assert.equal(listRecords(db, 'notifications').filter(item => item.kind === 'violation').length, 0);
+});
+
+test('startup removes legacy violation notifications', () => {
+  const { db, employee } = fixture();
+  const stamp = new Date().toISOString();
+  db.prepare('INSERT INTO notifications(id,data,version,employee_id,created_at,updated_at) VALUES (?,?,1,?,?,?)')
+    .run('legacy-violation', JSON.stringify({ kind: 'violation', status: 'unread', titleAr: 'مخالفة قديمة' }), employee.id, stamp, stamp);
+  initBusiness(db);
+  assert.equal(listRecords(db, 'notifications').filter(item => item.kind === 'violation').length, 0);
 });
 
 test('attendance rows map onto the schedule', () => {
