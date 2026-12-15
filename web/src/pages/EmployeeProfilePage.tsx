@@ -19,7 +19,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
   const {
     profile, data, t, lang, setLang, setProfile, initials, name, hasNewBadge,
     hasSupervisorBadge, can, checkNationalId, WarningBadge, branchName, Badge,
-    isAdmin, openForm, fmtDate, ageFrom, monthsSince, labelStatus, nationalityLabel,
+    isAdmin, openForm, fmtDate, ageFrom, labelStatus, nationalityLabel,
     profileHistory, money, setDocumentPreview, configs, profileTab,
     setProfileTab, setDialog, setForm, dateToday, openVacationForm,
     attendanceProfileStatuses, ResourceTable, api, post, currentUserId, refresh,
@@ -33,13 +33,27 @@ export function EmployeeProfilePage(props: ProfileProps) {
     .sort()[0];
   const serviceStart = contractStart || emp.joinDate;
   const empAge = ageFrom(emp.dateOfBirth);
-  const empMonths = monthsSince(emp.joinDate);
-  const tenure = empMonths == null
-    ? null
-    : ([
-        Math.floor(empMonths / 12) ? t('yr', [Math.floor(empMonths / 12)]) : '',
-        empMonths % 12 ? t('mo', [empMonths % 12]) : '',
-      ].filter(Boolean).join(' ') || null);
+  const tenure = (() => {
+    if (!serviceStart || !dateToday()) return null;
+    const [startYear, startMonth, startDay] = String(serviceStart).split('-').map(Number);
+    const [nowYear, nowMonth, nowDay] = String(dateToday()).split('-').map(Number);
+    if (![startYear, startMonth, startDay, nowYear, nowMonth, nowDay].every(Number.isFinite)) return null;
+    let years = nowYear - startYear;
+    let months = nowMonth - startMonth;
+    let days = nowDay - startDay;
+    if (days < 0) {
+      months -= 1;
+      const previousMonth = nowMonth === 1 ? 12 : nowMonth - 1;
+      const previousYear = nowMonth === 1 ? nowYear - 1 : nowYear;
+      days += new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate();
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+    if (years < 0) return null;
+    return t('y-m-d', [years, months, days]);
+  })();
 
   const tabs: [string, string, string][] = [
     ['overview', 'نظرة عامة', 'Overview'],
@@ -288,7 +302,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
                             {emp.leaveBalance.accrualStartBasis === 'contract'
                               ? t('accrual-starts-from-the-contract-dated')
                               : t('accrual-starts-from-the-joining-date')}{' '}
-                            <bdi>{fmtDate(emp.leaveBalance.accrualStartDate)}</bdi> · {t('1-75-days-per-completed-month-for-the-first-five-years')}
+                            <bdi>{fmtDate(emp.leaveBalance.accrualStartDate)}</bdi> · {t('21-days-yearly-accrued-daily-for-the-first-five-years')}
                           </>
                         )
                       : t('add-a-contract-or-joining-date-to-calculate-leave')}

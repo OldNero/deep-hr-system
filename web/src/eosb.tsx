@@ -24,6 +24,7 @@ const EXIT_REASONS = [
   { value: 'article_81_valid_cause', ar: 'إنهاء لعذر مشروع (المادة 81)', en: 'Article 81 valid cause' },
   { value: 'force_majeure', ar: 'قوة قاهرة', en: 'Force majeure' },
   { value: 'marriage_or_maternity_exit', ar: 'زواج أو وضع (المادة 87)', en: 'Marriage or maternity exit' },
+  { value: 'paid_vacation', ar: 'إجازة مدفوعة', en: 'Paid vacation' },
 ] as const;
 
 const STATUS_LABELS: Record<string, [string, string]> = {
@@ -115,6 +116,9 @@ function legalHint(reason: string, t: Translator): string {
   }
   if (reason === 'force_majeure') {
     return t('force-majeure-the-article-84-benefit-is-payable-in-full');
+  }
+  if (reason === 'paid_vacation') {
+    return t('paid-vacation-exit-the-end-of-service-benefit-is-calculated-in-full');
   }
   return t('article-84-half-a-month-for-each-of-the-first-five');
 }
@@ -235,6 +239,7 @@ export function EosbPage({
     hireDate: '',
     lastWorkingDay: todayRiyadh(),
     exitReason: 'resignation',
+    includeServiceBenefit: true,
     lastMonthlyWage: '',
     unpaidSalaryDays: '0',
     unusedLeaveDays: '0',
@@ -255,6 +260,10 @@ export function EosbPage({
   const [statusFilter, setStatusFilter] = useState('');
   const [editing, setEditing] = useState<Row | null>(null);
   const [confirming, setConfirming] = useState<{ kind: 'delete' | 'approve'; record: Row; markEmployeeEnded: boolean } | null>(null);
+  const [usePayrollSalary, setUsePayrollSalary] = useState(false);
+  const [payrollPeriod, setPayrollPeriod] = useState<Row | null>(null);
+  const [payrollLoading, setPayrollLoading] = useState(false);
+  const [payrollError, setPayrollError] = useState('');
   // Amounts the user typed by hand stay put when the legal calculator refreshes
   // the defaults for the untouched rows.
   const touched = useRef<Record<string, boolean>>({});
@@ -302,6 +311,7 @@ export function EosbPage({
       ...current,
       employeeId: employee.id,
       hireDate: employee.joinDate || '',
+      includeServiceBenefit: true,
       lastMonthlyWage: wage ? (wage / 100).toFixed(2) : '',
       unpaidSalaryDays: '0',
       unusedLeaveDays: '0',
@@ -330,15 +340,75 @@ export function EosbPage({
     hireDate: form.hireDate,
     lastWorkingDay: form.lastWorkingDay,
     exitReason: form.exitReason,
+    includeServiceBenefit: form.includeServiceBenefit !== false,
     lastMonthlyWage: sarToHalalas(form.lastMonthlyWage),
     unpaidSalaryDays: daysValue(form.unpaidSalaryDays),
     unusedLeaveDays: daysValue(form.unusedLeaveDays),
-  }), [form.employeeId, form.hireDate, form.lastWorkingDay, form.exitReason, form.lastMonthlyWage, form.unpaidSalaryDays, form.unusedLeaveDays]);
+  }), [form.employeeId, form.hireDate, form.lastWorkingDay, form.exitReason, form.includeServiceBenefit, form.lastMonthlyWage, form.unpaidSalaryDays, form.unusedLeaveDays]);
 
   function setAmount(name: string, value: string) {
     touched.current[name] = true;
     setForm(current => ({ ...current, [name]: value }));
   }
+
+  function applyPayrollPeriod(result: Row) {
+    const salary = Number(result?.salary?.grossHalala) || 0;
+    if (salary > 0) touched.current.lastMonthlyWage = true;
+    touched.current.amountSalary = true;
+    touched.current.amountOther = true;
+    touched.current.amountAdvance = true;
+    setForm(current => ({
+      ...current,
+      lastMonthlyWage: salary > 0 ? (salary / 100).toFixed(2) : current.lastMonthlyWage,
+      amountSalary: halalasToSar(result?.salaryDueHalala),
+      amountOther: halalasToSar(result?.penaltyTotalHalala),
+      amountAdvance: halalasToSar(result?.advanceHalala),
+      settlementDetails: {
+        ...(current.settlementDetails || {}),
+        salary: `${t('payroll-period')} ${result?.period || ''}`,
+        other_deductions: result?.penaltyTotalHalala ? `${t('payroll-period')} ${result?.period || ''}` : (current.settlementDetails?.other_deductions || ''),
+      },
+    }));
+  }
+
+  useEffect(() => {
+    if (!usePayrollSalary || !form.employeeId || !form.lastWorkingDay) {
+      setPayrollPeriod(null);
+      setPayrollError('');
+      setPayrollLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPayrollLoading(true);
+    const params = new URLSearchParams({ employeeId: form.employeeId, date: form.lastWorkingDay });
+    api(`/api/eosb/payroll-period?${params.toString()}`)
+      .then(result => {
+        if (cancelled) return;
+        setPayrollPeriod(result);
+        setPayrollError('');
+        applyPayrollPeriod(result);
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        setPayrollPeriod(null);
+        setPayrollError(error.message || t('unable-to-load-payroll-period'));
+      })
+      .finally(() => {
+        if (!cancelled) setPayrollLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [usePayrollSalary, form.employeeId, form.lastWorkingDay]);
+
+  const previewOverrides = useMemo(() => {
+    const result: Row = {};
+    if (touched.current.amountAnnualLeave) result.unusedLeaveAmount = sarToHalalas(form.amountAnnualLeave);
+    if (touched.current.amountSalary) result.unpaidSalaryAmount = sarToHalalas(form.amountSalary);
+    if (touched.current.amountBenefit) result.serviceBenefitAmount = sarToHalalas(form.amountBenefit);
+    if (touched.current.amountOther) result.deductionsAmount = sarToHalalas(form.amountOther);
+    if (touched.current.amountCustody) result.custodyAmount = sarToHalalas(form.amountCustody);
+    if (touched.current.amountAdvance) result.advanceAmount = sarToHalalas(form.amountAdvance);
+    return result;
+  }, [form.includeServiceBenefit, form.amountAnnualLeave, form.amountSalary, form.amountBenefit, form.amountOther, form.amountCustody, form.amountAdvance]);
 
   const settlementTotal = useMemo(
     () => sarToHalalas(form.amountAnnualLeave) + sarToHalalas(form.amountSalary) + sarToHalalas(form.amountBenefit)
@@ -355,7 +425,7 @@ export function EosbPage({
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const result = await api('/api/eosb/preview', { method: 'POST', body: JSON.stringify(payload) });
+        const result = await api('/api/eosb/preview', { method: 'POST', body: JSON.stringify({ ...payload, ...previewOverrides }) });
         if (cancelled) return;
         setPreview(result);
         setPreviewError('');
@@ -374,7 +444,7 @@ export function EosbPage({
       }
     }, 260);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [payload]);
+  }, [payload, previewOverrides]);
 
   async function saveDraft() {
     if (!form.employeeId) return showToast(t('select-an-employee-first'));
@@ -383,6 +453,7 @@ export function EosbPage({
     try {
       const body = {
         ...payload,
+        includeServiceBenefit: form.includeServiceBenefit !== false,
         unusedLeaveAmount: sarToHalalas(form.amountAnnualLeave),
         unpaidSalaryAmount: sarToHalalas(form.amountSalary),
         serviceBenefitAmount: sarToHalalas(form.amountBenefit),
@@ -417,6 +488,7 @@ export function EosbPage({
       hireDate: record.hireDate || '',
       lastWorkingDay: record.lastWorkingDay || todayRiyadh(),
       exitReason: record.exitReason || 'resignation',
+      includeServiceBenefit: record.includeServiceBenefit !== false,
       lastMonthlyWage: (Number(record.lastMonthlyWage || 0) / 100).toFixed(2),
       unpaidSalaryDays: String(record.unpaidSalaryDays ?? 0),
       unusedLeaveDays: String(record.unusedLeaveDays ?? 0),
@@ -498,6 +570,7 @@ export function EosbPage({
       hireDate: '',
       lastWorkingDay: todayRiyadh(),
       exitReason: 'resignation',
+      includeServiceBenefit: true,
       lastMonthlyWage: '',
       unpaidSalaryDays: '0',
       unusedLeaveDays: '0',
@@ -580,6 +653,52 @@ export function EosbPage({
               )}
             </div>
 
+            <div className="space-y-2 rounded-lg border border-border bg-muted/30 px-3 py-3">
+              <label className="flex items-start gap-3 text-sm">
+                <Checkbox
+                  checked={usePayrollSalary}
+                  onCheckedChange={checked => setUsePayrollSalary(checked === true)}
+                  aria-label={t('use-current-payroll-salary')}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="block font-medium">{t('use-current-payroll-salary')}</span>
+                  <span className="block text-xs leading-5 text-muted-foreground">{t('payroll-period-hint')}</span>
+                </span>
+              </label>
+              {payrollLoading && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <LoaderCircle className="size-3.5 animate-spin" /> {t('loading')}
+                </div>
+              )}
+              {payrollError && <div className="text-xs text-destructive" role="alert">{payrollError}</div>}
+              {!payrollLoading && payrollPeriod && (
+                <div className="space-y-1 rounded-lg border border-border bg-background/60 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{t('payroll-period')} {payrollPeriod.period}{payrollPeriod.throughDate ? ` · ${payrollPeriod.throughDate}` : ''}</span>
+                    <Badge variant="secondary">
+                      {payrollPeriod.source === 'payroll' ? t('saved-payroll') : t('calculated-from-current-facts')}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{t('sheet-salary')}</span>
+                    <span className="tabular-nums">{money(payrollPeriod.salaryDueHalala)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{t('sheet-other-deductions')}</span>
+                    <span className="tabular-nums">{money(payrollPeriod.penaltyTotalHalala)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{t('sheet-advance')}</span>
+                    <span className="tabular-nums">{money(payrollPeriod.advanceHalala)}</span>
+                  </div>
+                  <div className="text-muted-foreground">
+                    {t('last-monthly-wage')}: <span className="tabular-nums">{money(payrollPeriod.salary?.grossHalala)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="overflow-hidden rounded-xl border border-border">
               <div className="border-b border-border bg-muted/60 px-3 py-2 text-center text-sm font-semibold">
                 {t('employee-final-settlement')}
@@ -612,6 +731,23 @@ export function EosbPage({
                     ))}
                   </SelectContent>
                 </Select>
+              </SheetRow>
+              <SheetRow label={t('service-benefit')}>
+                <label className="flex cursor-pointer items-center justify-end gap-2 text-sm">
+                  <span className="text-xs text-muted-foreground">{t('include-service-benefit-in-settlement')}</span>
+                  <Checkbox
+                    checked={form.includeServiceBenefit !== false}
+                    onCheckedChange={checked => {
+                      delete touched.current.amountBenefit;
+                      if (checked === true) {
+                        setForm(current => ({ ...current, includeServiceBenefit: true }));
+                      } else {
+                        setForm(current => ({ ...current, includeServiceBenefit: false, amountBenefit: '0.00' }));
+                      }
+                    }}
+                    aria-label={t('service-benefit')}
+                  />
+                </label>
               </SheetRow>
 
               <div className="border-b border-border bg-muted/40 px-3 py-2 text-center text-xs font-semibold">{t('salary-details')}</div>
@@ -724,7 +860,7 @@ export function EosbPage({
                   <TableRow>
                     <TableHead>{t('employee')}</TableHead>
                     <TableHead>{t('last-working-day')}</TableHead>
-                    <TableHead>{t('exit-reason')}</TableHead>
+                    <TableHead>{t('benefit-type')}</TableHead>
                     <TableHead>{t('service')}</TableHead>
                     <TableHead>{t('gross')}</TableHead>
                     <TableHead>{t('net-payout')}</TableHead>

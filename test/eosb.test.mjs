@@ -64,6 +64,8 @@ test('resignation tiers follow Articles 85 and 87 boundaries', () => {
   assert.equal(calculate('2011-10-25', { exitReason: 'article_81_valid_cause' }).eosbMultiplier, 1);
   assert.equal(calculate('2011-10-25', { exitReason: 'force_majeure' }).eosbMultiplier, 1);
   assert.equal(calculate('2011-10-25', { exitReason: 'marriage_or_maternity_exit' }).eosbMultiplier, 1);
+  assert.equal(calculate('2011-10-25', { exitReason: 'paid_vacation' }).eosbMultiplier, 1);
+  assert.equal(calculate('2011-10-25', { exitReason: 'paid_vacation' }).deadlineDays, 14);
 });
 
 test('tenure is exact across leap years and Article 84 splits at five years', () => {
@@ -160,6 +162,30 @@ test('preview auto-fills employee data without persisting a settlement', async (
     assert.equal(result.data.payoutDeadlineDate, '2025-01-15');
     assert.ok(result.data.input.unusedLeaveDays >= 0);
     assert.equal(db.prepare('SELECT count(*) n FROM end_of_service_settlements').get().n, 0);
+    const withoutBenefit = await invoke('/api/eosb/preview', {
+      employeeId: employee.id,
+      lastWorkingDay: '2025-01-01',
+      exitReason: 'paid_vacation',
+      includeServiceBenefit: false,
+    });
+    assert.equal(withoutBenefit.data.netEosb, 0);
+    assert.equal(withoutBenefit.data.includeServiceBenefit, false);
+  } finally {
+    db.close();
+  }
+});
+
+test('payroll period salary is calculated through the last working day', async () => {
+  const { db, user, employee, invoke } = fixture();
+  try {
+    const mid = await invoke('/api/eosb/payroll-period', {}, 'GET', user, new URLSearchParams({ employeeId: employee.id, date: '2025-01-15' }));
+    assert.equal(mid.data.period, '2025-01');
+    assert.equal(mid.data.throughDate, '2025-01-15');
+    assert.equal(mid.data.salary.grossHalala, 600000);
+    assert.equal(mid.data.salaryDueHalala, 290323);
+    const full = await invoke('/api/eosb/payroll-period', {}, 'GET', user, new URLSearchParams({ employeeId: employee.id, date: '2025-01-31' }));
+    assert.equal(full.data.throughDate, '2025-01-31');
+    assert.equal(full.data.salaryDueHalala, 600000);
   } finally {
     db.close();
   }
@@ -517,4 +543,3 @@ test('EOSB HTTP routes are dispatched before generic collections', async (t) => 
   assert.match(xlsx.headers.get('content-type'), /spreadsheetml\.sheet/);
   assert.equal(xlsx.buffer.subarray(0, 2).toString(), 'PK');
 });
-

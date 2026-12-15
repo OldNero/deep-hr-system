@@ -82,7 +82,7 @@ test('opening balance corrections change the ledger only once approved',async()=
   await assert.rejects(call(`/api/employees/${employee.id}/leave-opening-request`,{daysMilli:21000,asOf:'2026-02-01',reason:'Duplicate attempt'}),e=>e.status===409);
   const edited=await call(`/api/employees/${employee.id}/leave-opening-request-edit`,{requestId:request.id,daysMilli:22000,asOf:'2026-02-01',reason:'Year-end reconciliation with the payroll file'});
   assert.equal(edited.daysMilli,22000);
-  assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,27.5);
+  assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,27.548);
   const approved=await call(`/api/employees/${employee.id}/leave-opening-request-decide`,{requestId:request.id,decision:'approve',note:'Checked against the payroll export'});
   assert.equal(approved.status,'approved');
   assert.equal(leaveBalance(db,employee,'2026-02-01').availableDays,22);

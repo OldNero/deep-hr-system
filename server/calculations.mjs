@@ -34,36 +34,13 @@ function anniversary(joinDate,years){
   const last=new Date(Date.UTC(targetYear,m,0)).getUTCDate();
   return `${targetYear}-${String(m).padStart(2,'0')}-${String(Math.min(d,last)).padStart(2,'0')}`;
 }
-function monthAnniversary(startDate,months){
-  const [year,month,day]=startDate.split('-').map(Number),monthIndex=year*12+(month-1)+months;
-  const targetYear=Math.floor(monthIndex/12),targetMonth=monthIndex%12;
-  const last=new Date(Date.UTC(targetYear,targetMonth+1,0)).getUTCDate();
-  return `${targetYear}-${String(targetMonth+1).padStart(2,'0')}-${String(Math.min(day,last)).padStart(2,'0')}`;
-}
 export function annualEntitlement(serviceStartDate,asOf) {
   if(dateEpoch(asOf)<dateEpoch(serviceStartDate)) return 0;
   return asOf>=anniversary(serviceStartDate,5)?30:21;
 }
 function gcd(a,b){while(b){[a,b]=[b,a%b];}return a;}
-/** Credits 21/12 days for each completed service month, then 30/12 after five years. */
-export function monthlyLeaveAccrual(serviceStartDate,startDate,endDate) {
-  const service=dateEpoch(serviceStartDate),periodStart=dateEpoch(startDate),end=dateEpoch(endDate);
-  if(end<periodStart) throw new Error('End date precedes start date');
-  if(end<service||periodStart>end) return {earnedDays:0,accrualDays:0,milliDays:0,numerator:'0',denominator:'1000',breakdown:[],convention:'completed-service-months',reviewRequired:false};
-  const completedThrough=epoch=>{
-    if(epoch<service)return 0;
-    const startParts=serviceStartDate.split('-').map(Number),date=new Date(epoch),candidate=(date.getUTCFullYear()-startParts[0])*12+(date.getUTCMonth()+1-startParts[1]);
-    return candidate>0&&dateEpoch(monthAnniversary(serviceStartDate,candidate))>epoch?candidate-1:Math.max(0,candidate);
-  };
-  const monthsThroughEnd=completedThrough(end),monthsBeforeStart=completedThrough(periodStart- DAY),firstMonth=monthsBeforeStart+1,lastMonth=monthsThroughEnd;
-  const earlyMonths=Math.max(0,Math.min(lastMonth,60)-Math.max(firstMonth,1)+1),laterMonths=Math.max(0,lastMonth-Math.max(firstMonth,61)+1);
-  const milliDays=earlyMonths*1750+laterMonths*2500,breakdown=[];
-  if(earlyMonths)breakdown.push({firstMonth:Math.max(firstMonth,1),lastMonth:Math.min(lastMonth,60),months:earlyMonths,monthlyDays:1.75,annualEntitlement:21});
-  if(laterMonths)breakdown.push({firstMonth:Math.max(firstMonth,61),lastMonth,months:laterMonths,monthlyDays:2.5,annualEntitlement:30});
-  return {earnedDays:milliDays/1000,accrualDays:milliDays/1000,milliDays,numerator:String(milliDays),denominator:'1000',breakdown,convention:'completed-service-months',reviewRequired:false};
-}
-/** Legacy calendar-year prorating helper retained for compatibility; leave balances use monthlyLeaveAccrual. */
-export function annualAccrual(serviceStartDate,startDate,endDate) {
+/** Credits annual leave for every calendar day in range (inclusive): 21 days/year for the first five years, then 30 days/year, using each Gregorian calendar year's actual length. */
+export function dailyLeaveAccrual(serviceStartDate,startDate,endDate) {
   const start=Math.max(dateEpoch(serviceStartDate),dateEpoch(startDate)); const end=dateEpoch(endDate);
   if(end<dateEpoch(startDate)) throw new Error('End date precedes start date');
   let numerator=0n,denominator=1n; const breakdown=[]; let cursor=start;
@@ -80,7 +57,15 @@ export function annualAccrual(serviceStartDate,startDate,endDate) {
     cursor=stop+DAY;
   }
   const milliDays=Number((numerator*1000n+denominator/2n)/denominator);
-  return {earnedDays:Number(numerator)/Number(denominator),accrualDays:Number(numerator)/Number(denominator),milliDays,numerator:String(numerator),denominator:String(denominator),breakdown,convention:'actual-gregorian-calendar-year',reviewRequired:true};
+  return {earnedDays:Number(numerator)/Number(denominator),accrualDays:Number(numerator)/Number(denominator),milliDays,numerator:String(numerator),denominator:String(denominator),breakdown,convention:'actual-calendar-days',reviewRequired:false};
+}
+/** Legacy name retained for existing callers; accrual is now calendar-day based. */
+export function monthlyLeaveAccrual(serviceStartDate,startDate,endDate) {
+  return dailyLeaveAccrual(serviceStartDate,startDate,endDate);
+}
+/** Legacy calendar-year prorating helper retained for compatibility. */
+export function annualAccrual(serviceStartDate,startDate,endDate) {
+  return {...dailyLeaveAccrual(serviceStartDate,startDate,endDate),convention:'actual-gregorian-calendar-year',reviewRequired:true};
 }
 export function sickPayBands(priorDays,newDays) {
   if(!Number.isInteger(priorDays)||!Number.isInteger(newDays)||priorDays<0||newDays<0) throw new Error('Sick leave days must be nonnegative integers');

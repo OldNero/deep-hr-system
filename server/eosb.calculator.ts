@@ -13,6 +13,7 @@ export const EXIT_REASONS = [
   'article_81_valid_cause',
   'force_majeure',
   'marriage_or_maternity_exit',
+  'paid_vacation',
 ] as const;
 
 export type ExitReason = (typeof EXIT_REASONS)[number];

@@ -35,6 +35,7 @@ const base = z.object({
   unpaidSalaryDays: days,
   unusedLeaveDays: days,
   /** Printed settlement rows; when omitted the legal calculator fills them. */
+  includeServiceBenefit: z.boolean().default(true),
   unpaidSalaryAmount: amount.optional(),
   unusedLeaveAmount: amount.optional(),
   serviceBenefitAmount: amount.optional(),

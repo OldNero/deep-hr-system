@@ -19,6 +19,7 @@ const EXIT_LABELS = {
   article_81_valid_cause:['إنهاء لعذر مشروع (المادة 81)','Article 81 valid cause'],
   force_majeure:['قوة قاهرة','Force majeure'],
   marriage_or_maternity_exit:['زواج أو وضع (المادة 87)','Marriage or maternity exit'],
+  paid_vacation:['إجازة مدفوعة','Paid vacation'],
 };
 const STATUS_LABELS = {draft:['مسودة','Draft'],approved:['معتمد','Approved'],paid:['مدفوع','Paid']};
 
@@ -29,6 +30,7 @@ const DEFAULT_DEADLINE_DAYS = {
   article_81_valid_cause:14,
   force_majeure:14,
   marriage_or_maternity_exit:14,
+  paid_vacation:14,
 };
 
 function fail(message, status = 400) {
@@ -88,6 +90,7 @@ export function initializeEosbSchema(db) {
     ['custody_amount', 'INTEGER NOT NULL DEFAULT 0'],
     ['advance_amount', 'INTEGER NOT NULL DEFAULT 0'],
     ['settlement_details', "TEXT NOT NULL DEFAULT '{}'"],
+    ['include_service_benefit', 'INTEGER NOT NULL DEFAULT 1'],
   ]) {
     if (!columns.has(name)) db.exec(`ALTER TABLE end_of_service_settlements ADD COLUMN ${name} ${definition}`);
   }
@@ -101,7 +104,7 @@ export function initializeEosbSchema(db) {
 function applyAmounts(calculation, input) {
   const unusedLeaveAmount = input.unusedLeaveAmount ?? calculation.unusedLeaveAmount;
   const unpaidSalaryAmount = input.unpaidSalaryAmount ?? calculation.unpaidSalaryAmount;
-  const netEosb = input.serviceBenefitAmount ?? calculation.netEosb;
+  const netEosb = input.includeServiceBenefit === false ? 0 : (input.serviceBenefitAmount ?? calculation.netEosb);
   const deductionsAmount = input.deductionsAmount || 0;
   const custodyAmount = input.custodyAmount || 0;
   const advanceAmount = input.advanceAmount || 0;
@@ -180,6 +183,7 @@ function mapRecord(row) {
     eosbMultiplier:row.eosb_multiplier,
     eosbPercent:Math.round(row.eosb_multiplier * 1000) / 10,
     netEosb:row.net_eosb,
+    includeServiceBenefit:row.include_service_benefit === undefined || row.include_service_benefit === null ? true : Number(row.include_service_benefit) !== 0,
     unpaidSalaryAmount:row.unpaid_salary_amount,
     unusedLeaveAmount:row.unused_leave_amount,
     custodyAmount:row.custody_amount,
@@ -225,16 +229,16 @@ function insertRecord(db, input, calculation, employee, user) {
     id,employee_id,status,hire_date,last_working_day,exit_reason,last_monthly_wage,
     unpaid_salary_days,unused_leave_days,deductions_amount,deductions_notes,
     tenure_years,tenure_months,tenure_days,total_tenure_decimal,
-    first_5_years_eosb,beyond_5_years_eosb,gross_eosb,eosb_multiplier,net_eosb,
+    first_5_years_eosb,beyond_5_years_eosb,gross_eosb,eosb_multiplier,net_eosb,include_service_benefit,
     unpaid_salary_amount,unused_leave_amount,custody_amount,advance_amount,settlement_details,
     total_gross_settlement,final_net_payout,
     payout_deadline_date,created_by,created_at,updated_at,version
-  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
+  ) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`).run(
     id, employee.id, input.hireDate, input.lastWorkingDay, input.exitReason, input.lastMonthlyWage,
     input.unpaidSalaryDays, input.unusedLeaveDays, input.deductionsAmount, input.deductionsNotes,
     calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
-    calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
+    calculation.eosbMultiplier, calculation.netEosb, input.includeServiceBenefit === false ? 0 : 1, calculation.unpaidSalaryAmount,
     calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
     detailJson(input.settlementDetails),
     calculation.totalGrossSettlement, calculation.finalNetPayout,
@@ -249,7 +253,7 @@ function updateDraftRecord(db, record, input, calculation) {
     hire_date=?,last_working_day=?,exit_reason=?,last_monthly_wage=?,
     unpaid_salary_days=?,unused_leave_days=?,deductions_amount=?,deductions_notes=?,
     tenure_years=?,tenure_months=?,tenure_days=?,total_tenure_decimal=?,
-    first_5_years_eosb=?,beyond_5_years_eosb=?,gross_eosb=?,eosb_multiplier=?,net_eosb=?,
+    first_5_years_eosb=?,beyond_5_years_eosb=?,gross_eosb=?,eosb_multiplier=?,net_eosb=?,include_service_benefit=?,
     unpaid_salary_amount=?,unused_leave_amount=?,custody_amount=?,advance_amount=?,settlement_details=?,
     total_gross_settlement=?,final_net_payout=?,
     payout_deadline_date=?,updated_at=?,version=version+1
@@ -258,7 +262,7 @@ function updateDraftRecord(db, record, input, calculation) {
     input.unpaidSalaryDays, input.unusedLeaveDays, input.deductionsAmount, input.deductionsNotes,
     calculation.tenureYears, calculation.tenureMonths, calculation.tenureDays, calculation.totalTenureDecimal,
     calculation.first5YearsEosb, calculation.beyond5YearsEosb, calculation.grossEosb,
-    calculation.eosbMultiplier, calculation.netEosb, calculation.unpaidSalaryAmount,
+    calculation.eosbMultiplier, calculation.netEosb, input.includeServiceBenefit === false ? 0 : 1, calculation.unpaidSalaryAmount,
     calculation.unusedLeaveAmount, calculation.custodyAmount, calculation.advanceAmount,
     detailJson(input.settlementDetails),
     calculation.totalGrossSettlement, calculation.finalNetPayout,
@@ -330,7 +334,7 @@ async function xlsxBuffer(records) {
     {header:'الاسم', key:'employeeNameAr', width:28},
     {header:'تاريخ المباشرة', key:'hireDate', width:14},
     {header:'آخر يوم عمل', key:'lastWorkingDay', width:14},
-    {header:'سبب الانتهاء', key:'exitReasonAr', width:24},
+    {header:'نوع المستحقات', key:'exitReasonAr', width:24},
     {header:'الراتب الشهري', key:'wage', width:14, style:{numFmt:'#,##0.00'}},
     {header:'سنوات الخدمة', key:'tenureYears', width:12},
     {header:'أشهر', key:'tenureMonths', width:9},
@@ -420,7 +424,7 @@ function publicPreview(calculation, employee, input, leaveDays) {
  * collection dispatch because settlements are an explicit-column table rather
  * than a JSON payload collection.
  */
-export async function handleEosb({db,user,method,path,body = {},query,audit,now = new Date(),leaveBalance,updateEmployee}) {
+export async function handleEosb({db,user,method,path,body = {},query,audit,now = new Date(),leaveBalance,payrollContext,updateEmployee}) {
   requireModule(user);
   const rest = path.replace(/^\/api\/?/,'').split('/').filter(Boolean);
   const [, first, second, third] = rest;
@@ -430,6 +434,15 @@ export async function handleEosb({db,user,method,path,body = {},query,audit,now 
     const input = parseInput(eosbPreviewSchema, resolved);
     const calculation = applyAmounts(calculateEosb(input), input);
     return {data:publicPreview(calculation, employee, input, input.unusedLeaveDays)};
+  }
+
+  if (method === 'GET' && first === 'payroll-period') {
+    const employeeId = String(query?.get?.('employeeId') || '').trim();
+    if (!employeeId) fail('الموظف مطلوب / Employee is required', 400);
+    if (!scopeAllowed(user, db, employeeId)) fail('الموظف خارج نطاق فروعك / Employee is outside your branch scope', 403);
+    if (!payrollContext) fail('حساب الرواتب غير متاح / Payroll basis is unavailable', 503);
+    const date = String(query?.get?.('date') || '').trim() || stamp().slice(0, 10);
+    return {data:payrollContext(db, employeeId, date)};
   }
 
   if (method === 'GET' && first === 'export' && second === 'xlsx') {

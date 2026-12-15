@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moneyToHalalas,halalasToDecimal,annualEntitlement,annualAccrual,sickPayBands,attendanceSummary,validateDeductions,hijriToGregorian,gregorianToHijri,calendarDate,inclusiveDays} from '../server/calculations.mjs';
+import {moneyToHalalas,halalasToDecimal,annualEntitlement,annualAccrual,dailyLeaveAccrual,sickPayBands,attendanceSummary,validateDeductions,hijriToGregorian,gregorianToHijri,calendarDate,inclusiveDays} from '../server/calculations.mjs';
 
 test('decimal money remains exact and normalizes Arabic digits',()=>{
   assert.equal(moneyToHalalas('٠٫١٠'),10);assert.equal(moneyToHalalas('12.35'),1235);assert.equal(moneyToHalalas('-0.01'),-1);assert.equal(halalasToDecimal(1235),'12.35');
@@ -16,6 +16,14 @@ test('annual leave service threshold is exact and pre-employment earns none',()=
 test('leap-year accrual and invalid date validation',()=>{
   assert.equal(annualAccrual('2024-01-01','2024-01-01','2024-12-31').milliDays,21000);
   assert.equal(inclusiveDays('2024-02-28','2024-03-01'),3);assert.throws(()=>inclusiveDays('2025-02-29','2025-03-01'));assert.throws(()=>annualAccrual('2021-01-01','2026-02-02','2026-02-01'));
+});
+test('leave accrual credits every calendar day including partial months',()=>{
+  assert.equal(dailyLeaveAccrual('2020-01-01','2026-01-01','2026-01-15').milliDays,1233);
+  assert.equal(dailyLeaveAccrual('2026-01-01','2026-01-10','2026-01-19').milliDays,575);
+  assert.equal(dailyLeaveAccrual('2020-01-01','2024-01-01','2024-12-31').milliDays,21000);
+  const split=dailyLeaveAccrual('2021-07-01','2026-01-01','2026-12-31');
+  assert.equal(split.milliDays,25537);
+  assert.equal(split.convention,'actual-calendar-days');
 });
 test('sick leave uses prior sick-year usage and crosses all pay bands',()=>{
   assert.deepEqual(sickPayBands(29,3),{fullDays:1,threeQuarterDays:2,unpaidDays:0,excessDays:0,priorDays:29,newDays:3});

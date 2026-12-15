@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS end_of_service_settlements(
   gross_eosb INTEGER NOT NULL DEFAULT 0,
   eosb_multiplier REAL NOT NULL DEFAULT 0,
   net_eosb INTEGER NOT NULL DEFAULT 0,
+  include_service_benefit INTEGER NOT NULL DEFAULT 1,
   unpaid_salary_amount INTEGER NOT NULL DEFAULT 0,
   unused_leave_amount INTEGER NOT NULL DEFAULT 0,
   custody_amount INTEGER NOT NULL DEFAULT 0 CHECK(custody_amount >= 0),
