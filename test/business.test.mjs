@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, setSetting } from '../server/db.mjs';
 import { initBusiness, handleBusiness, createRecord, updateRecord, getRecord, listRecords, leaveBalance, schedulesForDate, recalculateAttendance, runReminders, computeStats } from '../server/business.mjs';
+import { moveToTrash } from '../server/trash.mjs';
 
 function fixture(){
   const db=openDatabase(':memory:');initBusiness(db);
@@ -233,6 +234,18 @@ test('schedule recalculation leaves manual-override attendance untouched',async(
   const out=recalculateAttendance(db,{fromDate:'2026-11-07',now:new Date('2026-11-08T07:00:00+03:00')});
   const after=getRecord(db,'attendance',record.id);
   assert.equal(after.status,'present');assert.equal(after.manualOverride,true);assert.equal(listRecords(db,'attendance').length,1);assert.equal(out.unchanged,1);
+  db.close();
+});
+
+test('schedule recalculation skips a day whose attendance row is in the recycle bin',async()=>{
+  const {db,employee,call}=fixture();
+  const shift=await call('/api/shifts',{nameEn:'Day',startTime:'08:00',endTime:'16:00'});
+  await call('/api/shiftAssignments',{employeeId:employee.id,shiftId:shift.id,startDate:'2026-11-07',weekdays:[0,1,2,3,4,5,6]});
+  recalculateAttendance(db,{fromDate:'2026-11-07',now:new Date('2026-11-07T18:00:00+03:00')});
+  const record=listRecords(db,'attendance')[0];
+  moveToTrash(db,{collection:'attendance',recordId:record.id,userId:'test',reason:'test trash',audit:()=>{}});
+  const out=recalculateAttendance(db,{fromDate:'2026-11-07',now:new Date('2026-11-08T07:00:00+03:00')});
+  assert.equal(out.created,0);assert.equal(out.skippedTrashed,1);assert.equal(listRecords(db,'attendance').length,0);
   db.close();
 });
 

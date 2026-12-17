@@ -140,6 +140,23 @@ test('syncZkteco adopts an empty scheduled row instead of skipping the day', asy
   assert.equal(saved.checkOut, '18:05');
 });
 
+test('syncZkteco adopts an empty scheduled row older than the open refresh window', async t => {
+  const { db, worker } = fixture(t);
+  const calculated = recalculateAttendance(db, { fromDate: '2026-10-01', toDate: '2026-10-01', now: new Date('2026-10-01T00:05:00') });
+  assert.equal(calculated.created, 1);
+  const placeholder = listRecords(db, 'attendance').find(a => a.employeeId === worker.id);
+  const result = await syncZkteco({
+    db, ip: 'device-test', sinceDays: 60, now: new Date('2026-11-22T12:00:00'),
+    fetchPunches: async () => [punch('2026-10-01 09:55:00'), punch('2026-10-01 18:05:00')],
+  });
+  assert.equal(result.created, 0);
+  assert.equal(result.refreshed, 1);
+  const saved = listRecords(db, 'attendance').find(a => a.id === placeholder.id);
+  assert.equal(saved.source, 'zkteco_device');
+  assert.equal(saved.checkIn, '09:55');
+  assert.equal(saved.checkOut, '18:05');
+});
+
 test('syncZkteco leaves the departure empty while only the arrival is punched', async t => {
   const { db, worker } = fixture(t);
   const shift = listRecords(db, 'shifts').find(s => s.builtinKey === 'attendance.hq');

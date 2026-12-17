@@ -227,7 +227,10 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
     const placeholder = existing.source === 'schedule' && !existing.checkIn && !existing.checkOut
       && !existing.hasCheckIn && !existing.hasCheckOut && !existing.manualOverride
       && !existing.manualStatus && !(existing.corrections || []).length;
-    const canRefresh = (existing.source === 'zkteco_device' || placeholder) && row.workDate >= openSince
+    // Device rows keep the short refresh window so an old closed day is not rewritten.
+    // Empty schedule placeholders are adopted at any age: they contain no attendance at
+    // all, and ignoring them leaves a day the device reports absent until manual review.
+    const canRefresh = ((existing.source === 'zkteco_device' && row.workDate >= openSince) || placeholder)
       && !existing.manualStatus && !(existing.corrections || []).length;
     const mergedPunches = [...new Set([...(existing.devicePunches || []), ...row.punches])].sort();
     const next = {
