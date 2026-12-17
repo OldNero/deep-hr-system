@@ -46,6 +46,16 @@ export function createApplication(options={}){
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0,lastZktecoSync=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});try{if(process.env.ZKTECO_IP&&process.env.ZKTECO_SYNC!=='false'&&Date.now()-lastZktecoSync>=Number(process.env.ZKTECO_SYNC_MINUTES||5)*60000){lastZktecoSync=Date.now();const {syncZkteco}=await import('./zkteco-sync.mjs');const result=await syncZkteco({db,ip:process.env.ZKTECO_IP,port:Number(process.env.ZKTECO_PORT||4370),sinceDays:Number(process.env.ZKTECO_LOOKBACK_DAYS||60),audit:e=>auditEvent(db,{id:'system'},e)});if(result.created)console.log('ZKTeco sync: '+result.created+' attendance record(s) imported');}}catch(error){console.error('ZKTeco sync failed:',error.message);}const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
+  let zktecoSyncBusy=false;
+  async function pullZktecoWithEnv(){
+    if(zktecoSyncBusy||process.env.JOBS_DISABLED==='true'||process.env.ZKTECO_SYNC==='false'||!process.env.ZKTECO_IP||!getSetting(db,'company'))return;
+    if(Date.now()-lastZktecoSync<Number(process.env.ZKTECO_SYNC_MINUTES||5)*60000)return;
+    lastZktecoSync=Date.now();zktecoSyncBusy=true;
+    try{const {syncZkteco}=await import('./zkteco-sync.mjs');const result=await syncZkteco({db,ip:process.env.ZKTECO_IP,port:Number(process.env.ZKTECO_PORT||4370),sinceDays:Number(process.env.ZKTECO_LOOKBACK_DAYS||60),audit:e=>auditEvent(db,{id:'system'},e)});if(result.created)console.log('ZKTeco sync: '+result.created+' attendance record(s) imported');}
+    catch(error){console.error('ZKTeco sync failed:',error.message);}
+    finally{zktecoSyncBusy=false;}
+  }
+  const zktecoSyncTimer=options.disableJobs?null:setInterval(()=>void pullZktecoWithEnv(),60000);zktecoSyncTimer?.unref();
   // Scheduled ZKTeco auto-pull: fires once per configured minute of the Riyadh day.
   let lastZktecoAutoPull='';
   async function autoPullZkteco(){
