@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../server/db.mjs';
 import { initBusiness, listRecords, createRecord, updateRecord, recalculateAttendance } from '../server/business.mjs';
 import { aggregateDevicePunches, syncZkteco } from '../server/zkteco-sync.mjs';
+import { moveToTrash } from '../server/trash.mjs';
 
 const WINDOWS = [{ start: '10:00', end: '18:00', startMinute: 600, endMinute: 1080 }];
 const employee = { id: 'e1', status: 'active', zktecoId: '9', nameAr: 'عامل افتراضي', joinDate: '2026-01-01' };
@@ -166,5 +167,22 @@ test('syncZkteco skips a locked payroll period', async t => {
   });
   assert.equal(result.created, 0);
   assert.equal(result.ignored.locked, 1);
+  assert.equal(listRecords(db, 'attendance').length, 0);
+});
+
+test('syncZkteco skips a day whose attendance row is in the recycle bin', async t => {
+  const { db, worker } = fixture(t);
+  const shift = listRecords(db, 'shifts').find(s => s.builtinKey === 'attendance.hq');
+  const trashed = createRecord(db, 'attendance', {
+    employeeId: worker.id, workDate: '2026-10-01', shiftId: shift.id,
+    source: 'schedule', sourceReference: `schedule:test:2026-10-01`,
+  });
+  moveToTrash(db, { collection: 'attendance', recordId: trashed.id, userId: 'test', reason: 'test trash', audit: () => {} });
+  const result = await syncZkteco({
+    db, ip: 'device-test', sinceDays: 60, now: new Date('2026-10-01T19:00:00'),
+    fetchPunches: async () => [punch('2026-10-01 09:55:00'), punch('2026-10-01 18:05:00')],
+  });
+  assert.equal(result.created, 0);
+  assert.equal(result.ignored.trashed, 1);
   assert.equal(listRecords(db, 'attendance').length, 0);
 });

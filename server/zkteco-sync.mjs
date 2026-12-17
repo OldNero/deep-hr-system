@@ -93,7 +93,7 @@ export function aggregateDevicePunches({ punches, employees, assignments, sinceD
     assignedByEmployee.get(a.employeeId).push(a);
   }
 
-  const ignored = { unknownDevice: 0, unassigned: 0, outsideWindow: 0, beforeSince: 0, beforeJoin: 0, afterEnd: 0, duplicatePunch: 0, existing: 0, locked: 0 };
+  const ignored = { unknownDevice: 0, unassigned: 0, outsideWindow: 0, beforeSince: 0, beforeJoin: 0, afterEnd: 0, duplicatePunch: 0, existing: 0, locked: 0, trashed: 0 };
   const seenPunch = new Set();
   const groups = new Map();
 
@@ -201,13 +201,24 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
   const sinceDate = addDays(dateOnly(now), -(Math.max(1, sinceDays) - 1));
   const employees = listRecords(db, 'employees');
   const assignments = listRecords(db, 'shiftAssignments');
+  // A row moved to the recycle bin still occupies the attendance unique indexes
+  // (employee_id, workDate, shiftId) and sourceReference. Remember those rows so
+  // the sync skips their day instead of attempting a duplicate insert that rolls
+  // back the whole batch.
+  const trashedIds = new Set(db.prepare("SELECT record_id FROM trash_items WHERE collection='attendance'").all().map(r => r.record_id));
   const existingByKey = new Map(listRecords(db, 'attendance').map(a => [`${a.employeeId}|${a.workDate}`, a]));
+  for (const raw of db.prepare('SELECT id,version,created_at,updated_at,data FROM attendance').all()) {
+    if (!trashedIds.has(raw.id)) continue;
+    const data = JSON.parse(raw.data), key = `${data.employeeId}|${data.workDate}`;
+    if (!existingByKey.has(key)) existingByKey.set(key, { ...data, id: raw.id, version: raw.version, createdAt: raw.created_at, updatedAt: raw.updated_at, _trashed: true });
+  }
   const lockedPeriods = new Set(listRecords(db, 'payroll').filter(p => ['locked', 'settled', 'paid'].includes(p.status)).map(p => p.period));
   const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing: new Set(), lockedPeriods, payrollStartDay: payrollStartDayOf(db) });
   const openSince = addDays(dateOnly(now), -1);
   const toCreate = [], toRefresh = [];
   for (const row of rows) {
     const existing = existingByKey.get(`${row.employeeId}|${row.workDate}`);
+    if (existing?._trashed) { ignored.trashed++; continue; }
     if (!existing) { toCreate.push(row); continue; }
     // recalculateAttendance() pre-creates an empty 'schedule' row for every scheduled
     // employee at the start of the work date, so a day the device reports can already
