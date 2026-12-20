@@ -137,7 +137,7 @@ export function SettingsPage(props: Props) {
                       <TableRow key={user.id}>
                         <TableCell className="text-sm">{user.name}</TableCell>
                         <TableCell dir="ltr" className="text-xs">{user.email}</TableCell>
-                        <TableCell className="text-sm">{['admin', 'administrator'].includes(user.role) ? t('administrator') : t('viewer')}</TableCell>
+                        <TableCell className="text-sm">{({ administrator: t('administrator'), manager: t('manager'), viewer: t('read-only-viewer'), employee: t('employee') } as Row)[user.role] || user.role}</TableCell>
                         <TableCell><Badge value={user.active === false ? 'inactive' : 'active'} /></TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">

@@ -11,6 +11,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS custom_fields_key ON custom_fields(json_extrac
 CREATE TABLE IF NOT EXISTS contracts(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS shifts(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+-- Company holiday calendars (attendance policy engine). Dates are stored as
+-- resolved Gregorian ranges; Hijri entries keep their original calendar fields.
+CREATE TABLE IF NOT EXISTS holidays(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS holidays_dates ON holidays(json_extract(data,'$.startDate'),json_extract(data,'$.endDate'));
+-- Approved-overtime requests (attendance policy engine). One row per
+-- employee/work date; approval is an explicit administrator action.
+CREATE TABLE IF NOT EXISTS overtime_requests(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS overtime_employee_date ON overtime_requests(employee_id,json_extract(data,'$.workDate'));
+CREATE UNIQUE INDEX IF NOT EXISTS overtime_unique ON overtime_requests(employee_id,json_extract(data,'$.workDate')) WHERE json_extract(data,'$.status') IN ('pending','approved');
 CREATE TABLE IF NOT EXISTS shift_assignments(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),shift_id TEXT NOT NULL REFERENCES shifts(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS assignment_employee_dates ON shift_assignments(employee_id,json_extract(data,'$.startDate'),json_extract(data,'$.endDate'));
 CREATE UNIQUE INDEX IF NOT EXISTS assignment_unique ON shift_assignments(employee_id,shift_id,json_extract(data,'$.startDate'));
@@ -19,6 +28,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS attendance_source ON attendance(json_extract(d
 CREATE UNIQUE INDEX IF NOT EXISTS attendance_employee_workshift ON attendance(employee_id,json_extract(data,'$.workDate'),COALESCE(json_extract(data,'$.shiftId'),'manual'));
 CREATE INDEX IF NOT EXISTS attendance_work_date ON attendance(json_extract(data,'$.workDate'));
 CREATE TABLE IF NOT EXISTS leave_records(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+-- Leave carryover caps and settlement payouts (leave year-end workflows).
+-- Settlement records track the payout lifecycle; the leave balance is reduced
+-- by an immutable leave_ledger entry when a settlement is requested.
+CREATE TABLE IF NOT EXISTS leave_settlements(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT NOT NULL REFERENCES employees(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS leave_settlements_employee ON leave_settlements(employee_id);
 CREATE TABLE IF NOT EXISTS leave_ledger(id TEXT PRIMARY KEY,employee_id TEXT NOT NULL REFERENCES employees(id),leave_id TEXT REFERENCES leave_records(id),kind TEXT NOT NULL,days_milli INTEGER NOT NULL,reference TEXT NOT NULL UNIQUE,data TEXT NOT NULL CHECK(json_valid(data)),created_at TEXT NOT NULL);
 -- Corrections to a posted opening balance are requested first and take effect only when a
 -- second administrator approves them; the row is the review log, not just a queue.

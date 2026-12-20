@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AdvanceOpeningImport } from '@/components/imports/advance-opening-import';
 
 type Props = {
   tab: string;
@@ -21,6 +22,9 @@ type Props = {
   heading: any;
   isAdmin: boolean;
   ResourceTable: React.ComponentType<{ collection: string }>;
+  api: (path: string, options?: RequestInit) => Promise<any>;
+  refresh: () => Promise<any>;
+  lang: string;
 };
 
 const TABS: [string, string, string][] = [
@@ -31,7 +35,7 @@ const TABS: [string, string, string][] = [
 
 export function FinancePage({
   tab, setTab, setCurrentPage, setSearch, t, money, countText, scoped,
-  openForm, configs, heading, isAdmin, ResourceTable,
+  openForm, configs, heading, isAdmin, ResourceTable, api, refresh, lang,
 }: Props) {
   const collection = TABS.some(([key]) => key === tab) ? tab : 'advances';
   const records = scoped(collection);
@@ -103,6 +107,12 @@ export function FinancePage({
       </div>
 
       <ResourceTable collection={collection} />
+
+      {collection === 'advances' && isAdmin && (
+        <div className="mt-4">
+          <AdvanceOpeningImport api={api} refresh={refresh} t={t} lang={lang} />
+        </div>
+      )}
 
       {collection === 'deductions' && (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">

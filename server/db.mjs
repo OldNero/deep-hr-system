@@ -8,7 +8,7 @@ export function openDatabase(filename = process.env.DATABASE_PATH || 'data/hr.sq
   const db = new DatabaseSync(filename);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('administrator','viewer')),permissions TEXT NOT NULL DEFAULT '{}',branches TEXT NOT NULL DEFAULT '[]',modules TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,language TEXT NOT NULL DEFAULT 'ar',mfa_secret TEXT,mfa_pending TEXT,version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('administrator','viewer','manager','employee')),permissions TEXT NOT NULL DEFAULT '{}',branches TEXT NOT NULL DEFAULT '[]',modules TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,language TEXT NOT NULL DEFAULT 'ar',mfa_secret TEXT,mfa_pending TEXT,version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,employee_id TEXT);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
     CREATE TABLE IF NOT EXISTS reset_tokens(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires_at INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0);
@@ -27,7 +27,26 @@ export function openDatabase(filename = process.env.DATABASE_PATH || 'data/hr.sq
     CREATE INDEX IF NOT EXISTS saved_views_user ON saved_views(user_id,collection);
     CREATE UNIQUE INDEX IF NOT EXISTS saved_views_name ON saved_views(user_id,collection,name COLLATE NOCASE);
   `);
+  migrateUsersRoles(db);
   return db;
+}
+
+/**
+ * Idempotent users-table migration for the manager and employee self-service
+ * roles. SQLite cannot alter a CHECK constraint, so the table is rebuilt when
+ * the constraint still lists only administrator/viewer; employee_id is added
+ * with a plain ALTER TABLE when missing. Existing rows keep their roles.
+ */
+function migrateUsersRoles(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get();
+  if (row && !/'manager'/.test(row.sql || '')) {
+    db.exec(`PRAGMA foreign_keys=OFF; BEGIN;
+      CREATE TABLE users_new(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('administrator','viewer','manager','employee')),permissions TEXT NOT NULL DEFAULT '{}',branches TEXT NOT NULL DEFAULT '[]',modules TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,language TEXT NOT NULL DEFAULT 'ar',mfa_secret TEXT,mfa_pending TEXT,version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,employee_id TEXT);
+      INSERT INTO users_new(id,email,name,password_hash,role,permissions,branches,modules,active,language,mfa_secret,mfa_pending,version,created_at,employee_id) SELECT id,email,name,password_hash,role,permissions,branches,modules,active,language,mfa_secret,mfa_pending,version,created_at,NULL FROM users;
+      DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT; PRAGMA foreign_keys=ON;`);
+  }
+  const columns = db.prepare('PRAGMA table_info(users)').all().map(column => column.name);
+  if (!columns.includes('employee_id')) db.exec('ALTER TABLE users ADD COLUMN employee_id TEXT');
 }
 export function getSetting(db,key,fallback=null){const row=db.prepare('SELECT value FROM settings WHERE key=?').get(key);return row?JSON.parse(row.value):fallback;}
 export function setSetting(db,key,value){db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));}

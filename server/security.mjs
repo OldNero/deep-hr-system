@@ -4,11 +4,18 @@ import path from 'node:path';
 
 export const allPermissions={salary:true,identity:true,bank:true,medical:true,attachments:true,reports:true,exports:true,print:true};
 export const defaultPermissions={salary:false,identity:false,bank:false,medical:false,attachments:false,reports:true,exports:false,print:false};
+/** Employee self-service accounts see no classified fields by default. */
+export const employeePermissions={salary:false,identity:false,bank:false,medical:false,attachments:false,reports:false,exports:false,print:false};
+export const userRoles=['administrator','viewer','manager','employee'];
+export const isEmployee=user=>user?.role==='employee';
+export const isManager=user=>user?.role==='manager';
+/** Manager and administrator may write; viewers and employees are read-only except self-service actions. */
+export const canWrite=user=>user?.role==='administrator'||user?.role==='manager';
 export function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 export const tokenHash = value=>createHash('sha256').update(value).digest('hex');
 export function passwordHash(password){if(typeof password!=='string'||password.length<12||password.length>200)fail('Use a password of 12–200 characters / استخدم كلمة مرور من 12 إلى 200 حرف');const salt=randomBytes(16).toString('hex');return `${salt}:${scryptSync(password,salt,64).toString('hex')}`;}
 export function checkPassword(password,hash){try{const [salt,key]=hash.split(':');const candidate=scryptSync(String(password),salt,64),expected=Buffer.from(key,'hex');return candidate.length===expected.length&&timingSafeEqual(candidate,expected);}catch{return false;}}
-export function safeUser(row){if(!row)return null;return {id:row.id,name:row.name,email:row.email,role:row.role,permissions:row.role==='administrator'?allPermissions:{...defaultPermissions,...JSON.parse(row.permissions)},branches:JSON.parse(row.branches),modules:JSON.parse(row.modules),active:!!row.active,language:row.language,mfaEnabled:!!row.mfa_secret,version:row.version};}
+export function safeUser(row){if(!row)return null;return {id:row.id,name:row.name,email:row.email,role:row.role,employeeId:row.employee_id||null,permissions:row.role==='administrator'?allPermissions:row.role==='employee'?employeePermissions:{...defaultPermissions,...JSON.parse(row.permissions)},branches:JSON.parse(row.branches),modules:JSON.parse(row.modules),active:!!row.active,language:row.language,mfaEnabled:!!row.mfa_secret,version:row.version};}
 export function createSession(db,userId){const token=randomBytes(32).toString('base64url'),now=Date.now();db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(tokenHash(token),userId,now+8*60*60*1000,now);return token;}
 export function readSession(db,cookie=''){const token=Object.fromEntries(cookie.split(';').map(s=>{const p=s.trim().split('=');return [p[0],p.slice(1).join('=')];})).amhr_session;if(!token)return null;const row=db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token_hash=? AND expires_at>? AND users.active=1').get(tokenHash(token),Date.now());return safeUser(row);}
 export function throttle(db,key,limit=8,window=15*60*1000){const now=Date.now();let row=db.prepare('SELECT * FROM rate_limits WHERE key=?').get(key);if(!row||row.reset_at<=now){db.prepare('INSERT OR REPLACE INTO rate_limits VALUES(?,?,?)').run(key,1,now+window);return;}if(row.count>=limit)fail('Too many attempts; try later / محاولات كثيرة، حاول لاحقًا',429);db.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').run(key);}
@@ -42,6 +49,8 @@ export function medicalRecordAllowed(db,user,collection,record){
 export function canModule(user,module){return user.role==='administrator'||!user.modules.length||user.modules.includes(module);}
 export function checkRecordScope(db,user,collection,record={}){
   if(!canModule(user,collection))fail('Access denied / غير مصرح',403);
+  // Employee self-service accounts can only ever reach their own records.
+  if(isEmployee(user)){const own=record.employeeId===user.employeeId||(collection==='employees'&&record.id===user.employeeId);if(!own)fail('Access denied / غير مصرح',403);return;}
   if(['policies','templates','customFields','departments','jobs','shifts','reminderRules','candidates','candidateDocuments','applications','applicationEvents','interviews','offers'].includes(collection)&&!record.branchId)return;
   if(user.branches.length){let branch=collection==='branches'?record.id:record.branchId;if(record.employeeId){try{const e=db.prepare('SELECT data FROM employees WHERE id=?').get(record.employeeId);branch=e?JSON.parse(e.data).branchId:branch;}catch{}}
     if(!branch||!user.branches.includes(branch))fail('Branch access denied / الفرع غير مصرح',403);

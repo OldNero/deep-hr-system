@@ -1,7 +1,13 @@
 import {type Translator} from '../../i18n';
-import { Download, Printer, Search, SlidersHorizontal } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Printer, Search, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SavedViewsControl } from "./saved-views";
@@ -111,22 +117,50 @@ export function ResourceToolbar({
           </Button>
         )}
         {can("reports") && can("exports") && (
-          <Button asChild variant="outline" size="sm">
-          <a
-            href={`/api/reports/${collection}.csv?branch=${branch}&lang=${lang}&search=${encodeURIComponent(
-              search
-            )}&customField=${encodeURIComponent(
-              customFilter
-            )}&customValue=${encodeURIComponent(
-              customFilterValue
-            )}&sponsorship=${collection === "employees" ? sponsorship : ""}${
-              collection === "attendance" ? attendanceReportQuery : ""
-            }`}
-          >
-            <Download size={15} />
-            {t('export')}
-          </a>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Download size={15} />
+                {t('export')}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a
+                  href={`/api/reports/${collection}.xlsx?branch=${branch}&lang=${lang}&search=${encodeURIComponent(
+                    search
+                  )}&customField=${encodeURIComponent(
+                    customFilter
+                  )}&customValue=${encodeURIComponent(
+                    customFilterValue
+                  )}&sponsorship=${collection === "employees" ? sponsorship : ""}${
+                    collection === "attendance" ? attendanceReportQuery : ""
+                  }`}
+                  className="flex items-center gap-2 cursor-pointer"
+                >
+                  <FileSpreadsheet size={15} />
+                  {t('export-excel')}
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a
+                  href={`/api/reports/${collection}.csv?branch=${branch}&lang=${lang}&search=${encodeURIComponent(
+                    search
+                  )}&customField=${encodeURIComponent(
+                    customFilter
+                  )}&customValue=${encodeURIComponent(
+                    customFilterValue
+                  )}&sponsorship=${collection === "employees" ? sponsorship : ""}${
+                    collection === "attendance" ? attendanceReportQuery : ""
+                  }`}
+                  className="flex items-center gap-2 cursor-pointer"
+                >
+                  <FileText size={15} />
+                  {t('export-csv')}
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
     </div>
