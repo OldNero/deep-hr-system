@@ -124,6 +124,46 @@ async function officeText(buffer, kind) {
   }
 }
 
+function psQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+/** Converts a legacy .doc through installed Microsoft Word when soffice is unavailable. */
+async function wordText(buffer, kind) {
+  if (process.platform !== 'win32') return null;
+  const folder = await mkdtemp(path.join(tmpdir(), 'resume-'));
+  try {
+    const source = path.join(folder, `input.${kind}`);
+    const output = path.join(folder, 'input.txt');
+    await writeFile(source, buffer);
+    const script = [
+      "$ErrorActionPreference='Stop'",
+      '$word=$null',
+      'try{',
+      '  $word=New-Object -ComObject Word.Application',
+      '  $word.Visible=$false',
+      '  $word.DisplayAlerts=0',
+      '  $word.AutomationSecurity=3',
+      `  $doc=$word.Documents.Open(${psQuote(source)},$false,$true)`,
+      `  $doc.SaveAs2(${psQuote(output)},7)`,
+      '  $doc.Close(0)',
+      '}catch{',
+      '  Write-Output ("ERROR: " + $_.Exception.Message)',
+      '  exit 1',
+      '}finally{',
+      '  if($word){ $word.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word) }',
+      '}',
+    ].join('\n');
+    await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 120000 });
+    const text = await readFile(output, 'utf16le');
+    return { text: text.replace(/^\uFEFF/, ''), pages: null };
+  } catch {
+    return null;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 async function tesseract(file, language = OCR_LANGUAGE) {
   const { stdout } = await run('tesseract', [file, 'stdout', '-l', language], { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
   return stdout;
@@ -183,6 +223,8 @@ export async function extractResumeText(buffer, mime) {
     if (kind === 'doc') {
       const converted = await officeText(buffer, 'doc');
       if (converted) return { text: cleanResumeText(converted.text), pages: null, status: 'parsed', engine: 'soffice', reason: null };
+      const convertedByWord = await wordText(buffer, 'doc');
+      if (convertedByWord) return { text: cleanResumeText(convertedByWord.text), pages: null, status: 'parsed', engine: 'word', reason: null };
       return { text: '', pages: null, status: 'unsupported', engine: null, reason: 'no-word-converter' };
     }
     const recognised = await imageText(buffer);

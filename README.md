@@ -14,6 +14,8 @@ Company identity is not baked into the build. Owner enrollment asks for the comp
 
 `npm start` serves the built interface (build it first with `npm run build`). It does not reinstall or publish the application. `npm run dev` runs the API at 4311 and Vite at 5173 while developing. The default listener is loopback only; it is not accessible from the internet or other computers.
 
+For a local production-style run that keeps its settings separate from development, copy `.env.local.example` to `.env.local`, set `BACKUP_PASSWORD`, then run `npm run start:local` (or `Start-DeepHR.cmd`). See [docs/local-setup.md](docs/local-setup.md) for local configuration, backups, LAN access, auto-start and optional OCR/LibreOffice tools.
+
 Owner decision, 7 November 2026: keep the system local for now. Remote deployment is deferred.
 
 ## Data and configuration
