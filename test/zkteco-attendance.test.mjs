@@ -211,6 +211,17 @@ test('assignment weekdays restrict the shift to selected days only', () => {
   assert.equal(shiftForDate(EMPLOYEE, shifts, assignments, THURSDAY), null);
 });
 
+test('shift effective dates stop assignments from overriding outside their validity', () => {
+  const shifts = [
+    { id: 'day', data: { startTime: '09:00', endTime: '17:00', effectiveFrom: '2026-12-01', effectiveTo: '2026-12-10' } },
+    { id: 'night', data: { startTime: '13:00', endTime: '21:00', effectiveFrom: '2026-12-11' } },
+  ];
+  const assignments = [{ employeeId: 'e1', shiftId: 'night', startDate: '2026-12-10', status: 'active', weekdays: [0, 1, 2, 3, 4, 5, 6] }];
+  assert.equal(shiftForDate({ ...EMPLOYEE, shiftId: 'day' }, shifts, assignments, '2026-12-10')?.id, 'day');
+  assert.equal(shiftForDate({ ...EMPLOYEE, shiftId: 'day' }, shifts, assignments, '2026-12-11')?.id, 'night');
+  assert.equal(shiftForDate(EMPLOYEE, [shifts[0]], [], '2026-12-11'), null);
+});
+
 test('every day of the range appears for a linked employee, even with no punches', () => {
   const rows = report([], { from: '2026-12-10', to: '2026-12-13' });
   assert.deepEqual(rows.map(row => row.date), ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']);

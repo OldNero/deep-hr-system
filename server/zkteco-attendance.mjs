@@ -100,14 +100,22 @@ export function assignmentActiveOn(assignment, date) {
  * The shift an employee works on a given day. An effective-dated shift
  * assignment (latest start wins) overrides the employee's default shift.
  */
+function shiftEffectiveOn(shift, date) {
+  const data = shiftFields(shift);
+  if (data.effectiveFrom && date < data.effectiveFrom) return false;
+  if (data.effectiveTo && date > data.effectiveTo) return false;
+  return true;
+}
+
 export function shiftForDate(employee, shifts = [], assignments = [], date) {
   const byId = new Map((shifts || []).map(shift => [shift.id, shift]));
   const active = (assignments || [])
-    .filter(assignment => employee?.id && assignment.employeeId === employee.id && assignmentActiveOn(assignment, date))
+    .filter(assignment => employee?.id && assignment.employeeId === employee.id && assignmentActiveOn(assignment, date) && shiftEffectiveOn(byId.get(assignment.shiftId), date))
     .sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
   const chosen = active.find(assignment => byId.has(assignment.shiftId));
   if (chosen) return byId.get(chosen.shiftId);
-  return byId.get(employee?.shiftId) || null;
+  const fallback = byId.get(employee?.shiftId) || null;
+  return fallback && shiftEffectiveOn(fallback, date) ? fallback : null;
 }
 
 function rulesOf(shift, settings) {

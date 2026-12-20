@@ -53,6 +53,14 @@ function assignmentActive(assignment, date) {
   return weeks >= 0 && weeks % cycle === (assignment.rotationOffset || 0);
 }
 
+function shiftEffectiveOn(shift, date) {
+  const data = shift?.data || shift;
+  if (!data) return true;
+  if (data.effectiveFrom && date < data.effectiveFrom) return false;
+  if (data.effectiveTo && date > data.effectiveTo) return false;
+  return true;
+}
+
 function windowsOf(assignment) {
   const snapshot = assignment.shiftSnapshot;
   if (snapshot?.windows?.length) return snapshot.windows;
@@ -80,12 +88,13 @@ function withinWindow(minutes, windows) {
   return minutes >= first.startMinute - 120 && minutes <= last.endMinute + 240;
 }
 
-export function aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing = new Set(), lockedPeriods = new Set(), payrollStartDay = 1 }) {
+export function aggregateDevicePunches({ punches, employees, assignments, shifts = [], sinceDate, existing = new Set(), lockedPeriods = new Set(), payrollStartDay = 1 }) {
   const byDevice = new Map();
   for (const e of employees) {
     if (e.status !== 'active' || !e.zktecoId) continue;
     byDevice.set(String(e.zktecoId), e);
   }
+  const shiftById = new Map((shifts || []).map(shift => [shift.id, shift]));
   const assignedByEmployee = new Map();
   for (const a of assignments) {
     if (a.status !== 'active') continue;
@@ -108,14 +117,15 @@ export function aggregateDevicePunches({ punches, employees, assignments, sinceD
     seenPunch.add(key);
 
     const candidates = assignedByEmployee.get(employee.id) || [];
-    const sameDay = candidates.find(a => assignmentActive(a, punchDate));
-    const previousDay = candidates.find(a => assignmentActive(a, addDays(punchDate, -1)));
+    const sameDay = candidates.find(a => assignmentActive(a, punchDate) && shiftEffectiveOn(shiftById.get(a.shiftId), punchDate));
+    const previousDay = candidates.find(a => assignmentActive(a, addDays(punchDate, -1)) && shiftEffectiveOn(shiftById.get(a.shiftId), addDays(punchDate, -1)));
     const assignment = sameDay || previousDay;
     if (!assignment) { if (punchDate < sinceDate) ignored.beforeSince++; else ignored.unassigned++; continue; }
     const windows = windowsOf(assignment);
     const minutes = minutesOf(time);
     if (!withinWindow(minutes, windows)) { ignored.outsideWindow++; continue; }
     const workDate = workDateFor(punchDate, minutes, windows);
+    if (!shiftEffectiveOn(shiftById.get(assignment.shiftId), workDate)) { ignored.unassigned++; continue; }
 
     if (workDate < sinceDate) { ignored.beforeSince++; continue; }
     if (employee.joinDate && workDate < employee.joinDate) { ignored.beforeJoin++; continue; }
@@ -201,6 +211,7 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
   const sinceDate = addDays(dateOnly(now), -(Math.max(1, sinceDays) - 1));
   const employees = listRecords(db, 'employees');
   const assignments = listRecords(db, 'shiftAssignments');
+  const shifts = listRecords(db, 'shifts');
   // A row moved to the recycle bin still occupies the attendance unique indexes
   // (employee_id, workDate, shiftId) and sourceReference. Remember those rows so
   // the sync skips their day instead of attempting a duplicate insert that rolls
@@ -213,7 +224,7 @@ function applyDevicePunches({ db, punches, device, sinceDays, now, audit, dryRun
     if (!existingByKey.has(key)) existingByKey.set(key, { ...data, id: raw.id, version: raw.version, createdAt: raw.created_at, updatedAt: raw.updated_at, _trashed: true });
   }
   const lockedPeriods = new Set(listRecords(db, 'payroll').filter(p => ['locked', 'settled', 'paid'].includes(p.status)).map(p => p.period));
-  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, sinceDate, existing: new Set(), lockedPeriods, payrollStartDay: payrollStartDayOf(db) });
+  const { rows, ignored } = aggregateDevicePunches({ punches, employees, assignments, shifts, sinceDate, existing: new Set(), lockedPeriods, payrollStartDay: payrollStartDayOf(db) });
   const openSince = addDays(dateOnly(now), -1);
   const toCreate = [], toRefresh = [];
   for (const row of rows) {

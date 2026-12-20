@@ -255,7 +255,7 @@ export function renderCell(ctx: CellContext, r: Row, key: string): ReactNode {
           minute: "2-digit",
         }).format(d);
   }
-  if (key.endsWith("Date")) return fmtDate(r[key]);
+  if (key.endsWith("Date") || key === "effectiveFrom" || key === "effectiveTo") return fmtDate(r[key]);
   if (key === "nameAr" || key === "labelAr")
     return (
       <strong>

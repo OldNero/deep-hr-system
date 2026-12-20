@@ -200,6 +200,22 @@ test('recurring rotation and split schedules survive shift-definition edits',asy
   await assert.rejects(call('/api/shiftAssignments',{employeeId:employee.id,shiftId:shift.id,startDate:'2026-11-02',weekdays:[1]}),e=>e.status===409);db.close();
 });
 
+test('shift effective dates bound scheduling, conflicts and recalculation',async()=>{
+  const {db,employee,call}=fixture();
+  const first=await call('/api/shifts',{nameEn:'First',startTime:'08:00',endTime:'12:00',effectiveFrom:'2026-11-01',effectiveTo:'2026-11-10'});
+  const second=await call('/api/shifts',{nameEn:'Second',startTime:'13:00',endTime:'17:00',effectiveFrom:'2026-11-11'});
+  await assert.rejects(call(`/api/shifts/${first.id}`,{version:1,effectiveTo:'2026-10-31'},'PUT'),/Shift effective end/);
+  await call('/api/shiftAssignments',{employeeId:employee.id,shiftId:first.id,startDate:'2026-11-01',weekdays:[0,1,2,3,4,5,6]});
+  await call('/api/shiftAssignments',{employeeId:employee.id,shiftId:second.id,startDate:'2026-11-01',weekdays:[0,1,2,3,4,5,6]});
+  assert.equal(schedulesForDate(db,'2026-10-31').length,0);
+  assert.deepEqual(schedulesForDate(db,'2026-11-10').map(s=>s.shiftId),[first.id]);
+  assert.deepEqual(schedulesForDate(db,'2026-11-11').map(s=>s.shiftId),[second.id]);
+  const result=recalculateAttendance(db,{fromDate:'2026-11-10',toDate:'2026-11-11',now:new Date('2026-11-12T08:00:00+03:00')});
+  assert.equal(result.created,2);
+  assert.equal(listRecords(db,'attendance').length,2);
+  db.close();
+});
+
 test('schedule recalculation defers absence until overnight shift closure and skips locked payroll',async()=>{
   const {db,employee,call}=fixture();
   const shift=await call('/api/shifts',{nameEn:'Overnight',startTime:'22:00',endTime:'06:00'});

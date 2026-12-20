@@ -304,6 +304,8 @@ export function ResourceTable({
       ["startTime", t('start')],
       ["endTime", t('end-2')],
       ["breakMinutes", t('break')],
+      ["effectiveFrom", t('effective-from-2')],
+      ["effectiveTo", t('effective-to')],
     ],
     leave: [
       ["employee", t('employee')],

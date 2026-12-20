@@ -54,6 +54,16 @@ test('aggregate attributes an after-midnight punch to the previous work date on 
   assert.equal(rows[0].checkOut, '04:05');
 });
 
+test('aggregate ignores assignments whose shift is outside its effective dates', () => {
+  const shifts = [{ id: 's1', data: { effectiveFrom: '2026-09-01', effectiveTo: '2026-09-30' } }];
+  const result = aggregateDevicePunches({
+    punches: [punch('2026-10-01 10:00:00')],
+    employees: [employee], assignments: [assignment], shifts, sinceDate: '2026-09-01',
+  });
+  assert.equal(result.rows.length, 0);
+  assert.equal(result.ignored.unassigned, 1);
+});
+
 function fixture(t) {
   const db = openDatabase(':memory:');
   initBusiness(db);
