@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from '
 import { z } from 'zod';
 import { clientErrorStatus,validStatus } from './http-status.mjs';
 import { localizeError,zodIssueText } from './error-messages.mjs';
-import { openDatabase,getSetting,setSetting,auditEvent } from './db.mjs';
+import { openDatabase,getSetting,setSetting,auditEvent,queryAuditEvents } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';
 import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
 import { handleZkteco } from './zkteco-routes.mjs';
@@ -217,7 +217,9 @@ export function createApplication(options={}){
         let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:pathname==='/api/candidate-documents'?24*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(`Request exceeds ${Math.round(bodyLimit/1048576)} MB`,413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
         if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');
       }
-      let user=readSession(db,req.headers.cookie);const audit=e=>auditEvent(db,user,e);
+      let user=readSession(db,req.headers.cookie);
+      const auditRequest=()=>({ip:req.socket?.remoteAddress||null,userAgent:String(req.headers['user-agent']||'').slice(0,400),method,path:pathname});
+      const audit=e=>auditEvent(db,user,{...e,request:e.request||auditRequest()});
       if(pathname==='/api/status')return respond({setupRequired:!db.prepare('SELECT id FROM users LIMIT 1').get(),setupTokenRequired:!!process.env.SETUP_TOKEN||!!(process.env.HOST&&process.env.HOST!=='127.0.0.1'),company:getSetting(db,'company')?{nameAr:getSetting(db,'company').nameAr,nameEn:getSetting(db,'company').nameEn}:null,user});
       if(pathname==='/api/setup'&&method==='POST'){
         throttle(db,'setup:'+req.socket.remoteAddress,5);if(db.prepare('SELECT id FROM users LIMIT 1').get())fail('Setup is already complete',409);
@@ -233,8 +235,9 @@ export function createApplication(options={}){
       }
       if(pathname==='/api/login'&&method==='POST'){
         throttle(db,'login:'+req.socket.remoteAddress,12);const input=z.object({email,password:z.string().max(200),totp:z.string().optional()}).parse(body);throttle(db,'login-email:'+input.email,8);
-        const row=db.prepare('SELECT * FROM users WHERE email=?').get(input.email);if(!row||!row.active||!checkPassword(input.password,row.password_hash))fail('Email or password is incorrect / البريد أو كلمة المرور غير صحيحة',401);
-        if(row.mfa_secret&&!verifyTotp(decrypt(Buffer.from(row.mfa_secret,'base64')).toString(),input.totp))return respond({error:'Enter your authenticator code / أدخل رمز المصادقة',mfaRequired:true},401);
+        const row=db.prepare('SELECT * FROM users WHERE email=?').get(input.email);
+        if(!row||!row.active||!checkPassword(input.password,row.password_hash)){auditEvent(db,null,{action:'session.login-failed',entity:'users',details:{email:input.email},reason:'Invalid email or password',request:auditRequest()});fail('Email or password is incorrect / البريد أو كلمة المرور غير صحيحة',401);}
+        if(row.mfa_secret&&!verifyTotp(decrypt(Buffer.from(row.mfa_secret,'base64')).toString(),input.totp)){auditEvent(db,safeUser(row),{action:'session.login-mfa-failed',entity:'users',recordId:row.id,details:{email:row.email},reason:'Invalid authenticator code',request:auditRequest()});return respond({error:'Enter your authenticator code / أدخل رمز المصادقة',mfaRequired:true},401);}
         user=safeUser(row);audit({action:'session.login',entity:'users',recordId:user.id});return respond({user},200,{'Set-Cookie':cookie(createSession(db,user.id))});
       }
       if(pathname==='/api/reset'&&method==='POST'){
@@ -243,9 +246,9 @@ export function createApplication(options={}){
       if(!user)fail('Please sign in / يرجى تسجيل الدخول',401);
       if(pathname==='/api/calendar/convert'&&method==='GET'){try{const result=calendarDate(url.searchParams.get('value'),url.searchParams.get('calendar')||'gregorian');return respond({...result,hijriDate:gregorianToHijri(result.gregorianDate)});}catch(error){fail(error.message,400);}}
       if(pathname==='/api/me'&&method==='GET')return respond({user});
-      if(pathname==='/api/logout'&&method==='POST'){const match=(req.headers.cookie||'').match(/(?:^|;\s*)amhr_session=([^;]+)/);if(match)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash(match[1]));return respond({ok:true},200,{'Set-Cookie':cookie('',true)});}
-      if(pathname==='/api/preferences'&&method==='PUT'){const language=z.enum(['ar','en']).parse(body.language);db.prepare('UPDATE users SET language=? WHERE id=?').run(language,user.id);return respond({language});}
-      if(pathname==='/api/mfa/enroll'&&method==='POST'){admin(user);const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.password,row.password_hash))fail('Confirm your password',403);const secret=newMfaSecret();db.prepare('UPDATE users SET mfa_pending=? WHERE id=?').run(encrypt(Buffer.from(secret)).toString('base64'),user.id);return respond({secret,uri:`otpauth://totp/Deep%20HR%20System:${encodeURIComponent(user.email)}?secret=${secret}&issuer=Deep%20HR%20System`});}
+      if(pathname==='/api/logout'&&method==='POST'){const match=(req.headers.cookie||'').match(/(?:^|;\s*)amhr_session=([^;]+)/);if(match)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash(match[1]));audit({action:'session.logout',entity:'users',recordId:user.id});return respond({ok:true},200,{'Set-Cookie':cookie('',true)});}
+      if(pathname==='/api/preferences'&&method==='PUT'){const language=z.enum(['ar','en']).parse(body.language);const previous=db.prepare('SELECT language FROM users WHERE id=?').get(user.id)?.language||null;db.prepare('UPDATE users SET language=? WHERE id=?').run(language,user.id);audit({action:'preferences.updated',entity:'users',recordId:user.id,details:{language,previousLanguage:previous}});return respond({language});}
+      if(pathname==='/api/mfa/enroll'&&method==='POST'){admin(user);const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.password,row.password_hash))fail('Confirm your password',403);const secret=newMfaSecret();db.prepare('UPDATE users SET mfa_pending=? WHERE id=?').run(encrypt(Buffer.from(secret)).toString('base64'),user.id);audit({action:'mfa.enrollment-started',entity:'users',recordId:user.id});return respond({secret,uri:`otpauth://totp/Deep%20HR%20System:${encodeURIComponent(user.email)}?secret=${secret}&issuer=Deep%20HR%20System`});}
       if(pathname==='/api/mfa/confirm'&&method==='POST'){admin(user);const row=db.prepare('SELECT mfa_pending FROM users WHERE id=?').get(user.id);if(!row.mfa_pending||!verifyTotp(decrypt(Buffer.from(row.mfa_pending,'base64')).toString(),body.code))fail('Invalid authenticator code');db.prepare('UPDATE users SET mfa_secret=mfa_pending,mfa_pending=NULL WHERE id=?').run(user.id);audit({action:'mfa.enabled',entity:'users',recordId:user.id});return respond({ok:true});}
       if(pathname==='/api/password'&&method==='PUT'){const row=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(!checkPassword(body.currentPassword,row.password_hash))fail('Current password is incorrect',403);const hash=passwordHash(body.password);db.exec('BEGIN IMMEDIATE');try{db.prepare('UPDATE users SET password_hash=?,version=version+1 WHERE id=?').run(hash,user.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);db.prepare('UPDATE reset_tokens SET used=1 WHERE user_id=?').run(user.id);audit({action:'password.changed',entity:'users',recordId:user.id});db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return respond({ok:true},200,{'Set-Cookie':cookie(createSession(db,user.id))});}
       if(pathname==='/api/views'&&method==='GET'){
@@ -259,17 +262,19 @@ export function createApplication(options={}){
         if(db.prepare('SELECT count(*) AS n FROM saved_views WHERE user_id=? AND collection=?').get(user.id,input.collection).n>=20)fail('This table already has 20 saved views / بلغ عدد طرق العرض المحفوظة الحد الأقصى',409);
         const id=randomUUID(),now=new Date().toISOString();
         db.prepare('INSERT INTO saved_views(id,user_id,collection,name,data,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(id,user.id,input.collection,input.name,JSON.stringify(input.data),now,now);
+        audit({action:'view.created',entity:'saved_views',recordId:id,details:{name:input.name,collection:input.collection}});
         return respond(savedViewRow(db.prepare('SELECT * FROM saved_views WHERE id=?').get(id)),201);
       }
       if(/^\/api\/views\/[^/]+$/.test(pathname)&&(method==='PUT'||method==='DELETE')){
         const id=pathname.slice('/api/views/'.length);
         const row=db.prepare('SELECT * FROM saved_views WHERE id=? AND user_id=?').get(id,user.id);
         if(!row)fail('View not found / طريقة العرض غير موجودة',404);
-        if(method==='DELETE'){db.prepare('DELETE FROM saved_views WHERE id=?').run(id);return respond({ok:true});}
+        if(method==='DELETE'){db.prepare('DELETE FROM saved_views WHERE id=?').run(id);audit({action:'view.deleted',entity:'saved_views',recordId:id,details:{name:row.name,collection:row.collection}});return respond({ok:true});}
         const input=z.object({name:z.string().trim().min(1).max(60).optional(),data:savedViewSchema.shape.data.optional()}).parse(body);
         const name=input.name||row.name;
         if(name!==row.name&&db.prepare('SELECT id FROM saved_views WHERE user_id=? AND collection=? AND name=? COLLATE NOCASE AND id<>?').get(user.id,row.collection,name,id))fail('A view with this name already exists / توجد طريقة عرض بهذا الاسم',409);
         db.prepare('UPDATE saved_views SET name=?,data=?,updated_at=? WHERE id=?').run(name,JSON.stringify(input.data??JSON.parse(row.data)),new Date().toISOString(),id);
+        audit({action:'view.updated',entity:'saved_views',recordId:id,details:{name,collection:row.collection,previousName:row.name}});
         return respond(savedViewRow(db.prepare('SELECT * FROM saved_views WHERE id=?').get(id)));
       }
       if(writeMethods.has(method)&&!(method==='POST'&&/^\/api\/templates\/[^/]+\/preview$/.test(pathname)))admin(user);
@@ -288,7 +293,10 @@ export function createApplication(options={}){
         if(method==='GET'){admin(user);return respond({company:getSetting(db,'company'),payrollRules:getSetting(db,'payrollRules',{}),notificationOrder:getSetting(db,'notificationOrder','due'),mail:mailStatus(db),backupStatus:getSetting(db,'backupStatus'),productionReady:false});}
         if(method==='PUT'){admin(user);if(body.mail&&typeof body.mail==='object'){const next=saveMailSettings(db,body.mail);audit({action:'settings.mail',entity:'settings',recordId:'mail',details:{host:next.host,fromEmail:next.fromEmail,configured:next.configured}});return respond({mail:next});}if(body.notificationOrder!==undefined){const order=String(body.notificationOrder);if(!['due','urgency','newest','oldest','employee'].includes(order))fail('Invalid notification order / ترتيب تنبيهات غير صالح',400);setSetting(db,'notificationOrder',order);audit({action:'settings.notification-order',entity:'settings',recordId:'notificationOrder',details:{order}});return respond({notificationOrder:order});}if(body.payrollRules&&typeof body.payrollRules==='object'){const rules={...getSetting(db,'payrollRules',{}),...body.payrollRules};const clean={};for(const [key,value] of Object.entries(rules)){if(key==='gosi'||key==='overtime')clean[key]=value!==false&&value!=='false';else if(Number.isFinite(Number(value))&&Number(value)>=0)clean[key]=Number(value);}setSetting(db,'payrollRules',clean);audit({action:'settings.payroll-rules',entity:'settings',recordId:'payrollRules',details:clean});return respond({payrollRules:clean});}const old=getSetting(db,'company'),changes=body.company||body;const allowed=['nameAr','nameEn','addressAr','addressEn','commercialRegistration','phone','email','signatory','signatoryTitle','language','shortageLabelAr','shortageLabelEn','retentionDays'];const next={...old,...Object.fromEntries(Object.entries(changes).filter(([k])=>allowed.includes(k)))};setSetting(db,'company',next);audit({action:'settings.updated',entity:'company',before:old,after:next});return respond({company:next});}
       }
-      if(pathname==='/api/audit'&&method==='GET'){admin(user);return respond(db.prepare('SELECT audit_events.*,users.name actor_name FROM audit_events LEFT JOIN users ON users.id=audit_events.actor_id ORDER BY audit_events.rowid DESC LIMIT 1000').all().map(r=>({...r,actorId:r.actor_id,actorName:r.actor_name||r.actor_id||'system',recordId:r.record_id,timestamp:r.at,changes:JSON.parse(r.changes)})));}
+      if(pathname==='/api/audit'&&method==='GET'){
+        admin(user);
+        return respond(queryAuditEvents(db,{q:url.searchParams.get('q')||'',actorId:url.searchParams.get('actorId')||'',action:url.searchParams.get('action')||'',entity:url.searchParams.get('entity')||'',from:url.searchParams.get('from')||'',to:url.searchParams.get('to')||'',limit:url.searchParams.get('limit')||undefined,offset:url.searchParams.get('offset')||undefined}));
+      }
       if(pathname==='/api/backups'&&method==='GET'){
         admin(user);
         return respond({directory:backupDirectory(),passwordConfigured:!!process.env.BACKUP_PASSWORD,scheduled:!!process.env.BACKUP_PASSWORD&&process.env.JOBS_DISABLED!=='true',items:listBackups(),pending:pendingRestore(),status:getSetting(db,'backupStatus')});

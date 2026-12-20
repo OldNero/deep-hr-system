@@ -36,9 +36,46 @@ function clean(value){if(Array.isArray(value))return value.map(clean);if(value&&
 export function auditEvent(db,actor,event){
   const previous=db.prepare('SELECT event_hash FROM audit_events ORDER BY rowid DESC LIMIT 1').get()?.event_hash||'GENESIS';
   const id=randomUUID(),at=new Date().toISOString();
-  const changes=JSON.stringify(clean({before:event.before,after:event.after,details:event.details}));
+  const request=event.request&&typeof event.request==='object'?{ip:event.request.ip||null,userAgent:event.request.userAgent||null,method:event.request.method||null,path:event.request.path||null}:undefined;
+  const changes=JSON.stringify(clean({before:event.before,after:event.after,details:event.details,...(request?{request}:{})}));
   const values=[id,actor?.id||null,at,event.action,event.entity||null,event.recordId||null,event.reason||null,changes,previous];
   const hash=createHash('sha256').update(JSON.stringify(values)).digest('hex');
   db.prepare('INSERT INTO audit_events VALUES(?,?,?,?,?,?,?,?,?,?)').run(...values,hash);
   return id;
+}
+function auditBound(value,end){
+  if(!value)return null;
+  const text=String(value).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(text))return end?text+'T23:59:59.999Z':text+'T00:00:00.000Z';
+  const date=new Date(text);
+  return Number.isNaN(date.getTime())?null:date.toISOString();
+}
+function parseChanges(text){try{return JSON.parse(text);}catch{return {};}}
+export function queryAuditEvents(db,filters={}){
+  const limit=Math.max(1,Math.min(500,Number.parseInt(filters.limit,10)||200));
+  const offset=Math.max(0,Number.parseInt(filters.offset,10)||0);
+  const clauses=[],params=[];
+  const from=auditBound(filters.from,false),to=auditBound(filters.to,true);
+  if(filters.actorId){clauses.push('e.actor_id = ?');params.push(String(filters.actorId));}
+  if(filters.action){clauses.push('e.action = ?');params.push(String(filters.action));}
+  if(filters.entity){clauses.push('e.entity = ?');params.push(String(filters.entity));}
+  if(from){clauses.push('e.at >= ?');params.push(from);}
+  if(to){clauses.push('e.at <= ?');params.push(to);}
+  if(filters.q){
+    const like='%'+String(filters.q).trim()+'%';
+    clauses.push("(e.action LIKE ? OR IFNULL(e.entity,'') LIKE ? OR IFNULL(e.record_id,'') LIKE ? OR IFNULL(e.reason,'') LIKE ? OR e.changes LIKE ? OR IFNULL(u.name,'') LIKE ? OR IFNULL(u.email,'') LIKE ?)");
+    params.push(like,like,like,like,like,like,like);
+  }
+  const base=`FROM audit_events e LEFT JOIN users u ON u.id=e.actor_id`;
+  const where=clauses.length?`WHERE ${clauses.join(' AND ')}`:'';
+  const total=db.prepare(`SELECT count(*) AS n ${base} ${where}`).get(...params).n;
+  const events=db.prepare(`SELECT e.*,u.name AS user_name,u.email AS user_email ${base} ${where} ORDER BY e.rowid DESC LIMIT ? OFFSET ?`).all(...params,limit,offset).map((row)=>({
+    id:row.id,actorId:row.actor_id,actorName:row.user_name||row.actor_id||'system',actorEmail:row.user_email||null,
+    at:row.at,timestamp:row.at,action:row.action,entity:row.entity,recordId:row.record_id,reason:row.reason,
+    changes:parseChanges(row.changes),previousHash:row.previous_hash,eventHash:row.event_hash
+  }));
+  const actors=db.prepare("SELECT id,name,email FROM users UNION SELECT DISTINCT actor_id AS id,CASE WHEN actor_id='system' THEN 'System' ELSE actor_id END AS name,NULL AS email FROM audit_events WHERE actor_id IS NOT NULL AND actor_id NOT IN (SELECT id FROM users) ORDER BY name COLLATE NOCASE").all();
+  const actions=db.prepare('SELECT DISTINCT action FROM audit_events ORDER BY action').all().map((row)=>row.action);
+  const entities=db.prepare("SELECT DISTINCT entity FROM audit_events WHERE entity IS NOT NULL AND entity<>'' ORDER BY entity").all().map((row)=>row.entity);
+  return {events,total,limit,offset,actors,actions,entities};
 }
