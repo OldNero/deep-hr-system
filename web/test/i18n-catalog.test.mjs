@@ -76,3 +76,28 @@ test('no inline literal copy pairs remain in t() calls', () => {
   }
   assert.deepEqual(leftovers, []);
 });
+
+test('country names have matching entries in both language catalogs', () => {
+  const countryKeys = Object.keys(en).filter((key) => key.startsWith('country.'));
+  assert.ok(countryKeys.length >= 190, `expected a complete country catalog, got ${countryKeys.length}`);
+  for (const key of countryKeys) {
+    assert.equal(typeof ar[key], 'string', `ar.${key}`);
+    assert.ok(ar[key].trim().length > 0, `ar.${key} is empty`);
+  }
+  assert.equal(en['country.saudi-arabia'], 'Saudi Arabia');
+  assert.equal(ar['country.saudi-arabia'], 'السعودية');
+  assert.equal(en['country.egypt'], 'Egypt');
+  assert.equal(ar['country.egypt'], 'مصر');
+});
+
+test('main.tsx does not keep hardcoded ar/en label properties', () => {
+  const text = fs.readFileSync(path.join(SRC, 'main.tsx'), 'utf8');
+  const leftovers = [...text.matchAll(/\b(?:ar|en)\s*:/g)].map((match) => match[0]);
+  assert.deepEqual(leftovers, []);
+});
+
+test('employee table uses the localized nationality label', () => {
+  const text = fs.readFileSync(path.join(SRC, 'pages/EmployeesPage.tsx'), 'utf8');
+  assert.ok(text.includes('nationalityLabel(employee.nationality, lang)'));
+  assert.ok(!text.includes('<TableCell>{employee.nationality'));
+});

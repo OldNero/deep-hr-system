@@ -1,4 +1,5 @@
-import {type Translator} from '../i18n';
+import {type Translator,type Lang} from '../i18n';
+import {nationalityLabel,nationalityValue} from '../nationalities';
 import React from 'react';
 import { Building2, CalendarClock, ChartPie, ShieldCheck, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,9 +9,8 @@ type Row = Record<string, any>;
 
 type Props = {
   activeEmployees: Row[];
-  nationalities: { ar: string; en: string }[];
   t: Translator;
-  lang: string;
+  lang: Lang;
   transferText: (employee: Row) => string;
   hasNewBadge: (employee: Row) => boolean;
   hasSupervisorBadge: (employee: Row) => boolean;
@@ -50,7 +50,6 @@ function MeterRow({ label, value, base, tone = 'bg-primary' }: { label: string; 
 
 export function StatsPage({
   activeEmployees,
-  nationalities,
   t,
   lang,
   transferText,
@@ -70,27 +69,17 @@ export function StatsPage({
   const unknownIds = activeEmployees.filter((employee) => !['1', '2'].includes(idDigit(employee)));
   const pct = (value: number, base: number) => (base ? Math.round((value / base) * 1000) / 10 : 0);
   const pctText = (value: number, base: number) => `${pct(value, base)}%`;
-  const adjectives: Row = { سعودي: 'Saudi Arabia', مصري: 'Egypt', يمني: 'Yemen', سوداني: 'Sudan', باكستاني: 'Pakistan', بنغلاديشي: 'Bangladesh' };
+  const saudiCountry = nationalityValue('السعودية');
 
   const countryOf = (employee: Row) => {
-    if (isSaudi(employee)) return 'Saudi Arabia';
+    if (isSaudi(employee)) return saudiCountry;
     const raw = String(employee.nationality ?? '').trim();
     if (!raw) return '';
-    if (/سعود|saudi/i.test(raw)) return 'Saudi Arabia';
-    const exactAr = nationalities.find((item) => item.ar === raw);
-    if (exactAr) return exactAr.en;
-    const exactEn = nationalities.find((item) => item.en.toLowerCase() === raw.toLowerCase());
-    if (exactEn) return exactEn.en;
-    if (adjectives[raw]) return adjectives[raw];
-    const loose = nationalities.find((item) => raw.length >= 3 && (raw.startsWith(item.ar) || item.ar.startsWith(raw) || raw.toLowerCase().startsWith(item.en.toLowerCase())));
-    return loose ? loose.en : raw;
+    if (/سعود|saudi/i.test(raw)) return saudiCountry;
+    return nationalityValue(raw) || raw;
   };
 
-  const countryLabel = (english: string) => {
-    if (!english) return t('not-recorded');
-    const found = nationalities.find((item) => item.en === english);
-    return found ? (lang === 'ar' ? found.ar : found.en) : english;
-  };
+  const countryLabel = (value: string) => value ? nationalityLabel(value, lang) : t('not-recorded');
 
   const countryMap = new Map<string, { total: number; saudi: number; nonSaudi: number }>();
   for (const employee of activeEmployees) {
@@ -282,7 +271,7 @@ export function StatsPage({
                     <TableRow key={key || 'none'}>
                       <TableCell>
                         <span className="flex items-center gap-2">
-                          <i className={`size-2 rounded-sm ${key === 'Saudi Arabia' ? SEGMENTS[0] : SEGMENTS[1]}`} />
+                          <i className={`size-2 rounded-sm ${key === saudiCountry ? SEGMENTS[0] : SEGMENTS[1]}`} />
                           {countryLabel(key)}
                         </span>
                       </TableCell>

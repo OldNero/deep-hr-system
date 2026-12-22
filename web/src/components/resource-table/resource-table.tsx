@@ -512,7 +512,7 @@ export function ResourceTable({
                 setCurrentPage(1);
               }}
             >
-              {t(option.ar, option.en)}
+              {t(option.labelKey)}
               <em>
                 {countText(
                   option.key === ""

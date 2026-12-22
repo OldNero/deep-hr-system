@@ -193,7 +193,7 @@ export function SettingsPage(props: Props) {
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">{t(configs[settingsTab]?.ar || '', configs[settingsTab]?.en || '')}</span>
+            <span className="text-sm text-muted-foreground">{configs[settingsTab]?.labelKey ? t(configs[settingsTab].labelKey) : ''}</span>
             <Button size="sm" onClick={() => openForm(settingsTab)}><Plus /> {t('add')}</Button>
           </div>
           <ResourceTable collection={settingsTab} />

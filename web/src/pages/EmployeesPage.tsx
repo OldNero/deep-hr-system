@@ -1,6 +1,7 @@
 import {type Translator} from '../i18n';
+import {nationalityLabel} from '../nationalities';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Filter, Pencil, Plus, Printer, Search, ShieldCheck, Trash2, UserX, Users } from 'lucide-react';
 import { PageHeader, PageToolbar } from '@/components/page-header';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,8 @@ type Props = {
   data: any;
   employees: any[];
   branch: string;
+  isAdmin: boolean;
+  openOffboarding: (employee: any) => void;
   lang: 'ar' | 'en';
   t: Translator;
   money: (value: any) => string;
@@ -46,7 +49,7 @@ type Props = {
 const PAGE_SIZE = 12;
 
 export function EmployeesPage({
-  data, employees, branch, lang, t, money, fmtDate, name, initials, branchName,
+  data, employees, branch, isAdmin, openOffboarding, lang, t, money, fmtDate, name, initials, branchName,
   hasNewBadge, hasSupervisorBadge, isUnderSponsorship, gapDefinitions, matchesGap,
   gap, setGap, setProfile, setProfileTab, openForm, setDialog, setPage, can,
   views, activeView, appliedView, onSaveView, onApplyView, onDeleteView,
@@ -179,7 +182,7 @@ export function EmployeesPage({
             <SelectItem value="none">{t('no-missing-data-filter')}</SelectItem>
             {gapDefinitions.map((definition) => (
               <SelectItem key={definition.key} value={definition.key}>
-                {lang === 'ar' ? definition.ar : definition.en}
+                {t(definition.labelKey)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -198,7 +201,7 @@ export function EmployeesPage({
         {activeGap && (
           <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
             <Filter className="size-4 text-muted-foreground" />
-            <span>{t('missing-data-filter')}: {lang === 'ar' ? activeGap.ar : activeGap.en}</span>
+            <span>{t('missing-data-filter')}: {t(activeGap.labelKey)}</span>
             <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setGap('')}>
               {t('clear-filter')}
             </Button>
@@ -266,7 +269,7 @@ export function EmployeesPage({
                         <TableCell className="tabular-nums" dir="ltr">{employee.iqamaNumber || '—'}</TableCell>
                         <TableCell>{branchName(employee.branchId) || '—'}</TableCell>
                         <TableCell>{(lang === 'ar' ? job?.nameAr : job?.nameEn || job?.nameAr) || '—'}</TableCell>
-                        <TableCell>{employee.nationality || '—'}</TableCell>
+                        <TableCell>{nationalityLabel(employee.nationality, lang) || '—'}</TableCell>
                         <TableCell className="tabular-nums">{fmtDate(employee.joinDate)}</TableCell>
                         <TableCell className="tabular-nums">{money(employee.totalSalaryHalala)}</TableCell>
                         <TableCell className="tabular-nums">{fmtDate(employee.iqamaExpiry)}</TableCell>
@@ -280,6 +283,17 @@ export function EmployeesPage({
                             <Button variant="ghost" size="icon-sm" aria-label={t('edit')} onClick={() => openForm('employees', employee)}>
                               <Pencil />
                             </Button>
+                            {isAdmin && employee.workerStatus !== 'ended' && employee.status !== 'archived' && (
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('mark-as-left')}
+                                title={t('mark-as-left')}
+                                onClick={() => openOffboarding(employee)}
+                              >
+                                <UserX />
+                              </Button>
+                            )}
                             {can('trash') && (
                               <Button
                                 variant="ghost"

@@ -214,7 +214,7 @@ export function createApplication(options={}){
       if(writeMethods.has(method)){
         const origin=req.headers.origin,devOrigins=(process.env.DEV_APP_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);if(origin&&!['http://'+req.headers.host,'https://'+req.headers.host,process.env.APP_ORIGIN,...devOrigins].filter(Boolean).includes(origin))fail('Origin not allowed',403);
         if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail('JSON request required',415);
-        let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:pathname==='/api/candidate-documents'?24*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(`Request exceeds ${Math.round(bodyLimit/1048576)} MB`,413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
+        let size=0;const chunks=[];const bodyLimit=pathname==='/api/backups/restore'?96*1024*1024:['/api/candidate-documents','/api/recruitment/intake'].includes(pathname)?24*1024*1024:8*1024*1024;for await(const chunk of req){size+=chunk.length;if(size>bodyLimit)fail(`Request exceeds ${Math.round(bodyLimit/1048576)} MB`,413);chunks.push(chunk);}try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{fail('Invalid JSON',400);}
         if(!body||Array.isArray(body)||typeof body!=='object')fail('JSON object required');
       }
       let user=readSession(db,req.headers.cookie);const audit=e=>auditEvent(db,user,e);
