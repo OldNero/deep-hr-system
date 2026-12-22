@@ -20,7 +20,7 @@ type Props = {
   configs: any;
   heading: any;
   isAdmin: boolean;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
 };
 
 const TABS: [string, string, string][] = [
@@ -102,7 +102,7 @@ export function FinancePage({
         ))}
       </div>
 
-      <ResourceTable collection={collection} />
+      {ResourceTable({ collection })}
 
       {collection === 'deductions' && (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">

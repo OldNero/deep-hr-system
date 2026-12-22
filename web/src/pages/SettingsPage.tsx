@@ -32,7 +32,7 @@ type Props = {
   Badge: React.ComponentType<{ value: any }>;
   Empty: React.ComponentType<any>;
   PageHeading: React.ComponentType<any>;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
   BackupPanel: React.ComponentType<{ t: Translator; lang: any }>;
   PayrollSettings: React.ComponentType;
   Security: React.ComponentType;
@@ -196,7 +196,7 @@ export function SettingsPage(props: Props) {
             <span className="text-sm text-muted-foreground">{t(configs[settingsTab]?.ar || '', configs[settingsTab]?.en || '')}</span>
             <Button size="sm" onClick={() => openForm(settingsTab)}><Plus /> {t('add')}</Button>
           </div>
-          <ResourceTable collection={settingsTab} />
+          {ResourceTable({ collection: settingsTab })}
         </TabsContent>
       </Tabs>
     </>

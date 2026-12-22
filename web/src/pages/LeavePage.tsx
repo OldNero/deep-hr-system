@@ -14,7 +14,7 @@ type Props = {
   name: (employee: Row) => string;
   dateToday: () => string;
   openForm: (collection: string) => void;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
   PageHeading: React.ComponentType<any>;
 };
 
@@ -67,7 +67,7 @@ export function LeavePage(props: Props) {
         </p>
       </div>
 
-      <ResourceTable collection="leave" />
+      {ResourceTable({ collection: "leave" })}
 
       {balances.length > 0 && (
         <Card className="mt-4">

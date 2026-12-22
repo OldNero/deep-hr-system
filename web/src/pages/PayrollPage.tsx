@@ -12,7 +12,7 @@ type Props = {
   scoped: (collection: string) => any[];
   openForm: (collection: string) => void;
   isAdmin: boolean;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
 };
 
 export function PayrollPage({ t, money, countText, scoped, openForm, isAdmin, ResourceTable }: Props) {
@@ -55,7 +55,7 @@ export function PayrollPage({ t, money, countText, scoped, openForm, isAdmin, Re
         ))}
       </div>
 
-      <ResourceTable collection="payroll" />
+      {ResourceTable({ collection: "payroll" })}
     </div>
   );
 }

@@ -14,7 +14,7 @@ type Props = {
   configs: Record<string, any>;
   scoped: (collection: string) => any[];
   t: Translator;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
   PageHeading: React.ComponentType<any>;
 };
 
@@ -67,7 +67,7 @@ export function ShiftsPage(props: Props) {
         </CardContent>
       </Card>
 
-      <ResourceTable collection={collection} />
+      {ResourceTable({ collection })}
     </>
   );
 }

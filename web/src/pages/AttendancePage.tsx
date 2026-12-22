@@ -49,7 +49,7 @@ type Props = {
   AR_MONTHS: string[];
   EN_MONTHS: string[];
   branchName: (id: string) => string;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
   PageHeading: React.ComponentType<any>;
 };
 
@@ -469,7 +469,7 @@ export function AttendancePage(props: Props) {
 
       {attView === 'records' && (
         <>
-          <ResourceTable collection="attendance" />
+          {ResourceTable({ collection: "attendance" })}
           <div className="mt-4">
             <AttendanceChannels canImport={isAdmin} shifts={safeRows(data.shifts)} lang={lang as 'ar' | 'en'} request={post} onImported={async () => { refresh(); }} />
           </div>

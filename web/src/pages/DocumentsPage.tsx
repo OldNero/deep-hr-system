@@ -12,7 +12,7 @@ type Props = {
   configs: Record<string, any>;
   scoped: (collection: string) => any[];
   t: Translator;
-  ResourceTable: React.ComponentType<{ collection: string }>;
+  ResourceTable: (props: { collection: string }) => React.ReactNode;
   PageHeading: React.ComponentType<any>;
   isAdmin: boolean;
   can: (permission: string) => boolean;
@@ -56,7 +56,7 @@ export function DocumentsPage(props: Props) {
         </TabsList>
       </Tabs>
 
-      <ResourceTable collection={collection} />
+      {ResourceTable({ collection })}
     </>
   );
 }
