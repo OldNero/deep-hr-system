@@ -90,6 +90,12 @@ export function identityKind(value: unknown): 'citizen' | 'resident' | null {
   return id[0] === '1' ? 'citizen' : 'resident';
 }
 
+/** Citizens use their national ID; residents use iqama-specific fields. */
+export function isSaudiCitizenEmployee(employee: { iqamaNumber?: unknown; nationality?: unknown }): boolean {
+  const kind = identityKind(employee.iqamaNumber);
+  return kind ? kind === 'citizen' : /سعود|saudi/i.test(String(employee.nationality ?? ''));
+}
+
 /** ISO 13616 mod-97 over the rearranged IBAN. */
 export function ibanMod97(iban: string): number {
   const rearranged = iban.slice(4) + iban.slice(0, 4);

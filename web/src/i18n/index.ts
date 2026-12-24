@@ -24,6 +24,11 @@ const catalogs: Record<Lang, Record<string, string>> = {
   en: en as Record<string, string>,
 };
 
+/** Return the active catalog, falling back to English for a missing language. */
+export function catalogFor(lang: Lang): Record<string, string> {
+  return catalogs[lang] ?? catalogs.en;
+}
+
 function format(text: string, vars?: Vars): string {
   if (!vars) return text;
   if (Array.isArray(vars)) {
@@ -39,7 +44,7 @@ function format(text: string, vars?: Vars): string {
 }
 
 export function createT(lang: Lang): Translator {
-  const catalog = catalogs[lang] ?? catalogs.en;
+  const catalog = catalogFor(lang);
   const translate = (keyOrArabic: string, varsOrEnglish?: Vars | string): string => {
     // Legacy two-string form: the caller already supplies both languages.
     if (typeof varsOrEnglish === 'string') {

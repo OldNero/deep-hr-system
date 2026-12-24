@@ -137,7 +137,7 @@ export function SettingsPage(props: Props) {
                       <TableRow key={user.id}>
                         <TableCell className="text-sm">{user.name}</TableCell>
                         <TableCell dir="ltr" className="text-xs">{user.email}</TableCell>
-                        <TableCell className="text-sm">{['admin', 'administrator'].includes(user.role) ? t('administrator') : t('viewer')}</TableCell>
+                        <TableCell className="text-sm">{({ administrator: t('administrator'), manager: t('manager'), viewer: t('read-only-viewer'), employee: t('employee') } as Row)[user.role] || user.role}</TableCell>
                         <TableCell><Badge value={user.active === false ? 'inactive' : 'active'} /></TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
@@ -193,7 +193,7 @@ export function SettingsPage(props: Props) {
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">{t(configs[settingsTab]?.ar || '', configs[settingsTab]?.en || '')}</span>
+            <span className="text-sm text-muted-foreground">{configs[settingsTab]?.labelKey ? t(configs[settingsTab].labelKey) : ''}</span>
             <Button size="sm" onClick={() => openForm(settingsTab)}><Plus /> {t('add')}</Button>
           </div>
           {ResourceTable({ collection: settingsTab })}

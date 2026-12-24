@@ -252,7 +252,7 @@ test('dayCounts powers the dashboard KPIs', () => {
   });
   // Sara's lone device punch is a missing check-out; Ahmed is late by 16.
   assert.equal(rows.length, 2);
-  assert.deepEqual(dayCounts(rows), { present: 0, late: 1, missingPunch: 2, absent: 0, weekend: 0, workdays: 2, employees: 2 });
+  assert.deepEqual(dayCounts(rows), { present: 0, late: 1, missingPunch: 2, absent: 0, weekend: 0, holiday: 0, workdays: 2, employees: 2 });
 });
 
 test('inactive employees are omitted from reports', () => {

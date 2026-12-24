@@ -1,25 +1,40 @@
 import React from 'react';
-import { CalendarDays, Eye, FileText, Globe2, History, Pencil, Plus, X } from 'lucide-react';
+import { CalendarDays, Eye, FileText, Globe2, History, Pencil, Plus, UserX, X } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge as UiBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PayslipsPanel } from '@/components/payslips-panel';
 import { OpeningBalancePanel } from '@/components/opening-balance-panel';
 import { ViolationsTracker } from '@/components/violations/violations-panel';
+import { isSaudiCitizenEmployee } from '../validation';
 
 type Row = Record<string, any>;
 type ProfileProps = Record<string, any>;
 
 const safeRows = (value: any): Row[] => (Array.isArray(value) ? value : []);
 
+function SummaryCard({ label, value, secondary, badge }: { label: string; value?: React.ReactNode; secondary?: React.ReactNode; badge?: React.ReactNode }) {
+  return (
+    <Card className="gap-1 py-4">
+      <CardHeader className="px-4">
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="text-base" title={typeof value === 'string' ? value : undefined}>
+          {badge ?? (value == null || value === '' ? '—' : value)}
+        </CardTitle>
+      </CardHeader>
+      {secondary && <CardContent className="px-4"><p className="text-xs text-muted-foreground">{secondary}</p></CardContent>}
+    </Card>
+  );
+}
+
 export function EmployeeProfilePage(props: ProfileProps) {
   const {
     profile, data, t, lang, setLang, setProfile, initials, name, hasNewBadge,
     hasSupervisorBadge, can, checkNationalId, WarningBadge, branchName, Badge,
-    isAdmin, openForm, fmtDate, ageFrom, labelStatus, nationalityLabel,
+    isAdmin, openForm, openOffboarding, fmtDate, ageFrom, labelStatus, nationalityLabel,
     profileHistory, money, setDocumentPreview, configs, profileTab,
     setProfileTab, setDialog, setForm, dateToday, openVacationForm,
     attendanceProfileStatuses, ResourceTable, api, post, currentUserId, refresh,
@@ -27,6 +42,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
 
   const employee = profile;
   const emp = safeRows(data.employees).find((row: any) => row.id === employee.id) || employee;
+  const isSaudiCitizen = isSaudiCitizenEmployee(emp);
   const contractStart = safeRows(data.contracts)
     .filter((row: Row) => row.employeeId === emp.id && row.startDate)
     .map((row: Row) => String(row.startDate))
@@ -106,20 +122,22 @@ export function EmployeeProfilePage(props: ProfileProps) {
       return [label, text] as [string, any];
     });
 
+  const identityRows: [string, any][] = can('identity') ? [
+    [isSaudiCitizen ? t('national-id') : t('id-number'), emp.iqamaNumber],
+    ...(!isSaudiCitizen ? ([
+      [t('iqama-status'), optionLabel('iqamaStatus', emp.iqamaStatus) || labelStatus(emp.iqamaStatus)],
+      [t('iqama-expiry'), fmtDate(emp.iqamaExpiry)],
+    ] as [string, any][]) : []),
+    [t('national-address'), emp.nationalAddress],
+  ] : [];
+
   const groups: { title: string; rows: [string, any][] }[] = [
     {
       title: t('personal-details'),
       rows: [
         [t('arabic-name'), emp.nameAr],
         [t('english-name'), emp.nameEn],
-        ...(can('identity')
-          ? ([
-              [t('id-number'), emp.iqamaNumber],
-              [t('iqama-status'), optionLabel('iqamaStatus', emp.iqamaStatus) || labelStatus(emp.iqamaStatus)],
-              [t('iqama-expiry'), fmtDate(emp.iqamaExpiry)],
-              [t('national-address'), emp.nationalAddress],
-            ] as [string, any][])
-          : []),
+        ...identityRows,
         [t('nationality'), nationalityLabel(emp.nationality, lang)],
         [t('date-of-birth'), fmtDate(emp.dateOfBirth)],
         [t('age'), empAge == null ? '' : `${empAge} ${t('yrs')}`],
@@ -146,9 +164,11 @@ export function EmployeeProfilePage(props: ProfileProps) {
         [t('employee-status'), labelStatus(emp.status || 'active')],
         [t('worker-status'), optionLabel('workerStatus', emp.workerStatus) || (emp.workerStatus ? labelStatus(emp.workerStatus) : '')],
         [t('employee-badge'), optionLabel('workerBadge', emp.workerBadge)],
-        [t('work-permit'), optionLabel('workPermitStatus', emp.workPermitStatus)],
-        [t('services-transfer'), optionLabel('servicesTransfer', emp.servicesTransfer) || emp.servicesTransfer],
-        [t('transfer-count'), emp.transferCount],
+        ...(!isSaudiCitizen ? ([
+          [t('work-permit'), optionLabel('workPermitStatus', emp.workPermitStatus)],
+          [t('services-transfer'), optionLabel('servicesTransfer', emp.servicesTransfer) || emp.servicesTransfer],
+          [t('transfer-count'), emp.transferCount],
+        ] as [string, any][]) : []),
       ],
     },
     ...(can('salary')
@@ -168,14 +188,6 @@ export function EmployeeProfilePage(props: ProfileProps) {
       : []),
     ...(customRows.length ? [{ title: t('custom-fields-2'), rows: customRows }] : []),
   ];
-
-  const stat = (label: string, value: React.ReactNode, foot?: React.ReactNode) => (
-    <div className="min-w-0">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="mt-1 truncate text-base font-semibold tabular-nums">{value}</div>
-      {foot && <p className="mt-1 truncate text-xs text-muted-foreground">{foot}</p>}
-    </div>
-  );
 
   const recordTabs = ['contracts', 'documents', 'attendance', 'leave', 'advances', 'deductions', 'shortages'];
 
@@ -214,7 +226,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
               <p className="mt-1 text-xs text-muted-foreground">
                 {can('identity') && (
                   <>
-                    {t('national-id-iqama')}: <span dir="ltr">{emp.iqamaNumber || '—'}</span>
+                    {isSaudiCitizen ? t('national-id') : t('national-id-iqama')}: <span dir="ltr">{emp.iqamaNumber || '—'}</span>
                     <WarningBadge issue={checkNationalId(emp.iqamaNumber)} lang={lang} /> ·{' '}
                   </>
                 )}
@@ -226,6 +238,11 @@ export function EmployeeProfilePage(props: ProfileProps) {
               {isAdmin && (
                 <Button variant="outline" size="icon-sm" onClick={() => openForm('employees', emp)} aria-label={t('edit-employee')}>
                   <Pencil />
+                </Button>
+              )}
+              {isAdmin && emp.workerStatus !== 'ended' && emp.status !== 'archived' && (
+                <Button variant="outline" size="icon-sm" onClick={() => openOffboarding(emp)} aria-label={t('mark-as-left')} title={t('mark-as-left')}>
+                  <UserX />
                 </Button>
               )}
             </div>
@@ -242,14 +259,22 @@ export function EmployeeProfilePage(props: ProfileProps) {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
-            <Card>
-              <CardContent className="grid grid-cols-1 gap-5 px-4 sm:grid-cols-2">
-                {stat(t('joining-date'), fmtDate(emp.joinDate), tenure ? t('tenure') + ': ' + tenure : t('add-the-joining-date'))}
-                {stat(t('age'), empAge == null ? '—' : `${empAge} ${t('yrs')}`, emp.dateOfBirth ? fmtDate(emp.dateOfBirth) : t('add-the-date-of-birth'))}
-                {stat(t('branch'), branchName(emp.branchId), emp.jobTitle || t('no-job-title-2'))}
-                {stat(t('status'), labelStatus(emp.status || 'active'), emp.workerStatus ? labelStatus(emp.workerStatus) : nationalityLabel(emp.nationality, lang))}
-              </CardContent>
-            </Card>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <SummaryCard label={t('job-title-2')} value={jobTitleLabel} secondary={departmentLabel} />
+              <SummaryCard label={t('branch')} value={branchName(emp.branchId)} />
+              <SummaryCard
+                label={t('joining-date')}
+                value={fmtDate(serviceStart)}
+                secondary={[empAge != null ? `${empAge} ${t('yrs')}` : '', tenure ? `${t('tenure')}: ${tenure}` : ''].filter(Boolean).join(' · ') || t('add-the-joining-date')}
+              />
+              <SummaryCard label={t('nationality')} value={nationalityLabel(emp.nationality, lang)} />
+              <SummaryCard label={t('contract-end-date')} value={fmtDate(emp.contractEndDate)} />
+              <SummaryCard
+                label={t('employee-status')}
+                badge={<UiBadge variant={emp.status === 'active' ? 'default' : 'secondary'}>{labelStatus(emp.status || 'active')}</UiBadge>}
+                secondary={emp.workerStatus ? optionLabel('workerStatus', emp.workerStatus) || labelStatus(emp.workerStatus) : undefined}
+              />
+            </div>
 
             <Card>
               <CardHeader className="pb-3">
@@ -399,7 +424,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
           {recordTabs.map((key) => (
             <TabsContent key={key} value={key} className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">{t(configs[key]?.ar || '', configs[key]?.en || '')}</h3>
+                <h3 className="text-sm font-medium">{configs[key]?.labelKey ? t(configs[key].labelKey) : ''}</h3>
                 {isAdmin && (
                   <div className="flex gap-1.5">
                     <Button

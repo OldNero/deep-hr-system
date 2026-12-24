@@ -13,6 +13,7 @@ import {
   previewViolation,
   recordViolation,
   transitionViolation,
+  violationDeadline,
   violationSummary,
 } from '../server/violations.mjs';
 import { dailyWageHalala } from '../server/penalty-schedule.mjs';
@@ -265,4 +266,77 @@ test('a fine for a locked payroll month is parked, never silently deducted', () 
   assert.equal(decided.deductionStatus, 'draft');
   const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
   assert.equal(deduction.status, 'draft');
+});
+
+test('a decided violation can be objected and the objection upheld', () => {
+  const { db, employee } = fixture();
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  transitionViolation(db, result.event.id, 'decide', {}, { updateRecord });
+  assert.throws(() => transitionViolation(db, result.event.id, 'object', { reason: '' }, { updateRecord }), /reason|سبب/);
+  const objected = transitionViolation(db, result.event.id, 'object', { reason: 'الغرامة غير صحيحة' }, { updateRecord });
+  assert.equal(objected.status, 'objected');
+  assert.equal(objected.objectionReason, 'الغرامة غير صحيحة');
+  // A second objection is not allowed while one is pending.
+  assert.throws(() => transitionViolation(db, result.event.id, 'object', { reason: ' again' }, { updateRecord }), /decided|معتمدة/);
+  const upheld = transitionViolation(db, result.event.id, 'uphold-objection', { note: 'الاعتراض غير مقبول' }, { updateRecord });
+  assert.equal(upheld.status, 'decided');
+  assert.equal(upheld.objectionDecision, 'upheld');
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'approved', 'upholding keeps the fine in place');
+});
+
+test('only a decided violation can be objected', () => {
+  const { db, employee } = fixture();
+  const result = record(db, employee, { sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) });
+  assert.equal(result.event.status, 'recorded');
+  assert.throws(() => transitionViolation(db, result.event.id, 'object', { reason: 'early' }, { updateRecord }), /decided|معتمدة/);
+});
+
+test('accepting an objection cancels the penalty and reverses its deduction', () => {
+  const { db, employee } = fixture();
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  transitionViolation(db, result.event.id, 'decide', {}, { updateRecord });
+  transitionViolation(db, result.event.id, 'object', { reason: 'توجد مخالفة سابقة لنفس البند' }, { updateRecord });
+  const reversed = transitionViolation(db, result.event.id, 'reverse-objection', { note: 'تم التحقق من تكرار غير صحيح' }, { updateRecord });
+  assert.equal(reversed.status, 'cancelled');
+  assert.equal(reversed.objectionDecision, 'reversed');
+  assert.equal(reversed.deductionReleased, true);
+  const deduction = listRecords(db, 'deductions').find(row => row.id === result.event.deductionId);
+  assert.equal(deduction.status, 'reversed');
+  const summary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(2)) });
+  assert.equal(summary.count, 0, 'a reversed objection leaves no active fine');
+});
+
+test('deciding a case past the 30-day window needs explicit review confirmation', () => {
+  const { db, employee } = fixture();
+  const old = dayAgo(40);
+  const result = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: old, allowExpired: true }, { createRecord, updateRecord });
+  assert.throws(() => transitionViolation(db, result.event.id, 'decide', {}, { updateRecord }), /30-day|مدة المساءلة/);
+  const decided = transitionViolation(db, result.event.id, 'decide', { reviewConfirmed: true }, { updateRecord });
+  assert.equal(decided.status, 'decided');
+});
+
+test('violationDeadline reports the prescription date and remaining days', () => {
+  // Pass an explicit UTC today so the result does not depend on the local clock.
+  const today = dayAgo(0);
+  const recent = violationDeadline({ occurredAt: dayAgo(10) }, today);
+  assert.equal(recent.expired, false);
+  assert.equal(recent.daysRemaining, 20);
+  assert.equal(recent.ageDays, 10);
+  const old = violationDeadline({ occurredAt: dayAgo(40) }, today);
+  assert.equal(old.expired, true);
+  assert.equal(old.daysRemaining, -10);
+  assert.equal(violationDeadline({}), null);
+});
+
+test('the monthly summary surfaces objected and expired open cases', () => {
+  const { db, employee } = fixture();
+  const recent = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 3, occurredAt: dayAgo(2) }, { createRecord, updateRecord });
+  transitionViolation(db, recent.event.id, 'decide', {}, { updateRecord });
+  transitionViolation(db, recent.event.id, 'object', { reason: 'اعتراض' }, { updateRecord });
+  const old = recordViolation(db, { employeeId: employee.id, employee, sectionKey: 'attendance', rowNo: 5, occurredAt: dayAgo(40), allowExpired: true }, { createRecord, updateRecord });
+  const summary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(2)) });
+  assert.equal(summary.objected, 1);
+  const oldSummary = violationSummary(db, { employeeId: employee.id, month: monthOf(dayAgo(40)) });
+  assert.equal(oldSummary.expiredOpen, 1);
 });

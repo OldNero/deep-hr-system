@@ -83,9 +83,17 @@ function minutes(value,workDate,relativeTo) {
   if(!/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)) throw new Error('Timestamp requires explicit timezone');
   const n=Date.parse(value)/60000; if(!Number.isFinite(n)) throw new Error('Invalid timestamp');return n;
 }
+/** Current behaviour: minutes within grace are waived, otherwise every minute counts. */
+export const LATE_FULL_AFTER_GRACE='waive-within-grace-otherwise-full-lateness';
+/** Alternative: only the minutes beyond the grace period count as lateness. */
+export const LATE_BEYOND_GRACE='deduct-only-beyond-grace';
+export const LATE_TREATMENTS=Object.freeze([LATE_FULL_AFTER_GRACE,LATE_BEYOND_GRACE]);
+export function normalizeLateTreatment(value){if(value===undefined||value===null||value==='')return LATE_FULL_AFTER_GRACE;if(!LATE_TREATMENTS.includes(value))throw new Error(`Unsupported lateness treatment / أسلوب احتساب التأخير غير مدعوم: ${value}`);return value;}
+export function applyLateTreatment(rawLateMinutes,graceMinutes,treatment=LATE_FULL_AFTER_GRACE){const raw=Math.max(0,Math.round(Number(rawLateMinutes)||0)),grace=Math.max(0,Math.round(Number(graceMinutes)||0)),mode=normalizeLateTreatment(treatment);return mode===LATE_BEYOND_GRACE?Math.max(0,raw-grace):raw<=grace?0:raw;}
 export function attendanceSummary(input) {
   dateEpoch(input.workDate); const grace=Number(input.graceMinutes??0);
   if(!Number.isInteger(grace)||grace<0||grace>240) throw new Error('Invalid grace period');
+  const lateTreatment=normalizeLateTreatment(input.lateTreatment);
   const segments=input.segments?.length?input.segments:[input]; let previousEnd=null; let firstStart=null;
   const workBase=dateEpoch(input.workDate)/60000-180;
   const results=segments.map(segment=>{
@@ -104,12 +112,12 @@ export function attendanceSummary(input) {
     const missingPunches=Number(checkIn==null)+Number(checkOut==null);
     const impossible=checkIn!=null&&checkOut!=null&&(checkOut<=checkIn||checkOut-checkIn>1440);
     const rawLateMinutes=checkIn==null?0:Math.max(0,Math.round(checkIn-start));
-    const adjustedLateMinutes=rawLateMinutes<=grace?0:rawLateMinutes;
-    return {scheduledMinutes:end-start,workedMinutes:missingPunches||impossible?0:Math.round(checkOut-checkIn),rawLateMinutes,lateMinutes:adjustedLateMinutes,policyLateMinutes:adjustedLateMinutes,earlyDepartureMinutes:checkOut==null?0:Math.max(0,Math.round(end-checkOut)),missingPunches,status:impossible?'invalid_sequence':missingPunches===2?'absent':missingPunches?'missing_punch':adjustedLateMinutes?'late':'present',graceTreatment:'waive-within-grace-otherwise-full-lateness'};
+    const adjustedLateMinutes=applyLateTreatment(rawLateMinutes,grace,lateTreatment);
+    return {scheduledMinutes:end-start,workedMinutes:missingPunches||impossible?0:Math.round(checkOut-checkIn),rawLateMinutes,lateMinutes:adjustedLateMinutes,policyLateMinutes:adjustedLateMinutes,earlyDepartureMinutes:checkOut==null?0:Math.max(0,Math.round(end-checkOut)),missingPunches,status:impossible?'invalid_sequence':missingPunches===2?'absent':missingPunches?'missing_punch':adjustedLateMinutes?'late':'present',graceTreatment:lateTreatment,lateTreatment};
   });
   const sum=k=>results.reduce((a,s)=>a+s[k],0);
   const status=results.some(s=>s.status==='invalid_sequence')?'invalid_sequence':results.some(s=>s.status==='missing_punch')?'missing_punch':results.every(s=>s.status==='absent')?'absent':results.some(s=>s.status==='absent')?'exception':sum('lateMinutes')?'late':'present';
-  return {scheduledMinutes:sum('scheduledMinutes'),workedMinutes:sum('workedMinutes'),rawLateMinutes:sum('rawLateMinutes'),lateMinutes:sum('lateMinutes'),policyLateMinutes:sum('policyLateMinutes'),earlyDepartureMinutes:sum('earlyDepartureMinutes'),missingPunches:sum('missingPunches'),status,exception:['missing_punch','invalid_sequence','exception'].includes(status),segments:results,automaticDeductionHalalas:0};
+  return {scheduledMinutes:sum('scheduledMinutes'),workedMinutes:sum('workedMinutes'),rawLateMinutes:sum('rawLateMinutes'),lateMinutes:sum('lateMinutes'),policyLateMinutes:sum('policyLateMinutes'),earlyDepartureMinutes:sum('earlyDepartureMinutes'),missingPunches:sum('missingPunches'),status,exception:['missing_punch','invalid_sequence','exception'].includes(status),segments:results,automaticDeductionHalalas:0,lateTreatment};
 }
 export function validateDeductions({wagesHalalas,loanHalalas=0,damageHalalas=0,otherHalalas=0,statutoryHalalas=0,damageDailyWageHalalas,verified=false}) {
   const values=[wagesHalalas,loanHalalas,damageHalalas,otherHalalas,statutoryHalalas]; const errors=[];

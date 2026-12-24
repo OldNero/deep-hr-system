@@ -35,6 +35,19 @@ const nowStamp = () => new Date().toISOString();
 // 01:00 in Riyadh belongs to that day even though UTC still reads yesterday.
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+/**
+ * The statutory accountability deadline of a case, measured from the violation
+ * date: no penalty may be imposed once the 30-day window has passed. Open cases
+ * carry their remaining days so the interface can warn before time runs out.
+ */
+export function violationDeadline(event, today = localToday()) {
+  const occurredAt = dateOnly(event?.occurredAt);
+  if (!isDate(occurredAt) || !isDate(today)) return null;
+  const prescriptionDate = new Date(Date.parse(`${occurredAt}T00:00:00Z`) + PRESCRIPTION_DAYS * DAY).toISOString().slice(0, 10);
+  const daysRemaining = daysBetween(today, prescriptionDate);
+  return { prescriptionDate, daysRemaining, expired: daysRemaining < 0, ageDays: daysBetween(occurredAt, today) };
+}
+
 export class ViolationError extends Error {
   constructor(message, status = 409, code = 'VIOLATION_RULE') {
     super(message);
@@ -345,6 +358,12 @@ export function transitionViolation(db, id, action, input, { audit, updateRecord
     return next;
   }
   if (action === 'decide') {
+    // The 30-day accountability window also constrains the decision itself: a
+    // case that sat unresolved past the window needs an explicit review override.
+    const deadline = violationDeadline(event);
+    if (deadline?.expired && input.reviewConfirmed !== true) {
+      throw new ViolationError(`انقضت مدة المساءلة (${deadline.ageDays} يوماً); يلزم تأكيد مراجعة صريح / The 30-day accountability window has passed (${deadline.ageDays} days); explicit review confirmation is required`, 409, 'PRESCRIPTION');
+    }
     // The investigation is what unlocks a fine that was too large to impose on
     // its own, so deciding the violation also approves its waiting deduction.
     let deductionApproved = false;
@@ -374,6 +393,52 @@ export function transitionViolation(db, id, action, input, { audit, updateRecord
     audit?.({ action: 'violation.decided', entity: 'violations', recordId: id, details: { deductionId: next.deductionId } });
     return next;
   }
+  if (action === 'object') {
+    // A decided penalty stands while the employee's objection is reviewed; the
+    // monetary deduction is only released if the objection is accepted.
+    if (event.status !== 'decided') throw new ViolationError('يمكن الاعتراض على المخالفة المعتمدة فقط / Only a decided violation can be objected', 409, 'OBJECT_STATE');
+    const reason = String(input.reason || '').trim();
+    if (!reason) throw new ViolationError('سبب الاعتراض مطلوب / Objection reason is required', 422, 'REASON');
+    const next = updateEvent(db, id, {
+      status: 'objected',
+      objectedAt: nowStamp(),
+      objectedBy: input.objectedBy || user?.id || null,
+      objectionReason: reason.slice(0, 2000),
+    });
+    audit?.({ action: 'violation.objected', entity: 'violations', recordId: id, details: { reason: next.objectionReason } });
+    return next;
+  }
+  if (action === 'uphold-objection' || action === 'reverse-objection') {
+    if (event.status !== 'objected') throw new ViolationError('لا توجد اعتراض معلق للمراجعة / There is no pending objection to review', 409, 'OBJECT_STATE');
+    const note = String(input.note || input.reason || '').trim().slice(0, 2000);
+    if (action === 'uphold-objection') {
+      const next = updateEvent(db, id, {
+        status: 'decided',
+        objectionDecision: 'upheld',
+        objectionReviewedAt: nowStamp(),
+        objectionReviewedBy: user?.id || null,
+        objectionReviewNote: note,
+      });
+      audit?.({ action: 'violation.objection_upheld', entity: 'violations', recordId: id, details: { note } });
+      return next;
+    }
+    // Accepting the objection cancels the penalty and releases its deduction,
+    // exactly like a cancellation, so payroll never keeps a reversed fine.
+    const released = releaseViolationDeduction(db, event, { updateRecord, audit });
+    const next = updateEvent(db, id, {
+      status: 'cancelled',
+      cancelledAt: nowStamp(),
+      cancelReason: note || 'قبول الاعتراض / Objection accepted',
+      objectionDecision: 'reversed',
+      objectionReviewedAt: nowStamp(),
+      objectionReviewedBy: user?.id || null,
+      objectionReviewNote: note,
+      deductionStatus: released ? 'reversed' : event.deductionStatus,
+      deductionReleased: Boolean(released),
+    });
+    audit?.({ action: 'violation.objection_reversed', entity: 'violations', recordId: id, details: { note, deductionReleased: Boolean(released) } });
+    return next;
+  }
   throw new ViolationError('إجراء غير معروف / Unknown action', 422, 'ACTION');
 }
 
@@ -396,6 +461,8 @@ export function violationSummary(db, { employeeId, month }) {
       .reduce((total, event) => total + (Number(event.amountHalala) || 0), 0),
     requiringInvestigation: events.filter(event => event.requiresInvestigation).length,
     open: events.filter(event => event.status === 'recorded' || event.status === 'investigating').length,
+    objected: events.filter(event => event.status === 'objected').length,
+    expiredOpen: events.filter(event => ['recorded', 'investigating', 'objected'].includes(event.status) && violationDeadline(event)?.expired).length,
     byEmployee: groupByEmployee(events),
   };
 }
@@ -522,8 +589,16 @@ export function detectAttendanceViolations(db, { from, to, employeeId, employees
 /** Route handler for `/api/violations*`, injected with the shared helpers. */
 export function handleViolations({ db, user, method, parts, body, query, audit, now, createRecord, updateRecord, listRecords }) {
   const [, id, action] = parts;
-  const canManage = ['administrator', 'hr', 'hr_manager'].includes(String(user?.role || ''));
-  if (method !== 'GET' && !canManage) throw new ViolationError('الإدارة فقط / Administrator only', 403, 'FORBIDDEN');
+  const role = String(user?.role || '');
+  const canManage = ['administrator', 'hr', 'hr_manager', 'manager'].includes(role);
+  const selfService = role === 'employee';
+  if (method !== 'GET' && !canManage && !(selfService && action === 'object')) throw new ViolationError('الإدارة فقط / Administrator only', 403, 'FORBIDDEN');
+  // Managers act only inside their own branches; employees only on their own cases.
+  const eventEmployeeId = eventId => db.prepare('SELECT employee_id FROM violation_events WHERE id = ?').get(eventId)?.employee_id || null;
+  const branchOfEmployee = employeeId => {
+    const row = employeeId && db.prepare('SELECT data FROM employees WHERE id = ?').get(employeeId);
+    return row ? JSON.parse(row.data).branchId || null : null;
+  };
   const employeeFrom = value => db.prepare('SELECT id, data FROM employees WHERE id = ?').get(value);
   const employeeOf = value => {
     const row = employeeFrom(value);
@@ -539,11 +614,21 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
     const from = query.get('from') || '0000-01-01';
     const to = query.get('to') || '9999-12-31';
     const status = query.get('status') || null;
-    const events = readEvents(db, { employeeId: query.get('employeeId') || null, from, to, status });
+    let employeeFilter = query.get('employeeId') || null;
+    if (selfService) {
+      if (employeeFilter && employeeFilter !== user.employeeId) throw new ViolationError('Access denied / غير مصرح', 403, 'FORBIDDEN');
+      employeeFilter = user.employeeId;
+    }
+    const events = readEvents(db, { employeeId: employeeFilter, from, to, status })
+      .map(event => ({ ...event, deadline: violationDeadline(event) }));
     return { data: { from, to, events } };
   }
   if (method === 'GET' && id === 'catalog') {
-    const employeeId = query.get('employeeId');
+    let employeeId = query.get('employeeId');
+    if (selfService) {
+      if (employeeId && employeeId !== user.employeeId) throw new ViolationError('Access denied / غير مصرح', 403, 'FORBIDDEN');
+      employeeId = user.employeeId;
+    }
     if (!employeeId) throw new ViolationError('معرّف الموظف مطلوب / employeeId is required', 422, 'EMPLOYEE_REQUIRED');
     const employee = scopedEmployee(employeeId);
     const occurredAt = query.get('occurredAt') || dateOnly(now.toISOString());
@@ -557,7 +642,12 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
   if (method === 'GET' && id === 'summary') {
     const month = query.get('month') || dateOnly(now.toISOString()).slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) throw new ViolationError('الشهر بصيغة YYYY-MM / Month must be YYYY-MM', 422, 'MONTH');
-    return { data: violationSummary(db, { employeeId: query.get('employeeId') || null, month }) };
+    let employeeId = query.get('employeeId') || null;
+    if (selfService) {
+      if (employeeId && employeeId !== user.employeeId) throw new ViolationError('Access denied / غير مصرح', 403, 'FORBIDDEN');
+      employeeId = user.employeeId;
+    }
+    return { data: violationSummary(db, { employeeId, month }) };
   }
   if (method === 'POST' && id === 'preview') {
     const employee = scopedEmployee(body.employeeId);
@@ -591,7 +681,14 @@ export function handleViolations({ db, user, method, parts, body, query, audit, 
     }, { createRecord, updateRecord, audit, user });
     return { data: result, status: result.created ? 201 : 200 };
   }
-  if (method === 'POST' && id && ['investigate', 'decide', 'cancel'].includes(action)) {
+  if (method === 'POST' && id && ['investigate', 'decide', 'cancel', 'object', 'uphold-objection', 'reverse-objection'].includes(action)) {
+    const ownerId = eventEmployeeId(id);
+    if (selfService) {
+      if (action !== 'object' || ownerId !== user.employeeId) throw new ViolationError('Access denied / غير مصرح', 403, 'FORBIDDEN');
+    } else if (role === 'manager' && (user.branches || []).length) {
+      const branch = branchOfEmployee(ownerId);
+      if (!branch || !user.branches.includes(branch)) throw new ViolationError('Branch access denied / الفرع غير مصرح', 403, 'FORBIDDEN');
+    }
     return { data: transitionViolation(db, id, action, body, { audit, updateRecord, user }) };
   }
   throw new ViolationError('إجراء غير معروف / Unknown action', 404, 'ACTION');

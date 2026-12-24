@@ -279,7 +279,7 @@ export function DashboardPage(props: DashboardPageProps) {
   ];
 
   const gaps: Row[] = gapDefinitions
-    .map(gap => ({ ...gap, label: t(gap.ar, gap.en), count: activeEmployees.filter(employee => matchesGap(employee, gap.key)).length }))
+    .map(gap => ({ ...gap, label: t(gap.labelKey), count: activeEmployees.filter(employee => matchesGap(employee, gap.key)).length }))
     .filter(gap => gap.count > 0);
 
   return (

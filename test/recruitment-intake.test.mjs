@@ -92,3 +92,24 @@ test('uploading a resume without a candidate creates the person from the file',a
   assert.equal(duplicate.status,409);
   assert.equal(db.prepare('SELECT count(*) count FROM candidates').get().count,1);
 });
+
+test('recruitment intake request limit allows the UI 15 MB PDF uploads',async t=>{
+  const folder=mkdtempSync(path.join(tmpdir(),'intake-limit-'));
+  process.env.STORAGE_PATH=path.join(folder,'storage');
+  process.env.KEY_PATH=path.join(folder,'storage.key');
+  const db=openDatabase(':memory:');
+  const app=createApplication({db,disableJobs:true});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  const base=`http://127.0.0.1:${app.server.address().port}`;
+  t.after(()=>{app.server.close();db.close();rmSync(folder,{recursive:true,force:true});delete process.env.STORAGE_PATH;delete process.env.KEY_PATH;});
+
+  // The body parser runs before authentication. A 401 proves this large request
+  // passed the body limit instead of being rejected with a 413 response.
+  const content=Buffer.concat([resume,Buffer.alloc(9*1024*1024,32)]).toString('base64');
+  const response=await fetch(base+'/api/recruitment/intake',{
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({name:'large.pdf',mime:'application/pdf',content}),
+  });
+  assert.equal(response.status,401);
+});

@@ -16,6 +16,7 @@ const STATUS: Record<string, { ar: string; en: string; tone: 'outline' | 'second
   recorded: { ar: 'مسجلة', en: 'Recorded', tone: 'outline' },
   investigating: { ar: 'قيد التحقيق', en: 'Investigating', tone: 'secondary' },
   decided: { ar: 'معتمدة', en: 'Decided', tone: 'secondary' },
+  objected: { ar: 'معترض عليها', en: 'Objected', tone: 'secondary' },
   cancelled: { ar: 'ملغاة', en: 'Cancelled', tone: 'destructive' },
 };
 
@@ -40,6 +41,10 @@ export function ViolationsTracker({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [objectionFor, setObjectionFor] = useState<{ event: Row; mode: 'object' | 'uphold-objection' | 'reverse-objection' } | null>(null);
+  const [objectionText, setObjectionText] = useState('');
+  const [confirmDecideFor, setConfirmDecideFor] = useState<Row | null>(null);
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
   const load = useCallback(async () => {
     const month = new Date().toISOString().slice(0, 7);
@@ -85,10 +90,41 @@ export function ViolationsTracker({
     }
   };
 
-  const act = async (id: string, action: 'investigate' | 'decide' | 'cancel') => {
+  const act = async (id: string, action: 'investigate' | 'decide' | 'cancel', extra: Row = {}) => {
     setBusy(true);
     try {
-      await api(`/api/violations/${id}/${action}`, { method: 'POST', body: JSON.stringify({ note: '', decidedBy: null }) });
+      await api(`/api/violations/${id}/${action}`, { method: 'POST', body: JSON.stringify({ note: '', decidedBy: null, ...extra }) });
+      await load();
+    } catch (error: any) {
+      setMessage(String(error?.message || error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitObjection = async () => {
+    if (!objectionFor) return;
+    const { event, mode } = objectionFor;
+    setBusy(true);
+    try {
+      await api(`/api/violations/${event.id}/${mode}`, { method: 'POST', body: JSON.stringify({ reason: objectionText, note: objectionText }) });
+      setObjectionFor(null);
+      setObjectionText('');
+      await load();
+    } catch (error: any) {
+      setMessage(String(error?.message || error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmLateDecision = async () => {
+    if (!confirmDecideFor) return;
+    setBusy(true);
+    try {
+      await api(`/api/violations/${confirmDecideFor.id}/decide`, { method: 'POST', body: JSON.stringify({ note: '', decidedBy: null, reviewConfirmed: true }) });
+      setConfirmDecideFor(null);
+      setReviewConfirmed(false);
       await load();
     } catch (error: any) {
       setMessage(String(error?.message || error));
@@ -167,21 +203,47 @@ export function ViolationsTracker({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell><Badge variant={STATUS[event.status]?.tone || 'outline'}>{STATUS[event.status]?.ar || event.status}</Badge></TableCell>
                   <TableCell>
-                    {isAdmin && event.status !== 'decided' && event.status !== 'cancelled' && (
+                    <Badge variant={STATUS[event.status]?.tone || 'outline'}>{STATUS[event.status]?.ar || event.status}</Badge>
+                    {event.deadline && ['recorded', 'investigating', 'objected'].includes(event.status) && (
+                      <span className={`mt-1 block text-[11px] ${event.deadline.expired ? 'text-destructive' : 'text-muted-foreground'}`}>
+                        {event.deadline.expired ? t('accountability-window-expired') : `${t('prescription-days-left')}: ${event.deadline.daysRemaining}`}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {isAdmin && (
                       <div className="flex justify-end gap-1">
-                        {event.requiresInvestigation && event.status === 'recorded' && (
+                        {event.status === 'recorded' && event.requiresInvestigation && (
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(event.id, 'investigate')}>
                             <Search /> {t('investigate')}
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => act(event.id, 'decide')}>
-                          <BadgeCheck /> {t('decide')}
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(event.id, 'cancel')}>
-                          <X /> {t('cancel')}
-                        </Button>
+                        {['recorded', 'investigating'].includes(event.status) && (
+                          <>
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => (event.deadline?.expired ? setConfirmDecideFor(event) : act(event.id, 'decide'))}>
+                              <BadgeCheck /> {t('decide')}
+                            </Button>
+                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(event.id, 'cancel')}>
+                              <X /> {t('cancel')}
+                            </Button>
+                          </>
+                        )}
+                        {event.status === 'decided' && (
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => { setObjectionFor({ event, mode: 'object' }); setObjectionText(''); }}>
+                            <Scale /> {t('object-to-violation')}
+                          </Button>
+                        )}
+                        {event.status === 'objected' && (
+                          <>
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => { setObjectionFor({ event, mode: 'uphold-objection' }); setObjectionText(''); }}>
+                              <BadgeCheck /> {t('uphold-penalty')}
+                            </Button>
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => { setObjectionFor({ event, mode: 'reverse-objection' }); setObjectionText(''); }}>
+                              <Scale /> {t('accept-objection')}
+                            </Button>
+                          </>
+                        )}
                       </div>
                     )}
                   </TableCell>
@@ -267,6 +329,44 @@ export function ViolationsTracker({
             <Button variant="outline" onClick={() => setOpen(false)}>{t('cancel')}</Button>
             <Button disabled={busy || !preview || preview.expired || preview.overMonthlyCap} onClick={record}>
               {t('record-and-notify')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!objectionFor} onOpenChange={open => { if (!open) setObjectionFor(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{objectionFor?.mode === 'object' ? t('object-to-violation') : t('objection-review-note')}</DialogTitle>
+            <DialogDescription>{objectionFor?.event.textAr}</DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel>{objectionFor?.mode === 'object' ? t('objection-reason') : t('objection-review-note')}</FieldLabel>
+            <Input value={objectionText} onChange={event => setObjectionText(event.target.value)} />
+          </Field>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setObjectionFor(null)}>{t('cancel')}</Button>
+            <Button disabled={busy || (objectionFor?.mode === 'object' && !objectionText.trim())} onClick={submitObjection}>
+              {t('confirm-action')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmDecideFor} onOpenChange={open => { if (!open) { setConfirmDecideFor(null); setReviewConfirmed(false); } }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('decide')}</DialogTitle>
+            <DialogDescription>{t('accountability-window-expired')}</DialogDescription>
+          </DialogHeader>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={reviewConfirmed} onChange={event => setReviewConfirmed(event.target.checked)} />
+            <span>{t('confirm-late-decision')}</span>
+          </label>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setConfirmDecideFor(null); setReviewConfirmed(false); }}>{t('cancel')}</Button>
+            <Button disabled={busy || !reviewConfirmed} onClick={confirmLateDecision}>
+              {t('confirm-action')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -17,9 +17,11 @@ export type RowActionsContext = Record<string, any>;
 
 const STATUS_ACTION_LABELS: Row = {
   approve: ["اعتماد", "Approve"],
+  reject: ["رفض", "Reject"],
   cancel: ["إلغاء", "Cancel"],
   disburse: ["صرف", "Disburse"],
   repay: ["سداد", "Repay"],
+  pay: ["صرف", "Pay out"],
   reverse: ["عكس", "Reverse"],
   post: ["ترحيل", "Post"],
   transition: ["متابعة", "Progress"],
@@ -69,6 +71,14 @@ export function renderRowActions(ctx: RowActionsContext, r: Row): ReactNode {
       draft: ["approve", "cancel"],
       pending: ["approve", "cancel"],
       approved: ["cancel"],
+    },
+    overtimeRequests: {
+      pending: ["approve", "reject", "cancel"],
+      approved: ["cancel"],
+    },
+    leaveSettlements: {
+      pending_review: ["approve", "reject"],
+      approved: ["pay"],
     },
     advances: {
       draft: ["approve"],

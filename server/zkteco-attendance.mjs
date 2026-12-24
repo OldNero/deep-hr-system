@@ -14,6 +14,9 @@
 
 const DEFAULT_TZ = 'Asia/Riyadh';
 
+import { applyLateTreatment, normalizeLateTreatment, LATE_FULL_AFTER_GRACE } from './calculations.mjs';
+import { holidayForDate } from './attendance-policy.mjs';
+
 export const DEFAULT_SETTINGS = {
   startTime: '10:00',
   endTime: '18:00',
@@ -21,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   earlyToleranceMinutes: 0,
   weekendDays: [5],
   duplicateMinutes: 2,
+  lateTreatment: LATE_FULL_AFTER_GRACE,
 };
 
 const STATUS = {
@@ -79,6 +83,7 @@ export function normaliseSettings(settings = {}) {
       ? [...new Set(settings.weekendDays.map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))].sort()
       : [...DEFAULT_SETTINGS.weekendDays],
     duplicateMinutes: Number.isFinite(Number(settings.duplicateMinutes)) ? Math.max(0, Number(settings.duplicateMinutes)) : DEFAULT_SETTINGS.duplicateMinutes,
+    lateTreatment: normalizeLateTreatment(settings.lateTreatment),
   };
 }
 
@@ -129,6 +134,7 @@ function rulesOf(shift, settings) {
     earlyToleranceMinutes: data.earlyToleranceMinutes ?? base.earlyToleranceMinutes,
     weekendDays: data.weekendDays ?? base.weekendDays,
     duplicateMinutes: base.duplicateMinutes,
+    lateTreatment: data.lateTreatment ?? base.lateTreatment,
   });
 }
 
@@ -146,8 +152,9 @@ export function dedupePunches(punches, duplicateMinutes = DEFAULT_SETTINGS.dupli
   return kept;
 }
 
-function dayStatus({ override, weekend, clockIn, clockOut, lateMinutes, earlyMinutes }) {
+function dayStatus({ override, holiday, weekend, clockIn, clockOut, lateMinutes, earlyMinutes }) {
   if (override) return override.status;
+  if (holiday) return STATUS.holiday;
   if (weekend) return STATUS.weekend;
   if (!clockIn && !clockOut) return STATUS.absent;
   if (!clockOut) return STATUS.missingCheckOut;
@@ -165,12 +172,13 @@ function dayStatus({ override, weekend, clockIn, clockOut, lateMinutes, earlyMin
  * @param {Array<{id:string, data?:object}>} [input.shifts]
  * @param {Array<{employeeId:string, shiftId:string, startDate:string, endDate?:string, weekdays?:number[], status?:string}>} [input.assignments] effective-dated shift assignments from `shift_assignments`
  * @param {Array<{acNo:string, date:string, status:'leave'|'excused'|'holiday', note?:string}>} [input.overrides]
+ * @param {Array<{id:string,nameAr?:string,nameEn?:string,startDate:string,endDate?:string,branchId?:string,status?:string}>} [input.holidays] company holiday calendar
  * @param {object} [input.settings]
  * @param {string} input.from YYYY-MM-DD
  * @param {string} input.to YYYY-MM-DD
  * @param {string} [input.timeZone]
  */
-export function computeDailyReport({ punches = [], employees = [], shifts = [], assignments = [], overrides = [], settings = {}, from, to, timeZone = DEFAULT_TZ }) {
+export function computeDailyReport({ punches = [], employees = [], shifts = [], assignments = [], overrides = [], holidays = [], settings = {}, from, to, timeZone = DEFAULT_TZ }) {
   const start = from || localDateOf(new Date().toISOString(), timeZone);
   const end = to || start;
   const overrideIndex = new Map(overrides.map(entry => [`${entry.acNo}|${entry.date}`, entry]));
@@ -196,6 +204,7 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
       const rules = rulesOf(shift, settings);
       const weekend = rules.weekendDays.includes(weekdayOf(date));
       const override = overrideIndex.get(`${employee.acNo}|${date}`) || null;
+      const holiday = override ? null : holidayForDate(holidays, date, employee.branchId ?? null);
       const times = (byEmployeeDay.get(`${employee.acNo}|${date}`) || []).sort((a, b) => a.at.localeCompare(b.at));
       let clockInAt = null;
       let clockOutAt = null;
@@ -216,22 +225,23 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
       let lateMinutes = 0;
       if (clockIn !== null) {
         const rawLate = Math.floor(clockIn - startMinutes);
-        lateMinutes = rawLate > rules.graceMinutes ? rawLate : 0;
+        lateMinutes = applyLateTreatment(rawLate, rules.graceMinutes, rules.lateTreatment);
       }
       let earlyMinutes = 0;
       if (clockOut !== null) {
         const rawEarly = Math.max(0, Math.floor(endMinutes - clockOut));
         earlyMinutes = rawEarly > rules.earlyToleranceMinutes ? rawEarly : 0;
       }
-      const missingCheckOut = !override && !weekend && clockIn !== null && clockOut === null;
-      const missingCheckIn = !override && !weekend && clockIn === null && clockOut !== null;
+      const missingCheckOut = !override && !weekend && !holiday && clockIn !== null && clockOut === null;
+      const missingCheckIn = !override && !weekend && !holiday && clockIn === null && clockOut !== null;
       if (override) {
         // An approved override always reads as zero late / zero early, with any
         // punches kept visible for the audit trail.
         lateMinutes = 0;
         earlyMinutes = 0;
-      } else if (weekend) {
-        // Weekend rows never carry late/early minutes, even when someone tapped in.
+      } else if (weekend || holiday) {
+        // Weekend and company-holiday rows never carry late/early minutes, even
+        // when someone tapped in; holiday punches remain visible as worked time.
         lateMinutes = 0;
         earlyMinutes = 0;
       } else {
@@ -239,7 +249,7 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
         if (missingCheckOut) earlyMinutes = null;
       }
 
-      const status = dayStatus({ override, weekend, clockIn, clockOut, lateMinutes: lateMinutes ?? 0, earlyMinutes: earlyMinutes ?? 0 });
+      const status = dayStatus({ override, holiday, weekend, clockIn, clockOut, lateMinutes: lateMinutes ?? 0, earlyMinutes: earlyMinutes ?? 0 });
       const workedMinutes = clockIn !== null && clockOut !== null && clockOut > clockIn ? Math.floor(clockOut - clockIn) : null;
 
       rows.push({
@@ -265,6 +275,7 @@ export function computeDailyReport({ punches = [], employees = [], shifts = [], 
         missingPunch: missingCheckIn || missingCheckOut,
         absent: status === STATUS.absent,
         override: override ? { status: override.status, note: override.note ?? '' } : null,
+        holiday: holiday ? { id: holiday.id, nameAr: holiday.nameAr ?? '', nameEn: holiday.nameEn ?? '' } : null,
         punches: times.map(punch => punch.at),
       });
     }
@@ -289,11 +300,13 @@ export function summarise(rows) {
         missingPunches: 0,
         absentDays: 0,
         weekendDays: 0,
+        holidayDays: 0,
         workedMinutes: 0,
       });
     }
     const summary = byEmployee.get(row.acNo);
     if (row.status === STATUS.weekend) summary.weekendDays += 1;
+    else if (row.status === STATUS.holiday) summary.holidayDays += 1;
     else summary.workdays += 1;
     if ([STATUS.present, STATUS.late, STATUS.earlyLeave, STATUS.missingCheckIn, STATUS.missingCheckOut].includes(row.status)) summary.presentDays += 1;
     if (row.status === STATUS.absent) summary.absentDays += 1;
@@ -315,7 +328,8 @@ export function dayCounts(rows) {
     missingPunch: rows.filter(row => row.missingPunch).length,
     absent: rows.filter(row => row.status === STATUS.absent).length,
     weekend: rows.filter(row => row.status === STATUS.weekend).length,
-    workdays: rows.filter(row => row.status !== STATUS.weekend).length,
+    holiday: rows.filter(row => row.status === STATUS.holiday).length,
+    workdays: rows.filter(row => ![STATUS.weekend, STATUS.holiday].includes(row.status)).length,
     employees: rows.length,
   };
 }

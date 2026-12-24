@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asciiDigits, checkIban, checkNationalId, ibanMod97, identityKind, issueForField } from '../src/validation.ts';
+import { asciiDigits, checkIban, checkNationalId, ibanMod97, identityKind, isSaudiCitizenEmployee, issueForField } from '../src/validation.ts';
 
 // The tenth digit is derived, so a test can build genuinely valid identities.
 function withCheckDigit(first9) {
@@ -111,4 +111,11 @@ test('only the two tracked fields produce issues', () => {
   assert.equal(issueForField('number', 'anything'), null);
   assert.ok(issueForField('iqamaNumber', '123456789'));
   assert.ok(issueForField('iban', 'SA00'));
+});
+
+test('Saudi citizen detection prefers a valid identity number before nationality fallback', () => {
+  assert.equal(isSaudiCitizenEmployee({ iqamaNumber: '1234567890', nationality: 'Egypt' }), true);
+  assert.equal(isSaudiCitizenEmployee({ iqamaNumber: '2234567890', nationality: 'Saudi Arabia' }), false);
+  assert.equal(isSaudiCitizenEmployee({ iqamaNumber: '', nationality: 'السعودية' }), true);
+  assert.equal(isSaudiCitizenEmployee({ iqamaNumber: '', nationality: 'Egypt' }), false);
 });
