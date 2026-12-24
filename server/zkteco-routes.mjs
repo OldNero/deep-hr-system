@@ -239,17 +239,48 @@ async function toXlsx(report, lang) {
   workbook.creator = 'Deep HR';
   workbook.created = new Date();
   const ar = lang === 'ar';
-  const details = workbook.addWorksheet(ar ? 'تقرير الحضور' : 'Attendance', {
-    views: [{ rightToLeft: ar, state: 'frozen', ySplit: 1 }],
-  });
-  details.columns = exportColumns(lang).map((column) => ({ header: column.label, key: column.key, width: column.width }));
-  for (const row of report.rows) details.addRow(exportRow(row, lang));
-  const header = details.getRow(1);
-  header.font = { bold: true, color: { argb: 'FF0E0E10' } };
-  header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD4AF37' } };
-  header.alignment = { vertical: 'middle', horizontal: 'center' };
+  const usedNames = new Set();
+  const sheetName = (name) => {
+    let base = String(name || (ar ? 'موظف' : 'Employee'))
+      .replace(/[\[\]:*?\/\\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^'+|'+$/g, '');
+    if (!base) base = ar ? 'موظف' : 'Employee';
+    base = base.slice(0, 31);
+    let candidate = base;
+    let suffix = 2;
+    while (usedNames.has(candidate.toLowerCase())) {
+      const tail = ` (${suffix++})`;
+      candidate = `${base.slice(0, 31 - tail.length).trim()}${tail}`;
+    }
+    usedNames.add(candidate.toLowerCase());
+    return candidate;
+  };
+  const addAttendanceSheet = (rows, title) => {
+    const sheet = workbook.addWorksheet(sheetName(title), {
+      views: [{ rightToLeft: ar, state: 'frozen', ySplit: 1 }],
+    });
+    sheet.columns = exportColumns(lang).map((column) => ({ header: column.label, key: column.key, width: column.width }));
+    for (const row of rows) sheet.addRow(exportRow(row, lang));
+    const header = sheet.getRow(1);
+    header.font = { bold: true, color: { argb: 'FF0E0E10' } };
+    header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD4AF37' } };
+    header.alignment = { vertical: 'middle', horizontal: 'center' };
+    return sheet;
+  };
+  const byEmployee = new Map();
+  for (const row of report.rows) {
+    const key = row.employeeId || `ac:${row.acNo}`;
+    if (!byEmployee.has(key)) byEmployee.set(key, []);
+    byEmployee.get(key).push(row);
+  }
+  for (const rows of byEmployee.values()) {
+    const first = rows[0];
+    addAttendanceSheet(rows, first.name || first.acNo);
+  }
 
-  const summary = workbook.addWorksheet(ar ? 'الملخص' : 'Summary', { views: [{ rightToLeft: ar }] });
+  const summary = workbook.addWorksheet(sheetName(ar ? 'الملخص' : 'Summary'), { views: [{ rightToLeft: ar }] });
   summary.columns = [
     { header: ar ? 'الرقم' : 'Employee no.', key: 'acNo', width: 12 },
     { header: ar ? 'الاسم' : 'Name', key: 'name', width: 24 },

@@ -48,7 +48,7 @@ Use **Sync logs now** for the first import, then map each device user to a local
 
 ## API surface
 
-All endpoints are behind the normal session + Administrator guard except the regular login. `GET`/`PUT /api/zkteco/settings`, `GET /api/zkteco/device`, `POST /api/zkteco/sync`, `GET /api/zkteco/report?from&to`, `GET /api/zkteco/report/export?format=csv|xlsx&lang=ar|en`, `GET|POST /api/zkteco/punches`, `DELETE /api/zkteco/punches/:id` (manual only), `GET|POST /api/zkteco/overrides`, `DELETE /api/zkteco/overrides/:id`, `GET /api/zkteco/employees`, `POST /api/zkteco/employees/map`, `GET /api/zkteco/backup`.
+All endpoints are behind the normal session + Administrator guard except the regular login. `GET`/`PUT /api/zkteco/settings`, `GET /api/zkteco/device`, `POST /api/zkteco/sync`, `GET /api/zkteco/report?from&to`, `GET /api/zkteco/report/export?format=csv|xlsx&lang=ar|en` (Excel exports one worksheet per employee plus a summary sheet), `GET|POST /api/zkteco/punches`, `DELETE /api/zkteco/punches/:id` (manual only), `GET|POST /api/zkteco/overrides`, `DELETE /api/zkteco/overrides/:id`, `GET /api/zkteco/employees`, `POST /api/zkteco/employees/map`, `GET /api/zkteco/backup`.
 
 ## Calculation rules (summary)
 

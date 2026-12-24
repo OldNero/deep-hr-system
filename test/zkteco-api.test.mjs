@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import ExcelJS from 'exceljs';
 import { openDatabase } from '../server/db.mjs';
 import { initBusiness, createRecord } from '../server/business.mjs';
 import { handleZkteco } from '../server/zkteco-routes.mjs';
@@ -146,6 +147,34 @@ test('csv and xlsx exports download with the expected content', async () => {
   assert.match(xlsx.headers['Content-Type'], /spreadsheetml/);
   assert.equal(Buffer.isBuffer(xlsx.data), true);
   assert.equal(xlsx.data.subarray(0, 2).toString(), 'PK');
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(xlsx.data);
+  const sheetNames = workbook.worksheets.map((sheet) => sheet.name);
+  assert.equal(sheetNames.includes('Summary'), true);
+  assert.equal(sheetNames.includes('سالم العتيبي'), true);
+  assert.equal(sheetNames.some((name) => name.startsWith('غير مربوط')), true);
+  const salemSheet = workbook.getWorksheet('سالم العتيبي');
+  assert.equal(salemSheet.getRow(1).getCell(1).value, 'Date');
+  assert.equal(salemSheet.actualRowCount, 5);
+  assert.equal(salemSheet.getRow(2).getCell(3).value, '1001');
+  assert.equal(String(salemSheet.getRow(2).getCell(1).value).slice(0, 10), '2026-12-03');
+
+  const second = createRecord(db, 'employees', {
+    nameAr: 'موظف ثانٍ',
+    nameEn: 'Second Employee',
+    status: 'active',
+    joinDate: '2026-01-01',
+    zktecoId: '1002',
+  });
+  addPunch(db, '1002', '2026-12-03T10:05:00+03:00');
+  const grouped = await call(db, { path: '/api/zkteco/report/export', url: '/api/zkteco/report/export?from=2026-12-03&to=2026-12-06&format=xlsx&lang=en' });
+  const groupedWorkbook = new ExcelJS.Workbook();
+  await groupedWorkbook.xlsx.load(grouped.data);
+  assert.deepEqual(groupedWorkbook.worksheets.map((sheet) => sheet.name), ['سالم العتيبي', 'موظف ثانٍ', 'غير مربوط Unmapped 9999', 'Summary']);
+  const secondSheet = groupedWorkbook.getWorksheet('موظف ثانٍ');
+  assert.equal(secondSheet.getRow(2).getCell(3).value, '1002');
+  assert.equal(secondSheet.actualRowCount, 5);
+  assert.equal(second.id.length > 0, true);
 
   const english = await call(db, { path: '/api/zkteco/report/export', url: '/api/zkteco/report/export?from=2026-12-03&to=2026-12-06&format=csv&lang=en' });
   assert.match(english.data, /Date/);
