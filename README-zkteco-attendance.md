@@ -46,6 +46,24 @@ Then open **ZKTeco attendance → Settings** (Administrator account) and set:
 
 Use **Sync logs now** for the first import, then map each device user to a local employee under **Employees & device** (`badge → employee`). The overview shows device status, today's KPIs, mapped/unlinked counts, and the latest punches (live feed polls every 10 s after a sync).
 
+## Remote access over the internet
+
+The MB20-VL only listens on the office LAN (`192.168.2.201:4370`). When the Deep HR server is hosted outside that network, keep a reverse SSH tunnel open from the office Windows PC:
+
+```bash
+ssh -N -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -R 127.0.0.1:14370:192.168.2.201:4370 ubuntu@84.8.115.58
+```
+
+On the server set `ZKTECO_IP=127.0.0.1` and `ZKTECO_PORT=14370`; the server then reads the terminal through the tunnel exactly like a local device. On the office PC, `scripts/zkteco-tunnel.vbs` runs the same command in a retry loop and hides its window (`wscript.exe //B`), which avoids the visible Terminal window caused by `-WindowStyle Hidden` on Windows 11. A log-on scheduled task can run it automatically:
+
+```powershell
+Copy-Item "scripts\zkteco-tunnel.vbs" "$env:USERPROFILE\.deep-hr\zkteco-tunnel.vbs" -Force
+$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('//B "' + "$env:USERPROFILE\.deep-hr\zkteco-tunnel.vbs" + '"')
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName 'DeepHR-ZKTeco-Tunnel' -Action $action -Trigger $trigger -Settings $settings
+```
+
 ## API surface
 
 All endpoints are behind the normal session + Administrator guard except the regular login. `GET`/`PUT /api/zkteco/settings`, `GET /api/zkteco/device`, `POST /api/zkteco/sync`, `GET /api/zkteco/report?from&to`, `GET /api/zkteco/report/export?format=csv|xlsx&lang=ar|en` (Excel exports one worksheet per employee plus a summary sheet), `GET|POST /api/zkteco/punches`, `DELETE /api/zkteco/punches/:id` (manual only), `GET|POST /api/zkteco/overrides`, `DELETE /api/zkteco/overrides/:id`, `GET /api/zkteco/employees`, `POST /api/zkteco/employees/map`, `GET /api/zkteco/backup`.
