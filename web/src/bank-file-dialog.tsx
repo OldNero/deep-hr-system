@@ -5,6 +5,8 @@ import { Alert, AlertDescription } from './components/ui/alert';
 import { Button } from './components/ui/button';
 import { Dialog, DialogContent } from './components/ui/dialog';
 import { Input } from './components/ui/input';
+import { Spinner } from './components/ui/spinner';
+import { TableSkeleton } from './components/page-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
 
 type Row = Record<string, any>;
@@ -147,7 +149,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
               {ok ? <CheckCircle2 className="size-4"/> : <AlertCircle className="size-4"/>}
               {ok ? (locked ? t('ready-to-download') : t('lock-the-payroll-to-download')) : t('issue-s-block-the-download', [issues.length])}
             </span>
-            {loading && <span className="text-xs text-muted-foreground">{t('calculating')}</span>}
+            {loading && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5" />{t('calculating')}</span>}
           </div>
 
           <label className="flex items-center gap-2 text-sm">
@@ -162,6 +164,11 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
           {warnings.length > 0 && <details className="rounded-lg border border-border bg-muted/20 p-3 text-sm"><summary className="cursor-pointer font-medium">{t('non-blocking-warning-s', [warnings.length])}</summary><ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-muted-foreground">{warnings.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></details>}
           {ok && !locked && <Alert><AlertCircle/><AlertDescription>{t('preview-only-lock-the-payroll-before-downloading-the')}</AlertDescription></Alert>}
 
+          {loading && rows.length === 0 ? (
+            <div className="overflow-hidden rounded-lg border border-border">
+              <TableSkeleton rows={5} columns={10} />
+            </div>
+          ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
               <TableHeader><TableRow><TableHead>{t('employee')}</TableHead><TableHead>{t('id')}</TableHead><TableHead>{t('bank')}</TableHead><TableHead>{t('iban')}</TableHead><TableHead>{t('basic')}</TableHead><TableHead>{t('housing')}</TableHead><TableHead>{t('other-2')}</TableHead><TableHead>{t('deductions')}</TableHead><TableHead>{t('net')}</TableHead><TableHead>{t('days')}</TableHead></TableRow></TableHeader>
@@ -184,6 +191,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
               </TableBody>
             </Table>
           </div>
+          )}
 
           <p className="text-xs leading-relaxed text-muted-foreground">{t('the-file-downloads-as')}<bdi dir="ltr">{fileName}</bdi>{t('upload-it-in-al-rajhi-cash-management-wage-protection')}</p>
           {savedNotice && <p className="text-xs leading-relaxed text-muted-foreground">{savedNotice}</p>}
@@ -191,7 +199,7 @@ export function BankFileDialog({ record, company, lang, t, api, onClose, onSaved
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
           <Button variant="outline" onClick={onClose}>{t('close')}</Button>
-          <Button variant="outline" onClick={saveCompany} disabled={saving}><Save/>{t('save-account-details')}</Button>
+          <Button variant="outline" onClick={saveCompany} disabled={saving}>{saving ? <Spinner /> : <Save/>}{t('save-account-details')}</Button>
           <Button onClick={download} disabled={!downloadable}><Download/>{t('download-sif')}</Button>
         </div>
       </DialogContent>

@@ -1,5 +1,6 @@
 import {createT} from './i18n';
 import { Button } from './components/ui/button';
+import { Spinner } from './components/ui/spinner';
 import { useEffect, useState } from 'react';
 import { FileText, RefreshCw, TriangleAlert } from 'lucide-react';
 import { renderPdfPages } from './pdf-print';
@@ -77,7 +78,8 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
   return <section className="space-y-3 rounded-xl border border-border bg-card p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-semibold">{t('preview-as-printed')}</h3>
-      <span className={'word-preview-state is-' + state}>
+      <span className={'word-preview-state is-' + state + ' inline-flex items-center gap-1.5'}>
+        {enabled && (state === 'working' || state === 'waiting') && <Spinner className="size-3.5" />}
         {state === 'ready' ? t('up-to-date')
           : state === 'working' ? t('updating')
             : state === 'error' ? t('preview-unavailable')
@@ -93,11 +95,12 @@ export function WordPreview({ templateId, employeeId, inputs, lang, enabled, ref
       </Button>
     </div>}
     {images.length > 0
-      ? <div className={'word-preview-pages' + (state === 'working' ? ' is-working' : '')}>
+      ? <div className={'word-preview-pages relative' + (state === 'working' ? ' is-working' : '')}>
         {images.map((source, index) => <img key={index} src={source} alt="" />)}
+        {state === 'working' && <div className="pointer-events-none absolute inset-0 grid place-items-center bg-background/60"><Spinner className="size-7 text-primary" /></div>}
       </div>
       : <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        <FileText size={20} />
+        {enabled && (state === 'working' || state === 'waiting') ? <Spinner className="size-6 text-primary" /> : <FileText size={20} />}
         <span>{state === 'error'
           ? t('the-sheet-was-not-drawn-fix-the-problem-above-then-try')
           : enabled ? t('preparing-the-preview') : t('complete-the-required-data-above-to-see-the-preview')}</span>

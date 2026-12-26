@@ -5,12 +5,12 @@ import {
   ArrowLeft,
   CheckCircle2,
   Globe2,
-  LoaderCircle,
   LockKeyhole,
   ShieldCheck,
   Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -266,7 +266,7 @@ export function LoginPage({
 
                   <Button type="submit" className="w-full" disabled={busy}>
                     {busy ? (
-                      <LoaderCircle className="size-4 animate-spin" />
+                      <Spinner className="size-4" />
                     ) : authReset ? (
                       t('reset-password')
                     ) : companyStep ? (

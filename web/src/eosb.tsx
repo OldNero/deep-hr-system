@@ -1,6 +1,6 @@
 import {type Translator} from './i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, LoaderCircle, Pencil, Plus, Receipt, RefreshCw, Save, Trash2, Users, Wallet, X } from 'lucide-react';
+import { CheckCircle2, Coins, Download, FileSpreadsheet, FileText, Pencil, Plus, Receipt, RefreshCw, Save, Trash2, Users, Wallet, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +14,8 @@ import { Select as SearchableSelect } from './select-control';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Spinner } from '@/components/ui/spinner';
+import { TableSkeleton } from '@/components/page-skeleton';
 
 type Row = Record<string, any>;
 
@@ -134,7 +136,17 @@ function statusVariant(status: string): 'default' | 'secondary' | 'outline' {
   return 'secondary';
 }
 
-function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: Translator; money: (value: any) => string; lang: string }) {
+function CalculationCard({ preview, t, money, lang, loading }: { preview: Row | null; t: Translator; money: (value: any) => string; lang: string; loading?: boolean }) {
+  if (!preview && loading) {
+    return (
+      <Card className="flex min-h-[420px] flex-col items-center justify-center text-center">
+        <CardContent className="flex flex-col items-center gap-3 px-6 text-muted-foreground">
+          <Spinner className="size-7 text-primary" />
+          <p className="text-sm">{t('loading')}</p>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!preview) {
     return (
       <Card className="flex min-h-[420px] flex-col items-center justify-center text-center">
@@ -173,9 +185,12 @@ function CalculationCard({ preview, t, money, lang }: { preview: Row | null; t: 
             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('statutory-calculation')}</span>
             <CardTitle className="mt-1 text-3xl tabular-nums">{money(preview.finalNetPayout)}</CardTitle>
           </div>
-          <Badge variant={Number(preview.eosbMultiplier) >= 1 ? 'default' : 'secondary'} className="tabular-nums">
-            {Number(preview.eosbPercent).toFixed(1)}%
-          </Badge>
+          <div className="flex items-center gap-2">
+            {loading && <Spinner className="size-4 text-muted-foreground" />}
+            <Badge variant={Number(preview.eosbMultiplier) >= 1 ? 'default' : 'secondary'} className="tabular-nums">
+              {Number(preview.eosbPercent).toFixed(1)}%
+            </Badge>
+          </div>
         </div>
         <CardDescription>
           {t('based-on-the-last-monthly-wage-and-actual-service')}
@@ -253,6 +268,7 @@ export function EosbPage({
     settlementDetails: {},
   });
   const [preview, setPreview] = useState<Row | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [busy, setBusy] = useState(false);
   const [records, setRecords] = useState<Row[]>([]);
@@ -420,9 +436,11 @@ export function EosbPage({
     if (!payload.employeeId || !payload.hireDate || !payload.lastWorkingDay || payload.lastMonthlyWage <= 0) {
       setPreview(null);
       setPreviewError('');
+      setPreviewLoading(false);
       return;
     }
     let cancelled = false;
+    setPreviewLoading(true);
     const timer = window.setTimeout(async () => {
       try {
         const result = await api('/api/eosb/preview', { method: 'POST', body: JSON.stringify({ ...payload, ...previewOverrides }) });
@@ -441,6 +459,8 @@ export function EosbPage({
           setPreview(null);
           setPreviewError(error.message || t('unable-to-calculate-the-settlement'));
         }
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
       }
     }, 260);
     return () => { cancelled = true; window.clearTimeout(timer); };
@@ -668,7 +688,7 @@ export function EosbPage({
               </label>
               {payrollLoading && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <LoaderCircle className="size-3.5 animate-spin" /> {t('loading')}
+                  <Spinner className="size-3.5" /> {t('loading')}
                 </div>
               )}
               {payrollError && <div className="text-xs text-destructive" role="alert">{payrollError}</div>}
@@ -802,7 +822,7 @@ export function EosbPage({
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" onClick={saveDraft} disabled={busy || !form.employeeId}>
-                {busy ? <LoaderCircle className="animate-spin" /> : <Save />}
+                {busy ? <Spinner /> : <Save />}
                 {editing ? t('update-draft') : t('save-draft')}
               </Button>
               {editing && (
@@ -815,7 +835,7 @@ export function EosbPage({
           </CardContent>
         </Card>
 
-        <CalculationCard preview={preview} t={t} money={money} lang={lang} />
+        <CalculationCard preview={preview} t={t} money={money} lang={lang} loading={previewLoading} />
       </div>
 
       <Card className="mt-4">
@@ -840,8 +860,8 @@ export function EosbPage({
         </CardHeader>
         <CardContent>
           {listLoading ? (
-            <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle className="animate-spin" /> {t('loading')}
+            <div className="overflow-hidden rounded-lg border border-border">
+              <TableSkeleton rows={5} columns={9} />
             </div>
           ) : records.length === 0 ? (
             <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">

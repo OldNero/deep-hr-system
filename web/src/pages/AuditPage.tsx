@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, History, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { TableSkeleton } from '@/components/page-skeleton';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -50,23 +51,29 @@ export function AuditPage(props: Props) {
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [meta, setMeta] = useState({ total: audit.length, actors: [] as Row[], actions: [] as string[], entities: [] as string[] });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
 
   const load = async (next: Filters) => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(next)) {
-      if (value) params.set(key, String(value));
-    }
-    params.set('limit', '500');
-    const result = await api(`/api/audit?${params.toString()}`);
-    const events = Array.isArray(result) ? result : (result?.events || result?.data || []);
-    setAudit(Array.isArray(events) ? events : []);
-    if (result && !Array.isArray(result)) {
-      setMeta({
-        total: Number(result.total) || events.length,
-        actors: Array.isArray(result.actors) ? result.actors : [],
-        actions: Array.isArray(result.actions) ? result.actions : [],
-        entities: Array.isArray(result.entities) ? result.entities : [],
-      });
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(next)) {
+        if (value) params.set(key, String(value));
+      }
+      params.set('limit', '500');
+      const result = await api(`/api/audit?${params.toString()}`);
+      const events = Array.isArray(result) ? result : (result?.events || result?.data || []);
+      setAudit(Array.isArray(events) ? events : []);
+      if (result && !Array.isArray(result)) {
+        setMeta({
+          total: Number(result.total) || events.length,
+          actors: Array.isArray(result.actors) ? result.actors : [],
+          actions: Array.isArray(result.actions) ? result.actions : [],
+          entities: Array.isArray(result.entities) ? result.entities : [],
+        });
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -174,7 +181,9 @@ export function AuditPage(props: Props) {
           <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
             <span>{t('activity-total', [String(meta.total)])}</span>
           </div>
-          {audit.length ? (
+          {loading ? (
+            <TableSkeleton rows={8} columns={8} />
+          ) : audit.length ? (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>

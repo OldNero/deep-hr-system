@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { Download } from 'lucide-react';
 import type { Translator } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 
 type Employee = { id: string; nameAr?: string; nameEn?: string; iqamaNumber?: string };
 
@@ -155,7 +156,7 @@ export function AttendanceExportDialog({ open, onOpenChange, employees, lang, t,
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>{t('cancel')}</Button>
           <Button onClick={run} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Download />} {busy ? t('exporting') : t('export-excel')}
+            {busy ? <Spinner /> : <Download />} {busy ? t('exporting') : t('export-excel')}
           </Button>
         </DialogFooter>
       </DialogContent>

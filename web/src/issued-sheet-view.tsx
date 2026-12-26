@@ -5,6 +5,7 @@ import {type Translator} from './i18n';
 import { useEffect, useState } from 'react';
 import { renderPdfPages } from './pdf-print';
 import { Button } from './components/ui/button';
+import { Spinner } from './components/ui/spinner';
 
 const SHEET_SCALE = 2.1;
 
@@ -63,7 +64,7 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
           {error
             ? t('the-frozen-copy-could-not-be-shown')
             : loading
-              ? t('loading')
+              ? <span className="inline-flex items-center gap-1.5"><Spinner className="size-3.5" />{t('loading')}</span>
               : t('saved-at-issuance')}
         </span>
       </div>
@@ -74,8 +75,9 @@ export function IssuedSheet({ issuedId, hasSheet, lang, t }: {
               {t('try-again')}
             </Button>
           </div>
-        : <div className={'issued-sheet-pages' + (loading ? ' is-loading' : '')}>
+        : <div className={'issued-sheet-pages relative' + (loading ? ' is-loading' : '')}>
             {pages.map((src, index) => <img key={index} src={src} alt="" dir={lang === 'en' ? 'ltr' : 'rtl'} />)}
+            {loading && pages.length === 0 && <div className="grid min-h-40 place-items-center"><Spinner className="size-7 text-primary" /></div>}
           </div>}
     </section>
   );
