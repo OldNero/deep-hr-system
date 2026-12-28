@@ -93,7 +93,25 @@ export function identityKind(value: unknown): 'citizen' | 'resident' | null {
 /** Citizens use their national ID; residents use iqama-specific fields. */
 export function isSaudiCitizenEmployee(employee: { iqamaNumber?: unknown; nationality?: unknown }): boolean {
   const kind = identityKind(employee.iqamaNumber);
-  return kind ? kind === 'citizen' : /سعود|saudi/i.test(String(employee.nationality ?? ''));
+  return kind ? kind === 'citizen' : isSaudiNational(employee);
+}
+
+/** Saudi nationality in any common stored form: السعودية، سعودي، KSA, SA. */
+export function isSaudiNational(employee: { nationality?: unknown }): boolean {
+  return /سعود|saudi|ksa|\bSA\b/i.test(String(employee.nationality ?? ''));
+}
+
+/** Transfer means the sponsor is this company. Emoji and punctuation are stripped so
+ * "✅ مكتمل" and "مكتمل" agree, while "لم يكتمل" stays a separate value. */
+export function transferText(employee: { servicesTransfer?: unknown }): string {
+  return String(employee.servicesTransfer ?? '').replace(/[\u2700-\u27BF\uFE0F\u2600-\u26FF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** A Saudi national is never sponsored; the field cannot put them under kafala. */
+export function isUnderSponsorship(employee: { nationality?: unknown; servicesTransfer?: unknown }): boolean {
+  if (isSaudiNational(employee)) return false;
+  const value = transferText(employee);
+  return value === 'تحت الكفالة' || value === 'مكتمل';
 }
 
 /** ISO 13616 mod-97 over the rearranged IBAN. */

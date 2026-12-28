@@ -1,0 +1,15 @@
+import { useState } from 'react';
+import { Check, LoaderCircle } from 'lucide-react';
+import { createT, type Lang } from '../i18n';
+import { Select } from '../select-control';
+import { api } from '../app/api';
+
+type Row = Record<string, any>;
+
+export function DateControl({ value, original, required, lang, label, onChange }: { label: string; value: string; original?: Row; required?: boolean; lang: Lang; onChange: (value: string, original: Row) => void }) {
+  const [calendar, setCalendar] = useState(original?.calendar || 'gregorian'), [draft, setDraft] = useState(original?.value || value || ''), [conversionError, setConversionError] = useState(''), [converting, setConverting] = useState(false);
+  const t = createT(lang);
+  async function switchCalendar(next: string) { setCalendar(next); setConversionError(''); if (next === 'gregorian') { setDraft(value || ''); return; } if (value) { try { const r = await api(`/api/calendar/convert?calendar=gregorian&value=${encodeURIComponent(value)}`); setDraft(r.hijriDate || ''); } catch (e: any) { setConversionError(e.message); } } else setDraft(''); }
+  async function convert() { if (!draft) return; setConverting(true); try { const r = await api(`/api/calendar/convert?calendar=hijri&value=${encodeURIComponent(draft)}`); onChange(r.gregorianDate, { calendar: 'hijri', value: draft }); setConversionError(''); } catch (e: any) { setConversionError(e.message); } finally { setConverting(false); } }
+  return <div className="grid gap-2"><div><Select aria-label={label + ' · ' + t('calendar')} value={calendar} onChange={e => switchCalendar(e.target.value)}><option value="gregorian">{t('gregorian')}</option><option value="hijri">{t('hijri')}</option></Select>{calendar === 'gregorian' ? <input aria-label={label} required={required} type="date" className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" dir="ltr" value={value || ''} onChange={e => { setDraft(e.target.value); onChange(e.target.value, { calendar: 'gregorian', value: e.target.value }); }} /> : <><input aria-label={label} required={required} type="text" className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" dir="ltr" placeholder="1448-01-01" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" value={draft} onChange={e => { setDraft(e.target.value); onChange('', { calendar: 'hijri', value: e.target.value, unconverted: !!e.target.value }); setConversionError(''); }} /><button type="button" className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted" aria-label={t('convert-and-confirm') + label} disabled={!draft || converting} onClick={convert}>{converting ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}</button></>}</div>{calendar === 'hijri' && <small className="text-xs text-muted-foreground">{value ? t('gregorian-2') + value : t('enter-yyyy-mm-dd-and-press-the-checkmark')}</small>}{conversionError && <small className="text-xs text-destructive">{conversionError}</small>}</div>;
+}

@@ -181,3 +181,7 @@ CREATE TABLE IF NOT EXISTS violation_events(id TEXT PRIMARY KEY, employee_id TEX
 CREATE INDEX IF NOT EXISTS violation_events_occurred ON violation_events(json_extract(data,'$.occurredAt'));
 CREATE INDEX IF NOT EXISTS violation_events_employee ON violation_events(employee_id,json_extract(data,'$.occurredAt'));
 CREATE UNIQUE INDEX IF NOT EXISTS violation_events_dedupe ON violation_events(json_extract(data,'$.dedupeKey')) WHERE json_extract(data,'$.dedupeKey') IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)),version INTEGER NOT NULL DEFAULT 1,employee_id TEXT REFERENCES employees(id),branch_id TEXT REFERENCES branches(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS assets_employee ON assets(employee_id);
+CREATE INDEX IF NOT EXISTS assets_branch ON assets(branch_id);

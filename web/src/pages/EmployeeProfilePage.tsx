@@ -42,6 +42,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
 
   const employee = profile;
   const emp = safeRows(data.employees).find((row: any) => row.id === employee.id) || employee;
+  const manager = emp.managerId ? safeRows(data.employees).find((row: any) => row.id === emp.managerId) : null;
   const isSaudiCitizen = isSaudiCitizenEmployee(emp);
   const contractStart = safeRows(data.contracts)
     .filter((row: Row) => row.employeeId === emp.id && row.startDate)
@@ -231,6 +232,7 @@ export function EmployeeProfilePage(props: ProfileProps) {
                   </>
                 )}
                 {branchName(emp.branchId)}
+                {manager && <> · {t('field.managerId.reports-to')}: {name(manager)}</>}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
