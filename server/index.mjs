@@ -9,6 +9,8 @@ import { localizeError,zodIssueText } from './error-messages.mjs';
 import { openDatabase,getSetting,setSetting,auditEvent,queryAuditEvents } from './db.mjs';
 import { fail,passwordHash,checkPassword,safeUser,createSession,readSession,throttle,tokenHash,encrypt,decrypt,newMfaSecret,verifyTotp,allPermissions,defaultPermissions,employeePermissions,checkRecordScope,canModule,project,documentAllowed,medicalRecordAllowed } from './security.mjs';import { initBusiness,handleBusiness,listRecords,createRecord,updateRecord,collections,previewTemplate } from './business.mjs';
 import { handleZkteco } from './zkteco-routes.mjs';
+import { initInspections, handleInspections } from './inspections.mjs';
+import { importGoogleFormResponses } from './google-form-ingest.mjs';
 import { fillDocx } from './docx-fill.mjs';
 import { docxFillValues } from './docx-values.mjs';
 import { extractResumeText, detectKind as detectResumeKind } from './resume-text.mjs';
@@ -41,7 +43,7 @@ export function createApplication(options={}){
   // A staged restore is applied here, before the database is opened, so the swap
   // is a file copy rather than a write under a live connection.
   if(!options.db)applyPendingRestore(message=>console.log(message));
-  const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
+  const db=options.db||openDatabase();initBusiness(db);initPrivacy(db);initInspections(db);mkdirSync(process.env.STORAGE_PATH||'storage',{recursive:true});
   const bootedAt=new Date().toISOString();let runningJob=false,lastBackupAttempt=0,lastZktecoSync=0;
   async function job(){if(runningJob||process.env.JOBS_DISABLED==='true'||!getSetting(db,'company'))return;runningJob=true;try{await handleBusiness({db,user:{id:'system',role:'administrator',permissions:allPermissions,branches:[],modules:[]},method:'POST',path:'/api/jobs/run',body:{},query:new URLSearchParams(),audit:e=>auditEvent(db,{id:'system'},e),now:new Date()});try{if(process.env.ZKTECO_IP&&process.env.ZKTECO_SYNC!=='false'&&Date.now()-lastZktecoSync>=Number(process.env.ZKTECO_SYNC_MINUTES||5)*60000){lastZktecoSync=Date.now();const {syncZkteco}=await import('./zkteco-sync.mjs');const result=await syncZkteco({db,ip:process.env.ZKTECO_IP,port:Number(process.env.ZKTECO_PORT||4370),sinceDays:Number(process.env.ZKTECO_LOOKBACK_DAYS||60),audit:e=>auditEvent(db,{id:'system'},e)});if(result.created)console.log('ZKTeco sync: '+result.created+' attendance record(s) imported');}}catch(error){console.error('ZKTeco sync failed:',error.message);}const prior=getSetting(db,'backupStatus');if(process.env.BACKUP_PASSWORD&&Date.now()-Date.parse(prior?.lastSuccess||'1970-01-01')>=86400000&&Date.now()-lastBackupAttempt>=3600000){lastBackupAttempt=Date.now();try{const {createBackup}=await import('../scripts/backup.mjs');createBackup();auditEvent(db,{id:'system'},{action:'backup.succeeded',entity:'backups'});}catch(error){setSetting(db,'backupStatus',{...prior,lastFailure:new Date().toISOString(),error:'Encrypted backup failed; inspect server configuration.'});console.error('Backup job failed');}}}catch(error){console.error('Scheduled job failed:',error.status||'internal error');}finally{runningJob=false;}}
   const timer=options.disableJobs?null:setInterval(job,60000);timer?.unref();
@@ -626,6 +628,10 @@ export function createApplication(options={}){
         audit({action:'vacancy.scored',entity:'vacancies',recordId:vacancy.id,details:{scored,empty,failed}});
         return respond({jobRunId:runId,scored,empty,failed,total:applications.length});
       }
+      if(pathname==='/api/inspections/google-form/import'&&method==='POST'){
+        const result=await importGoogleFormResponses({db,user,audit,now:new Date()});return respond(result.data,result.status||200);
+      }
+      const inspectionResult=await handleInspections({db,user,method,path:pathname,body,url,audit,now:new Date()});if(inspectionResult)return respond(inspectionResult.data,inspectionResult.status||200,inspectionResult.headers||{},!!inspectionResult.raw);
       const zktecoResult=await handleZkteco({db,user,method,path:pathname,body,url,audit});if(zktecoResult)return respond(zktecoResult.data,zktecoResult.status||200,zktecoResult.headers||{},!!zktecoResult.raw);
       const parts=pathname.split('/'),collection=parts[2];
       if(!['bootstrap','jobs','demo','calendar','eosb','payslips','violations'].includes(collection)){
